@@ -1,19 +1,19 @@
-@model IReadOnlyList<Profile>
+@model DirectorySearch
 @{ ViewData["Title"] = "Discover"; }
 <section class="directory"><div class="head"><div><div class="eyebrow">Partner directory</div><h1 class="editorial">Find your <em>people.</em></h1></div></div>
 <form class="row filters" method="get">
-    <label>Search<input name="q" value="@ViewBag.Query" placeholder="Name, specialty or city" /></label>
+    <label>Search<input name="q" value="@Model.Query" maxlength="100" placeholder="Name, specialty or city" /></label>
     <label>Workspace<select name="kind"><option value="">All workspaces</option>
-    @foreach (var kind in Enum.GetValues<WorkspaceKind>()) { <option value="@kind" selected="@(ViewBag.Kind == kind)">@kind</option> }
+    @foreach (var kind in Enum.GetValues<WorkspaceType>()) { <option value="@kind" selected="@(Model.Type == kind)">@kind</option> }
     </select></label><button class="btn">Search</button></form>
 <div class="grid">
-@foreach (var p in Model)
+@foreach (var p in Model.Results)
 {
     <a class="profilecard" asp-action="Details" asp-route-id="@p.Id">
         <img class="editorial-photo" src="@(p.Photo ?? "/images/camera.jpg")" alt="" />
-        <div class="profilebody"><small>@p.Kind · @p.City</small><h2>@p.Name</h2><p>@p.Specialty</p></div>
+        <div class="profilebody"><small>@p.Type · @p.City</small><h2>@p.Name</h2><p>@p.Specialty</p></div>
     </a>
 }
 </div>
-@if (Model.Count == 0) { <p class="soft">No public profiles match your search.</p> }
+@if (Model.Results.Count == 0) { <p class="soft">No public profiles match your search.</p> }
 </section>

@@ -1,58 +1,111 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Partnerly.Application;
 using Partnerly.Domain;
 
 namespace Partnerly.Infrastructure;
 
-/// <summary>Loads optional local fixtures through Identity and the same domain transitions as a real deal.</summary>
-public sealed class SampleCatalog(PartnerlyDbContext db, UserManager<IdentityUser<Guid>> users)
+/// <summary>
+/// Loads the Development fixtures (database/seed/catalog.json) through Identity and the same domain transitions as a real
+/// deal. Idempotent per item: existing users, workspaces, memberships and admin grants are kept, so it also upgrades a
+/// database seeded before workspaces/memberships existed. Never runs outside Development.
+/// </summary>
+public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<IdentityUser<Guid>> users, PlatformAdminService admins)
 {
-    private sealed record Person(Guid Id, string Email, string Name, WorkspaceKind Kind, string City, string Specialty, string Bio, string Photo);
+    private sealed record WorkspaceSeed(Guid Id, string Name, WorkspaceType Type, string City, string Specialty, string Bio, string Photo);
+    private sealed record UserSeed(Guid Id, string Email, Guid? Workspace, string? Role);
+    private sealed record AdminSeed(string Email, PlatformRole Role);
     private sealed record Brief(Guid Id, Guid OwnerId, string Title, string BriefText, decimal Budget, int DaysOpen);
     private sealed record Offer(Guid Id, Guid CampaignId, Guid CreatorId, string Pitch, decimal Fee);
     private sealed record Message(Guid ProposalId, Guid SenderId, string Body, int HoursAgo);
     private sealed record Meeting(Guid ProposalId, string Subject, int DaysAhead);
-    private sealed record Catalog(Person[] People, Brief[] Campaigns, Offer[] Proposals, Message[] Messages, Meeting[] Meetings);
+    private sealed record Catalog(WorkspaceSeed[] Workspaces, UserSeed[] Users, AdminSeed[] PlatformAdmins,
+        Brief[] Campaigns, Offer[] Proposals, Message[] Messages, Meeting[] Meetings);
+
+    private IPartnerlyData Db => context;
 
     public async Task LoadAsync(string path, string password)
     {
-        await using var tx = await db.Database.BeginTransactionAsync();
-        // Serialize initialization when two development hosts share the same database.
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(73481281)");
-        var options = new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+        var options = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
         var catalog = JsonSerializer.Deserialize<Catalog>(await File.ReadAllTextAsync(path), options)!;
-        if (await db.Profiles.AnyAsync(p => p.Id == catalog.People[0].Id)) return;
-        foreach (var person in catalog.People)
-        {
-            var user = new IdentityUser<Guid> { Id = person.Id, Email = person.Email, UserName = person.Email, EmailConfirmed = true };
-            var result = await users.CreateAsync(user, password);
-            if (!result.Succeeded) throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
-            db.Profiles.Add(new Profile { Id = person.Id, Name = person.Name, Kind = person.Kind, City = person.City,
-                Specialty = person.Specialty, Bio = person.Bio, Photo = person.Photo });
-        }
-        foreach (var brief in catalog.Campaigns)
-            db.Campaigns.Add(new Campaign { Id = brief.Id, OwnerId = brief.OwnerId, Title = brief.Title,
-                Brief = brief.BriefText, Budget = brief.Budget, Deadline = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(brief.DaysOpen) });
-        await db.SaveChangesAsync();
-        foreach (var offer in catalog.Proposals)
-        {
-            var campaign = await db.Campaigns.FindAsync(offer.CampaignId) ?? throw new InvalidDataException("Unknown campaign.");
-            var proposal = new Proposal { Id = offer.Id, Campaign = campaign, CreatorId = offer.CreatorId, Pitch = offer.Pitch, Fee = offer.Fee };
-            proposal.Transition(campaign.OwnerId, DealStage.Accepted, null);
-            db.Proposals.Add(proposal);
-            db.OfferVersions.Add(new OfferVersion { ProposalId = offer.Id, AuthorId = offer.CreatorId, Fee = offer.Fee, Scope = offer.Pitch });
-            db.Notifications.Add(new Notification { ProposalId = offer.Id, RecipientId = offer.CreatorId, Text = $"Your proposal for {campaign.Title} was accepted." });
-        }
-        await db.SaveChangesAsync();
+        await using var tx = await context.Database.BeginTransactionAsync();
+        // Serialize initialization when two development hosts share the same database.
+        await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(73481281)");
         var now = DateTime.UtcNow;
-        foreach (var message in catalog.Messages)
-            db.Messages.Add(new WorkspaceMessage { ProposalId = message.ProposalId, SenderId = message.SenderId,
-                Body = message.Body, SentUtc = now.AddHours(-message.HoursAgo) });
-        foreach (var meeting in catalog.Meetings)
-            db.Meetings.Add(new PartnershipMeeting { ProposalId = meeting.ProposalId, Subject = meeting.Subject,
-                StartsUtc = now.Date.AddDays(meeting.DaysAhead).AddHours(10) });
-        await db.SaveChangesAsync();
+
+        var userIds = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        foreach (var seed in catalog.Users)
+        {
+            var user = await users.FindByEmailAsync(seed.Email);
+            if (user == null)
+            {
+                user = new IdentityUser<Guid> { Id = seed.Id, Email = seed.Email, UserName = seed.Email, EmailConfirmed = true };
+                var result = await users.CreateAsync(user, password);
+                if (!result.Succeeded) throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
+            }
+            userIds[seed.Email] = user.Id;
+        }
+
+        foreach (var seed in catalog.Workspaces)
+        {
+            if (await Db.Workspaces.AnyAsync(w => w.Id == seed.Id)) continue;
+            var owner = catalog.Users.First(u => u.Workspace == seed.Id && u.Role == RoleCatalog.OwnerCode);
+            Db.Workspaces.Add(new Workspace
+            {
+                Id = seed.Id, Name = seed.Name, Type = seed.Type, City = seed.City, Specialty = seed.Specialty, Bio = seed.Bio,
+                Photo = seed.Photo, CreatedBy = userIds[owner.Email], CreatedUtc = now
+            });
+        }
+        await context.SaveChangesAsync();
+
+        foreach (var seed in catalog.Users.Where(u => u.Workspace != null))
+        {
+            var userId = userIds[seed.Email];
+            if (await Db.Memberships.AnyAsync(m => m.UserId == userId && m.WorkspaceId == seed.Workspace && m.Status != MembershipStatus.Revoked)) continue;
+            var type = catalog.Workspaces.Single(w => w.Id == seed.Workspace).Type;
+            var role = RoleCatalog.Roles.Single(r => r.WorkspaceType == type && r.Code == seed.Role);
+            Db.Memberships.Add(new Membership { Id = Guid.NewGuid(), UserId = userId, WorkspaceId = seed.Workspace!.Value, RoleId = role.Id, JoinedUtc = now });
+        }
+        await context.SaveChangesAsync();
+
+        foreach (var seed in catalog.PlatformAdmins)
+        {
+            var userId = userIds[seed.Email];
+            if (!await Db.PlatformAdmins.AnyAsync(a => a.UserId == userId && a.Active))
+            {
+                var granted = await admins.GrantAsync(userId, seed.Role, null);
+                if (!granted.Succeeded) throw new InvalidOperationException(granted.Message);
+            }
+        }
+
+        // Business fixtures load once, on a database that does not have them yet.
+        if (!await Db.Campaigns.AnyAsync(c => c.Id == catalog.Campaigns[0].Id))
+        {
+            foreach (var brief in catalog.Campaigns)
+                Db.Campaigns.Add(new Campaign
+                {
+                    Id = brief.Id, OwnerId = brief.OwnerId, Title = brief.Title, Brief = brief.BriefText, Budget = brief.Budget,
+                    Deadline = DateOnly.FromDateTime(now).AddDays(brief.DaysOpen)
+                });
+            await context.SaveChangesAsync();
+            foreach (var offer in catalog.Proposals)
+            {
+                var campaign = await Db.Campaigns.FindAsync(offer.CampaignId) ?? throw new InvalidDataException("Unknown campaign.");
+                var proposal = new Proposal { Id = offer.Id, Campaign = campaign, CreatorId = offer.CreatorId, Pitch = offer.Pitch, Fee = offer.Fee };
+                proposal.Transition(campaign.OwnerId, DealStage.Accepted, null);
+                Db.Proposals.Add(proposal);
+                Db.OfferVersions.Add(new OfferVersion { ProposalId = offer.Id, AuthorId = offer.CreatorId, Fee = offer.Fee, Scope = offer.Pitch });
+                Db.Notifications.Add(new Notification { ProposalId = offer.Id, RecipientId = offer.CreatorId, Text = $"Your proposal for {campaign.Title} was accepted." });
+            }
+            await context.SaveChangesAsync();
+            foreach (var message in catalog.Messages)
+                Db.Messages.Add(new WorkspaceMessage { ProposalId = message.ProposalId, SenderId = message.SenderId, Body = message.Body, SentUtc = now.AddHours(-message.HoursAgo) });
+            foreach (var meeting in catalog.Meetings)
+                Db.Meetings.Add(new PartnershipMeeting { ProposalId = meeting.ProposalId, Subject = meeting.Subject, StartsUtc = now.Date.AddDays(meeting.DaysAhead).AddHours(10) });
+            await context.SaveChangesAsync();
+        }
         await tx.CommitAsync();
     }
 }

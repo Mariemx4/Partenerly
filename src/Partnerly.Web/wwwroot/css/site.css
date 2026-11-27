@@ -163,3 +163,7 @@ a:focus-visible {
   cursor: pointer;
   font-weight: 600;
 }
+
+/* Moved from inline style attributes so the Content-Security-Policy can forbid inline styles. */
+.progress span.progress-75 { width: 75%; }
+.rsp-bottom.rsp-count-4 { --rsp-count: 4; }

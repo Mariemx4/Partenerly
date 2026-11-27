@@ -1,25 +1,120 @@
+using System.Net;
+using System.Security.Claims;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Partnerly.Application;
+using Partnerly.Domain;
 using Partnerly.Infrastructure;
+using Partnerly.Web.Controllers;
+using Partnerly.Web.Security;
 using Partnerly.Web.Services;
+
+if (args is ["--healthcheck"]) return await StartupChecks.ProbeAsync();
 
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
-services.AddDbContext<PartnerlyDbContext>(options => options.UseNpgsql(builder.Configuration.GetConnectionString("Partnerly")));
-services.AddScoped<IPartnerlyData>(sp => sp.GetRequiredService<PartnerlyDbContext>());
+var configuration = builder.Configuration;
+var development = builder.Environment.IsDevelopment();
+// Docker secrets: each file in /run/secrets is a setting (file name = key, "__" = section separator).
+var secretsDirectory = Environment.GetEnvironmentVariable("PARTNERLY_SECRETS_DIR") ?? "/run/secrets";
+if (Directory.Exists(secretsDirectory))
+    configuration.AddKeyPerFile(source =>
+    {
+        source.FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(secretsDirectory);
+        source.Optional = true;
+        source.IgnoreCondition = name => name.EndsWith(".pfx", StringComparison.OrdinalIgnoreCase);
+    });
+StartupChecks.Enforce(configuration, builder.Environment);
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
+
+services.AddPartnerlyInfrastructure(sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Partnerly"));
+services.AddPartnerlyApplication();
+
+// Identity: unique confirmed email, 10+ character passwords, lockout after 5 failures for 15 minutes.
 services.AddIdentity<IdentityUser<Guid>, IdentityRole<Guid>>(options =>
 {
     options.User.RequireUniqueEmail = true;
     options.SignIn.RequireConfirmedEmail = true;
     options.Password.RequiredLength = 10;
+    options.Lockout.AllowedForNewUsers = true;
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
 }).AddEntityFrameworkStores<PartnerlyDbContext>().AddDefaultTokenProviders();
-services.ConfigureApplicationCookie(options => options.LoginPath = "/Account/Login");
-services.AddSingleton(TimeProvider.System);
-services.AddScoped<PartnershipService>();
-services.AddScoped<SampleCatalog>();
-services.AddScoped<AccountMail>();
+
+services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = development ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+    // API callers get status codes, not login redirects.
+    options.Events.OnRedirectToLogin = context => ApiAware(context, StatusCodes.Status401Unauthorized);
+    options.Events.OnRedirectToAccessDenied = context => ApiAware(context, StatusCodes.Status403Forbidden);
+});
+services.AddAntiforgery(options =>
+{
+    options.Cookie.SecurePolicy = development ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+});
+services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    // Password changes and revoked memberships (which rotate the stamp) sign out other sessions within 5 minutes.
+    options.ValidationInterval = TimeSpan.FromMinutes(5);
+    // The refresh must keep the current-workspace claim; the membership itself is re-checked on every request.
+    options.OnRefreshingPrincipal = context =>
+    {
+        var workspace = context.CurrentPrincipal?.FindFirst(WorkspaceClaims.Type);
+        if (workspace != null && context.NewPrincipal?.Identity is ClaimsIdentity identity)
+            identity.AddClaim(new Claim(WorkspaceClaims.Type, workspace.Value));
+        return Task.CompletedTask;
+    };
+});
+
+// Data protection keys (cookies, antiforgery, Identity tokens) persist across restarts; in Production they are encrypted at rest.
+var dataProtection = services.AddDataProtection().SetApplicationName("Partnerly");
+if (configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+if (configuration["DataProtection:CertificatePath"] is { Length: > 0 } certificatePath)
+    dataProtection.ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12FromFile(certificatePath, configuration["DataProtection:CertificatePassword"]));
+
+// Behind a reverse proxy: trust X-Forwarded-For/Proto only from configured proxies or networks.
+services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var proxy in configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+        options.KnownProxies.Add(IPAddress.Parse(proxy));
+    foreach (var network in configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>() ?? [])
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+});
+services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+});
+
+services.AddScoped<CurrentActor>();
+services.AddScoped<WorkspaceSwitcher>();
+services.AddHttpContextAccessor();
+services.AddSingleton<IAuthorizationPolicyProvider, PartnerlyPolicyProvider>();
+services.AddScoped<IAuthorizationHandler, ActorRequirementHandler>();
+services.AddAuthorization(options =>
+{
+    // Deny by default: any endpoint without an explicit attribute still requires a signed-in user.
+    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+});
+services.AddPartnerlyRateLimits(configuration);
+services.Configure<DemoOptions>(configuration.GetSection("Demo"));
+services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
+services.AddScoped<IAccountMail, AccountMail>();
 services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 
 var app = builder.Build();
@@ -30,27 +125,46 @@ await using (var scope = app.Services.CreateAsyncScope())
     if (args is ["grant-moderator", var email])
     {
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
-        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         var user = await users.FindByEmailAsync(email);
         if (user is not { EmailConfirmed: true }) throw new InvalidOperationException("A confirmed account is required.");
-        if (!await roles.RoleExistsAsync("Moderator"))
-        {
-            var created = await roles.CreateAsync(new IdentityRole<Guid>("Moderator"));
-            if (!created.Succeeded) throw new InvalidOperationException("Could not create the moderation role.");
-        }
-        if (!await users.IsInRoleAsync(user, "Moderator") && !(await users.AddToRoleAsync(user, "Moderator")).Succeeded)
-            throw new InvalidOperationException("Could not grant moderation access.");
-        Console.WriteLine("Moderation access granted. Sign in again to refresh the session.");
-        return;
+        var granted = await scope.ServiceProvider.GetRequiredService<PlatformAdminService>().GrantAsync(user.Id, PlatformRole.Moderator, null);
+        if (!granted.Succeeded) throw new InvalidOperationException(granted.Message);
+        Console.WriteLine("Moderation access granted. It applies from the next request.");
+        return 0;
     }
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Seed:Enabled"))
         await scope.ServiceProvider.GetRequiredService<SampleCatalog>().LoadAsync(
             Path.Combine(AppContext.BaseDirectory, "Seed", "catalog.json"), app.Configuration["Seed:Password"]!);
 }
-if (!app.Environment.IsDevelopment()) app.UseExceptionHandler("/Home/Error");
+
+app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
+if (!app.Environment.IsDevelopment())
+{
+    // Generic error page; the exception is logged server-side with the request's trace id (shown to the user as a reference).
+    app.UseExceptionHandler("/Home/Error");
+    app.UseHsts();
+    // The container health probe calls http://127.0.0.1/health from inside the container.
+    app.UseWhen(context => !context.Request.Path.StartsWithSegments("/health"), branch => branch.UseHttpsRedirection());
+}
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api"),
+    branch => branch.UseStatusCodePagesWithReExecute("/Home/Status/{0}"));
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
+app.UseMiddleware<ActorContextMiddleware>();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
-app.Run();
+app.MapHealthChecks("/health").AllowAnonymous();
+await app.RunAsync();
+return 0;
+
+static Task ApiAware(RedirectContext<CookieAuthenticationOptions> context, int status)
+{
+    if (context.Request.Path.StartsWithSegments("/api")) context.Response.StatusCode = status;
+    else context.Response.Redirect(context.RedirectUri);
+    return Task.CompletedTask;
+}
+
+public partial class Program;

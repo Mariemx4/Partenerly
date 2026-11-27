@@ -1,18 +1,27 @@
+using System.Diagnostics;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Partnerly.Application;
 
 namespace Partnerly.Web.Controllers;
 
-public sealed class HomeController(IPartnerlyData data) : Controller
+[AllowAnonymous]
+public sealed class HomeController(DirectoryService directory) : Controller
 {
-    public async Task<IActionResult> Index() => View(await data.Profiles.AsNoTracking()
-        .Where(x => x.Listed && !x.HiddenByModerator && x.Photo != null && x.Kind == Partnerly.Domain.WorkspaceKind.Creator)
-        .OrderBy(x => x.Name).FirstOrDefaultAsync());
+    public async Task<IActionResult> Index() => View(await directory.FeaturedCreatorAsync());
 
+    /// <summary>Generic error page: no exception details, only a correlation id to quote to support.</summary>
     public IActionResult Error()
     {
-        Response.StatusCode = 500;
+        Response.StatusCode = StatusCodes.Status500InternalServerError;
+        ViewBag.CorrelationId = Activity.Current?.TraceId.ToString() ?? HttpContext.TraceIdentifier;
         return View();
+    }
+
+    [Route("/Home/Status/{code:int}")]
+    public IActionResult Status(int code)
+    {
+        Response.StatusCode = code is >= 400 and < 600 ? code : 500;
+        return View("Status", code);
     }
 }

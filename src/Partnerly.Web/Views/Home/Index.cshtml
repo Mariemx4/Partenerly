@@ -1,4 +1,4 @@
-@model Profile
+@model DirectoryProfile?
 @{ ViewData["Title"] = "Good things grow together"; }
 <div class="landinghero premium-hero">
     <div class="hero-copy"><div class="eyebrow">● The good business of creating</div>
@@ -12,7 +12,7 @@
             <div class="profilebody"><div class="row"><div class="avatar">✳</div><div><b>@(Model?.Name ?? "Creator portfolio")</b><br /><small>@(Model?.Specialty ?? "Editorial photography")</small></div></div>
             @if (Model != null) { <div class="line between"><small>Based in</small><b>@Model.City</b></div> }</div>
         </div>
-        <div class="float-deal"><div class="row between"><small>SHARED WORKSPACE</small><span class="status">Workflow</span></div><h3>The creative brief.</h3><p>Scope, delivery and approval.</p><div class="gap"></div><div class="progress"><span style="width:75%"></span></div><div class="line">Brief → Proposal → Delivery</div></div>
+        <div class="float-deal"><div class="row between"><small>SHARED WORKSPACE</small><span class="status">Workflow</span></div><h3>The creative brief.</h3><p>Scope, delivery and approval.</p><div class="gap"></div><div class="progress"><span class="progress-75"></span></div><div class="line">Brief → Proposal → Delivery</div></div>
         <div class="float-note">✳ &nbsp; <b>It's a partnership.</b></div>
     </div>
 </div>

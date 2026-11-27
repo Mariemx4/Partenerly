@@ -2,7 +2,7 @@
 @{ ViewData["Title"] = "Choose a new password"; }
 <section class="form-page"><div class="eyebrow">Partnerly account</div><h1 class="editorial">@ViewData["Title"]</h1>
 <form method="post" asp-action="Reset" class="fields">
-    <div asp-validation-summary="All" role="alert"></div>
+    <partial name="_Errors" />
     <label asp-for="Email"></label><input asp-for="Email" required autocomplete="email" />
     <input type="hidden" asp-for="Code" />
     <label asp-for="Password"></label><input asp-for="Password" required autocomplete="new-password" />

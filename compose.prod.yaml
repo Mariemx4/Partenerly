@@ -1,0 +1,81 @@
+# Production stack: docker compose -f compose.prod.yaml up -d --build
+#
+# Run it behind a TLS-terminating reverse proxy (nginx, Caddy, Traefik...) that forwards to 127.0.0.1:8080.
+# Secrets are files under ./secrets (never committed; see docs/security.md for how to create them):
+#   secrets/postgres_password            database password (one line)
+#   secrets/connection_string            Host=db;Database=partnerly;Username=partnerly;Password=<same password>
+#   secrets/dataprotection.pfx           certificate that encrypts the data-protection key ring
+#   secrets/dataprotection_password      password of that .pfx
+# Required environment (shell or an untracked .env file):
+#   PARTNERLY_HOST          public host name, e.g. app.partnerly.tn
+#   PARTNERLY_PROXY_NETWORK CIDR of the reverse proxy as seen by the container, e.g. 172.18.0.0/16
+#   PARTNERLY_SMTP_HOST     SMTP relay host (PARTNERLY_SMTP_PORT defaults to 587)
+# The app refuses to start if any of these is missing, if Seed/Demo are on, or if the development DB password is used.
+name: partnerly-prod
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: partnerly
+      POSTGRES_DB: partnerly
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No "ports": the database is reachable only from the web container on the internal network.
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U partnerly -d partnerly"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  web:
+    build: .
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ASPNETCORE_HTTPS_PORT: "443"
+      AllowedHosts: "${PARTNERLY_HOST:?Set PARTNERLY_HOST to the public host name}"
+      Mail__Host: "${PARTNERLY_SMTP_HOST:?Set PARTNERLY_SMTP_HOST}"
+      Mail__Port: "${PARTNERLY_SMTP_PORT:-587}"
+      Mail__Origin: "https://${PARTNERLY_HOST}"
+      ReverseProxy__KnownNetworks__0: "${PARTNERLY_PROXY_NETWORK:?Set PARTNERLY_PROXY_NETWORK to the reverse proxy CIDR}"
+      Seed__Enabled: "false"
+      Demo__Enabled: "false"
+      DataProtection__KeysPath: /home/app/.aspnet/DataProtection-Keys
+      DataProtection__CertificatePath: /run/secrets/dataprotection.pfx
+    # Docker secrets become settings: /run/secrets/<Section__Key> (read with AddKeyPerFile).
+    secrets:
+      - source: connection_string
+        target: ConnectionStrings__Partnerly
+      - source: dataprotection_password
+        target: DataProtection__CertificatePassword
+      - source: dataprotection_pfx
+        target: dataprotection.pfx
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - keys:/home/app/.aspnet/DataProtection-Keys
+    networks: [backend, edge]
+    restart: unless-stopped
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+  connection_string:
+    file: ./secrets/connection_string
+  dataprotection_password:
+    file: ./secrets/dataprotection_password
+  dataprotection_pfx:
+    file: ./secrets/dataprotection.pfx
+networks:
+  backend:
+    internal: true
+  edge: {}
+volumes:
+  pgdata:
+  keys:

@@ -1,0 +1,4 @@
+@model int
+@{ ViewData["Title"] = Model == 404 ? "Page not found" : "Request interrupted"; }
+<section class="form-page"><h1>@(Model == 404 ? "We couldn’t find that page." : Model == 429 ? "Too many requests." : "We couldn’t finish that request.")</h1>
+<p>@(Model == 429 ? "Wait a minute, then try again." : "Return to your workspace and try again.")</p><a asp-controller="Home" asp-action="Index">Go home</a></section>

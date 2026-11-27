@@ -1,11 +1,11 @@
-@model LoginForm
+@model SignInForm
 @{ ViewData["Title"] = "Welcome back."; }
 <section class="form-page"><div class="eyebrow">Partnerly account</div><h1 class="editorial">@ViewData["Title"]</h1>
 <form method="post" asp-action="Login" class="fields">
-    <div asp-validation-summary="All" role="alert"></div>
+    <partial name="_Errors" />
+    <input type="hidden" asp-for="ReturnUrl" />
     <label asp-for="Email"></label><input asp-for="Email" required autocomplete="email" />
     <label asp-for="Password"></label><input asp-for="Password" required autocomplete="current-password" />
-    
     <button class="btn">Sign in</button>
 </form>
 <div class="line"><a asp-action="Forgot">Forgot password?</a> · <a asp-action="Resend">Resend confirmation</a></div>

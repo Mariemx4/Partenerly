@@ -1,0 +1,6 @@
+@model string
+@{ ViewData["Title"] = "Join a workspace"; }
+<section class="form-page"><h1>Join a workspace</h1>
+<p>Accept this invitation with the account you are signed in to. It must use the invited email address.</p>
+<form method="post" asp-action="Accept" class="fields"><input type="hidden" name="token" value="@Model" /><button class="btn">Accept invitation</button></form>
+</section>

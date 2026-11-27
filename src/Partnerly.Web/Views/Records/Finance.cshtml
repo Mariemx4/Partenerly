@@ -1,8 +1,8 @@
-@model IReadOnlyList<Proposal>
+@model IReadOnlyList<ProposalSummary>
 @{ ViewData["Title"] = "Finances"; }
 <h1>Agreed fees</h1><p>Track external transfers reported and confirmed by the two partners.</p>
 @if (Model.Count == 0) { <p class="soft">Accepted proposals will appear here.</p> }
 @foreach (var p in Model)
 {
-    <a class="line between" asp-controller="Partnerships" asp-action="Details" asp-route-id="@p.Id"><div><b>@p.Campaign.Title</b><p>@p.Campaign.Owner.Name → @p.Creator.Name</p></div><strong>@p.Fee.ToString("N3") TND</strong><span class="status">@p.Transfer</span></a>
+    <a class="line between" asp-controller="Partnerships" asp-action="Details" asp-route-id="@p.Id"><div><b>@p.CampaignTitle</b><p>@p.OwnerName → @p.CreatorName</p></div><strong>@p.Fee.ToString("N3") @p.Currency</strong><span class="status">@p.Transfer</span></a>
 }

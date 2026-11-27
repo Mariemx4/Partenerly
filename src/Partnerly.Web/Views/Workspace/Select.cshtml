@@ -1,0 +1,21 @@
+@model MyWorkspacesDto
+@{ ViewData["Title"] = "Your workspaces"; }
+<h1>Your workspaces</h1>
+@if (Model.Current != null)
+{
+    <section class="panel"><div class="eyebrow">Current workspace</div><h2 data-current-workspace="@Model.Current.Id">@Model.Current.Name</h2>
+        <p>@Model.Current.Type · @Model.Current.Role</p>
+        <details><summary>Permissions in this workspace</summary><p class="preserve">@string.Join(", ", Model.Current.Permissions)</p></details></section>
+}
+@if (Model.Workspaces.Count == 0)
+{
+    <p class="soft">You are not an active member of any workspace. Open an invitation link, or ask a workspace owner to invite you.</p>
+}
+@foreach (var w in Model.Workspaces)
+{
+    <form class="line between" method="post" asp-action="Switch"><div><b>@w.Name</b><p>@w.Type · @w.RoleName</p></div>
+        <input type="hidden" name="workspaceId" value="@w.WorkspaceId" />
+        @if (Model.Current?.Id == w.WorkspaceId) { <span class="status">Current</span> } else { <button class="btn secondary">Switch to this workspace</button> }
+    </form>
+}
+@if (Model.IsPlatformModerator) { <a class="btn" asp-controller="Moderation" asp-action="Index">Directory moderation</a> }

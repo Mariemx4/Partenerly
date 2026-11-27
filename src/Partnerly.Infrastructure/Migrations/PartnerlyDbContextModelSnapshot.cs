@@ -217,6 +217,54 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.AuditEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("EntityId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "OccurredUtc");
+
+                    b.HasIndex("WorkspaceId", "OccurredUtc");
+
+                    b.ToTable("AuditEntries", (string)null);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Campaign", b =>
                 {
                     b.Property<Guid>("Id")
@@ -230,6 +278,14 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Property<decimal>("Budget")
                         .HasPrecision(12, 3)
                         .HasColumnType("numeric(12,3)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("TND")
+                        .IsFixedLength();
 
                     b.Property<DateOnly>("Deadline")
                         .HasColumnType("date");
@@ -250,7 +306,7 @@ namespace Partnerly.Infrastructure.Migrations
 
                     b.HasIndex("IsOpen", "Deadline");
 
-                    b.ToTable("Campaigns");
+                    b.ToTable("Campaigns", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.CampaignGrant", b =>
@@ -279,7 +335,117 @@ namespace Partnerly.Infrastructure.Migrations
                     b.HasIndex("OwnerId", "DelegateId")
                         .IsUnique();
 
-                    b.ToTable("Grants");
+                    b.ToTable("Grants", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Invitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AcceptedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AcceptedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("InvitedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcceptedBy");
+
+                    b.HasIndex("InvitedByUserId");
+
+                    b.HasIndex("RoleId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "Email", "Status");
+
+                    b.ToTable("Invitations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Invitations_Accepted", "\"Status\" <> 'accepted' OR (\"AcceptedBy\" IS NOT NULL AND \"AcceptedUtc\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Invitations_Expiry", "\"ExpiresUtc\" > \"CreatedUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Membership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("InvitedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("JoinedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("RevokedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvitedBy");
+
+                    b.HasIndex("RoleId");
+
+                    b.HasIndex("UserId", "WorkspaceId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" <> 'revoked'");
+
+                    b.HasIndex("WorkspaceId", "Status");
+
+                    b.ToTable("Memberships", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Memberships_RevokedUtc", "\"Status\" <> 'revoked' OR \"RevokedUtc\" IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("Partnerly.Domain.Notification", b =>
@@ -312,7 +478,7 @@ namespace Partnerly.Infrastructure.Migrations
 
                     b.HasIndex("RecipientId", "CreatedUtc");
 
-                    b.ToTable("Notifications");
+                    b.ToTable("Notifications", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.OfferVersion", b =>
@@ -328,6 +494,14 @@ namespace Partnerly.Infrastructure.Migrations
 
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("TND")
+                        .IsFixedLength();
 
                     b.Property<decimal>("Fee")
                         .HasPrecision(12, 3)
@@ -346,7 +520,7 @@ namespace Partnerly.Infrastructure.Migrations
 
                     b.HasIndex("ProposalId");
 
-                    b.ToTable("OfferVersions");
+                    b.ToTable("OfferVersions", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.PartnershipMeeting", b =>
@@ -371,7 +545,7 @@ namespace Partnerly.Infrastructure.Migrations
 
                     b.HasIndex("ProposalId");
 
-                    b.ToTable("Meetings");
+                    b.ToTable("Meetings", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.PartnershipReview", b =>
@@ -407,46 +581,221 @@ namespace Partnerly.Infrastructure.Migrations
                     b.HasIndex("ProposalId", "AuthorId")
                         .IsUnique();
 
-                    b.ToTable("Reviews");
+                    b.ToTable("Reviews", (string)null);
                 });
 
-            modelBuilder.Entity("Partnerly.Domain.Profile", b =>
+            modelBuilder.Entity("Partnerly.Domain.Permission", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<string>("Code")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("Permissions", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "workspace.manage",
+                            Description = "Edit organization profile and settings"
+                        },
+                        new
+                        {
+                            Code = "team.invite",
+                            Description = "Invite a member"
+                        },
+                        new
+                        {
+                            Code = "team.manage",
+                            Description = "Change memberships"
+                        },
+                        new
+                        {
+                            Code = "subscription.manage",
+                            Description = "Manage plan"
+                        },
+                        new
+                        {
+                            Code = "directory.read",
+                            Description = "Discover and read public directory"
+                        },
+                        new
+                        {
+                            Code = "directory.save",
+                            Description = "Save profiles"
+                        },
+                        new
+                        {
+                            Code = "campaign.read",
+                            Description = "View campaigns"
+                        },
+                        new
+                        {
+                            Code = "campaign.create",
+                            Description = "Create campaign"
+                        },
+                        new
+                        {
+                            Code = "campaign.update",
+                            Description = "Edit campaign or review applications"
+                        },
+                        new
+                        {
+                            Code = "application.send",
+                            Description = "Apply to campaign"
+                        },
+                        new
+                        {
+                            Code = "proposal.read",
+                            Description = "View proposals"
+                        },
+                        new
+                        {
+                            Code = "proposal.send",
+                            Description = "Create or counteroffer"
+                        },
+                        new
+                        {
+                            Code = "proposal.accept",
+                            Description = "Accept commercial terms"
+                        },
+                        new
+                        {
+                            Code = "mandate.manage",
+                            Description = "Approve or revoke agency delegation"
+                        },
+                        new
+                        {
+                            Code = "client.assign",
+                            Description = "Assign agency members to mandates"
+                        },
+                        new
+                        {
+                            Code = "collaboration.read",
+                            Description = "View shared collaboration"
+                        },
+                        new
+                        {
+                            Code = "deliverable.manage",
+                            Description = "Add operational tasks"
+                        },
+                        new
+                        {
+                            Code = "content.submit",
+                            Description = "Submit content and publication"
+                        },
+                        new
+                        {
+                            Code = "content.approve",
+                            Description = "Review content"
+                        },
+                        new
+                        {
+                            Code = "file.share",
+                            Description = "Share files"
+                        },
+                        new
+                        {
+                            Code = "message.read",
+                            Description = "Read conversation"
+                        },
+                        new
+                        {
+                            Code = "message.send",
+                            Description = "Send message"
+                        },
+                        new
+                        {
+                            Code = "calendar.read",
+                            Description = "Read calendar"
+                        },
+                        new
+                        {
+                            Code = "calendar.manage",
+                            Description = "Manage events and RSVP"
+                        },
+                        new
+                        {
+                            Code = "finance.read",
+                            Description = "Read financial data"
+                        },
+                        new
+                        {
+                            Code = "payment.report",
+                            Description = "Report transfer"
+                        },
+                        new
+                        {
+                            Code = "payment.confirm",
+                            Description = "Confirm receipt"
+                        },
+                        new
+                        {
+                            Code = "agency_fee.manage",
+                            Description = "Manage agency service records"
+                        },
+                        new
+                        {
+                            Code = "report.read",
+                            Description = "Read results"
+                        },
+                        new
+                        {
+                            Code = "report.submit",
+                            Description = "Report results"
+                        },
+                        new
+                        {
+                            Code = "collaboration.complete",
+                            Description = "Confirm completion"
+                        },
+                        new
+                        {
+                            Code = "collaboration.cancel",
+                            Description = "Request cancellation"
+                        },
+                        new
+                        {
+                            Code = "review.write",
+                            Description = "Leave review"
+                        },
+                        new
+                        {
+                            Code = "case.report",
+                            Description = "Report issue"
+                        });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.PlatformAdmin", b =>
+                {
+                    b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Bio")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("City")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<bool>("HiddenByModerator")
+                    b.Property<bool>("Active")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("Kind")
+                    b.Property<Guid?>("GrantedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("GrantedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Role")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
-                    b.Property<bool>("Listed")
-                        .HasColumnType("boolean");
+                    b.HasKey("UserId");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("text");
+                    b.HasIndex("GrantedBy");
 
-                    b.Property<string>("Photo")
-                        .HasColumnType("text");
-
-                    b.Property<string>("Specialty")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Profiles");
+                    b.ToTable("PlatformAdmins", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.Proposal", b =>
@@ -463,6 +812,14 @@ namespace Partnerly.Infrastructure.Migrations
 
                     b.Property<Guid>("CreatorId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("TND")
+                        .IsFixedLength();
 
                     b.Property<string>("Delivery")
                         .HasColumnType("text");
@@ -497,7 +854,921 @@ namespace Partnerly.Infrastructure.Migrations
                     b.HasIndex("CampaignId", "CreatorId")
                         .IsUnique();
 
-                    b.ToTable("Proposals");
+                    b.ToTable("Proposals", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.RolePermission", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PermissionCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("RoleId", "PermissionCode");
+
+                    b.HasIndex("PermissionCode");
+
+                    b.ToTable("RolePermissions", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "directory.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "directory.save"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "campaign.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "proposal.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "collaboration.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "message.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "message.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "calendar.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "calendar.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "report.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "file.share"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "case.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "campaign.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "campaign.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "proposal.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "content.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "deliverable.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "finance.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "payment.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "payment.confirm"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "workspace.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "team.invite"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "team.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "subscription.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "mandate.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "proposal.accept"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "collaboration.complete"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "collaboration.cancel"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            PermissionCode = "review.write"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "directory.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "directory.save"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "campaign.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "proposal.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "collaboration.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "message.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "message.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "calendar.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "calendar.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "report.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "file.share"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "case.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "campaign.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "campaign.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "proposal.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "content.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            PermissionCode = "deliverable.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            PermissionCode = "directory.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            PermissionCode = "collaboration.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            PermissionCode = "content.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            PermissionCode = "file.share"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            PermissionCode = "message.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            PermissionCode = "message.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            PermissionCode = "calendar.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            PermissionCode = "calendar.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            PermissionCode = "report.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000104"),
+                            PermissionCode = "finance.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000104"),
+                            PermissionCode = "payment.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000104"),
+                            PermissionCode = "payment.confirm"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000105"),
+                            PermissionCode = "directory.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000105"),
+                            PermissionCode = "campaign.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000105"),
+                            PermissionCode = "proposal.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000105"),
+                            PermissionCode = "collaboration.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000105"),
+                            PermissionCode = "calendar.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000105"),
+                            PermissionCode = "report.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "directory.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "directory.save"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "campaign.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "proposal.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "collaboration.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "message.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "message.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "calendar.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "calendar.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "report.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "file.share"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "case.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "campaign.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "campaign.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "application.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "proposal.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "content.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "content.submit"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "deliverable.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "report.submit"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "finance.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "payment.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "payment.confirm"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "workspace.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "team.invite"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "team.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "subscription.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "mandate.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "proposal.accept"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "collaboration.complete"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "collaboration.cancel"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "review.write"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "client.assign"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            PermissionCode = "agency_fee.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "directory.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "directory.save"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "campaign.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "proposal.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "collaboration.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "message.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "message.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "calendar.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "calendar.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "report.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "file.share"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "case.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "campaign.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "campaign.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "application.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "proposal.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "content.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "content.submit"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "deliverable.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            PermissionCode = "report.submit"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "directory.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "collaboration.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "content.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "file.share"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "message.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "message.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "calendar.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "calendar.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "report.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "content.submit"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            PermissionCode = "report.submit"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000204"),
+                            PermissionCode = "finance.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000204"),
+                            PermissionCode = "payment.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000204"),
+                            PermissionCode = "payment.confirm"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000204"),
+                            PermissionCode = "agency_fee.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000205"),
+                            PermissionCode = "directory.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000205"),
+                            PermissionCode = "campaign.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000205"),
+                            PermissionCode = "proposal.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000205"),
+                            PermissionCode = "collaboration.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000205"),
+                            PermissionCode = "calendar.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000205"),
+                            PermissionCode = "report.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "directory.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "directory.save"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "campaign.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "proposal.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "collaboration.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "message.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "message.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "calendar.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "calendar.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "report.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "file.share"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "case.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "application.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "proposal.send"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "content.submit"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "report.submit"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "finance.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "payment.report"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "payment.confirm"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "workspace.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "team.invite"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "team.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "subscription.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "mandate.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "proposal.accept"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "collaboration.complete"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "collaboration.cancel"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            PermissionCode = "review.write"
+                        });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Workspace", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Bio")
+                        .IsRequired()
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("HiddenByModerator")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Listed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Photo")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Specialty")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("Listed", "HiddenByModerator");
+
+                    b.ToTable("Workspaces", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.WorkspaceMessage", b =>
@@ -527,7 +1798,115 @@ namespace Partnerly.Infrastructure.Migrations
 
                     b.HasIndex("SenderId");
 
-                    b.ToTable("Messages");
+                    b.ToTable("Messages", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.WorkspaceRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("WorkspaceType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceType", "Code")
+                        .IsUnique();
+
+                    b.ToTable("Roles", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000101"),
+                            Code = "owner",
+                            Name = "Owner",
+                            WorkspaceType = "brand"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000102"),
+                            Code = "marketing_manager",
+                            Name = "Marketing Manager",
+                            WorkspaceType = "brand"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000103"),
+                            Code = "content_manager",
+                            Name = "Content Manager",
+                            WorkspaceType = "brand"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000104"),
+                            Code = "finance",
+                            Name = "Finance",
+                            WorkspaceType = "brand"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000105"),
+                            Code = "viewer",
+                            Name = "Viewer",
+                            WorkspaceType = "brand"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000201"),
+                            Code = "owner",
+                            Name = "Owner",
+                            WorkspaceType = "agency"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000202"),
+                            Code = "account_manager",
+                            Name = "Account Manager",
+                            WorkspaceType = "agency"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000203"),
+                            Code = "content_manager",
+                            Name = "Content Manager",
+                            WorkspaceType = "agency"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000204"),
+                            Code = "finance",
+                            Name = "Finance",
+                            WorkspaceType = "agency"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000205"),
+                            Code = "viewer",
+                            Name = "Viewer",
+                            WorkspaceType = "agency"
+                        },
+                        new
+                        {
+                            Id = new Guid("2a000000-0000-4000-8000-000000000301"),
+                            Code = "owner",
+                            Name = "Owner",
+                            WorkspaceType = "creator"
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -583,7 +1962,7 @@ namespace Partnerly.Infrastructure.Migrations
 
             modelBuilder.Entity("Partnerly.Domain.Campaign", b =>
                 {
-                    b.HasOne("Partnerly.Domain.Profile", "Owner")
+                    b.HasOne("Partnerly.Domain.Workspace", "Owner")
                         .WithMany()
                         .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -594,13 +1973,13 @@ namespace Partnerly.Infrastructure.Migrations
 
             modelBuilder.Entity("Partnerly.Domain.CampaignGrant", b =>
                 {
-                    b.HasOne("Partnerly.Domain.Profile", "Delegate")
+                    b.HasOne("Partnerly.Domain.Workspace", "Delegate")
                         .WithMany()
                         .HasForeignKey("DelegateId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Partnerly.Domain.Profile", "Owner")
+                    b.HasOne("Partnerly.Domain.Workspace", "Owner")
                         .WithMany()
                         .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -611,6 +1990,66 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.Invitation", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("AcceptedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("InvitedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.WorkspaceRole", "Role")
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Workspace", "Workspace")
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Role");
+
+                    b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Membership", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("InvitedBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Partnerly.Domain.WorkspaceRole", "Role")
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Workspace", "Workspace")
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Role");
+
+                    b.Navigation("Workspace");
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Notification", b =>
                 {
                     b.HasOne("Partnerly.Domain.Proposal", null)
@@ -619,7 +2058,7 @@ namespace Partnerly.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Partnerly.Domain.Profile", null)
+                    b.HasOne("Partnerly.Domain.Workspace", null)
                         .WithMany()
                         .HasForeignKey("RecipientId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -628,7 +2067,7 @@ namespace Partnerly.Infrastructure.Migrations
 
             modelBuilder.Entity("Partnerly.Domain.OfferVersion", b =>
                 {
-                    b.HasOne("Partnerly.Domain.Profile", null)
+                    b.HasOne("Partnerly.Domain.Workspace", null)
                         .WithMany()
                         .HasForeignKey("AuthorId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -654,7 +2093,7 @@ namespace Partnerly.Infrastructure.Migrations
 
             modelBuilder.Entity("Partnerly.Domain.PartnershipReview", b =>
                 {
-                    b.HasOne("Partnerly.Domain.Profile", "Author")
+                    b.HasOne("Partnerly.Domain.Workspace", "Author")
                         .WithMany()
                         .HasForeignKey("AuthorId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -666,7 +2105,7 @@ namespace Partnerly.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Partnerly.Domain.Profile", null)
+                    b.HasOne("Partnerly.Domain.Workspace", null)
                         .WithMany()
                         .HasForeignKey("SubjectId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -675,11 +2114,16 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Author");
                 });
 
-            modelBuilder.Entity("Partnerly.Domain.Profile", b =>
+            modelBuilder.Entity("Partnerly.Domain.PlatformAdmin", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("GrantedBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
                         .WithOne()
-                        .HasForeignKey("Partnerly.Domain.Profile", "Id")
+                        .HasForeignKey("Partnerly.Domain.PlatformAdmin", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -692,7 +2136,7 @@ namespace Partnerly.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Partnerly.Domain.Profile", "Creator")
+                    b.HasOne("Partnerly.Domain.Workspace", "Creator")
                         .WithMany()
                         .HasForeignKey("CreatorId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -703,6 +2147,30 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Creator");
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.RolePermission", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Permission", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionCode")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.WorkspaceRole", null)
+                        .WithMany("Permissions")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Workspace", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.WorkspaceMessage", b =>
                 {
                     b.HasOne("Partnerly.Domain.Proposal", null)
@@ -711,13 +2179,18 @@ namespace Partnerly.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Partnerly.Domain.Profile", "Sender")
+                    b.HasOne("Partnerly.Domain.Workspace", "Sender")
                         .WithMany()
                         .HasForeignKey("SenderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.WorkspaceRole", b =>
+                {
+                    b.Navigation("Permissions");
                 });
 #pragma warning restore 612, 618
         }

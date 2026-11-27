@@ -1,0 +1,93 @@
+# Security
+
+## Threat model (summary)
+
+| Asset | Threats considered | Main controls |
+| --- | --- | --- |
+| Accounts | Credential stuffing, brute force, enumeration, session theft | Identity hashing, lockout 5/15 min, per-IP + per-email rate limits, identical messages, HttpOnly/Secure/Lax cookie, 8 h sliding expiry, 5 min security-stamp validation |
+| Workspace data (briefs, proposals, messages, fees) | Cross-workspace access (IDOR), privilege escalation inside a workspace, stale membership | Server-resolved `ActorContext`, per-request membership check, permission in attribute **and** service, 404 for invisible records, no client-supplied ids/roles trusted |
+| Team and roles | Granting more than you hold, removing the last owner, invitation replay | Grant ⊆ own permissions, owner never invitable, last-owner rule under row lock, hashed single-use 7-day tokens bound to the invited email |
+| Platform moderation | Self-promotion to moderator | `PlatformAdmins` only via server command or seed; never through registration; audited |
+| Browser | XSS, clickjacking, CSRF, mixed content | Razor encoding only, strict CSP without inline code, `frame-ancestors 'none'`, global antiforgery + POST-only changes, HSTS + HTTPS redirect |
+| Operations | Leaked secrets, debug output in Production, forged proxy headers | No secrets in committed Production config, Docker secrets, fail-fast startup checks, generic error page, forwarded headers only from configured proxies |
+| Accountability | Repudiation, tampering with history | Append-only `AuditEntries` (no update/delete path; DB trigger rejects UPDATE/DELETE/TRUNCATE) |
+
+## Controls in place
+
+**Authentication (ASP.NET Core Identity)**
+- Unique, confirmed email required to sign in. Passwords of 10+ characters with the Identity complexity rules.
+- Lockout after 5 failures for 15 minutes, also for new users. A locked-out account cannot sign in even with the right password (tested).
+- Login, register, forgot, resend and reset never reveal whether an account exists. Registering an existing email shows
+  the normal page and emails the owner instead. Login does a dummy hash check for unknown emails.
+- Reset with an unknown email shows the same message as a bad or expired token. Password-policy errors are shown the same way for both.
+- Cookie: HttpOnly, SameSite=Lax, Secure outside Development, 8-hour sliding expiry. The security stamp is re-validated every
+  5 minutes, so a password change or a revoked membership (which rotates the stamp) signs out other sessions.
+
+**Authorization**
+- Deny-by-default fallback policy. Every action is explicitly `[AllowAnonymous]` or carries a permission/sign-in attribute
+  (reflection test). Permission codes are validated against the catalog.
+- The current workspace comes from the cookie claim and is re-validated against `Memberships` on every request.
+  Switching to a workspace without an active membership returns 404 and is audited.
+- Services repeat every permission check and scope every query to the actor's workspace. Invisible records answer 404.
+- Closed or expired campaigns are visible only to their owner and to workspaces that sent a proposal.
+- Proposal transitions require the transition's own permission (`proposal.accept`, `content.submit`, `content.approve`,
+  `collaboration.complete`) plus the domain's party check. Payment reporting needs `payment.report` (payer) and confirmation
+  needs `payment.confirm` (payee).
+
+**Input and output**
+- Data annotations on forms and length/range/format checks in services and the domain. Money is `numeric(12,3)` with a
+  3-letter currency (TND). All timestamps are UTC. Delivery links must be absolute HTTPS URLs.
+- Razor encoding only. No `Html.Raw`, inline `<script>`/`<style>`/`style=""` or `on*=` handlers (enforced by a test).
+- CSP `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+  plus `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `X-Frame-Options: DENY`, no `Server` header.
+- Antiforgery validated globally on every unsafe method. The antiforgery cookie is SameSite=Strict.
+
+**Transport and hosting**
+- `UseHttpsRedirection` + HSTS (1 year, subdomains) outside Development. `/health` is exempt from the redirect so the container probe works over HTTP.
+- Forwarded headers (`X-Forwarded-For`, `X-Forwarded-Proto`) trusted only from `ReverseProxy:KnownProxies` / `KnownNetworks`.
+- Rate limits (built-in limiter, configurable under `RateLimiting`): auth posts per IP (20/min) and per email (8/15 min).
+  Invitation sends and acceptances per user (20/min). `/api/v1` per user (120/min). Excess requests get 429.
+- Data protection keys persist on a volume. Outside Development they are encrypted with a certificate (`DataProtection:CertificatePath`).
+- Generic error and status pages. Exceptions are logged server-side with the trace id shown to the user as a reference.
+  Passwords, tokens and tokenized links are never logged.
+- Startup fails outside Development if a secret is missing, the development DB password is used, `Seed:Enabled` or
+  `Demo:Enabled` is true, `Mail:Origin` is not HTTPS, or `AllowedHosts` is `*`.
+- The container runs as the non-root `app` user with a `HEALTHCHECK`. In `compose.prod.yaml` the database is not published.
+
+**Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
+- Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
+  created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
+  moderation visibility changes, platform admin granted.
+- Write-only from the app: `IAuditLog` has only `Record*` methods, and a database trigger rejects UPDATE, DELETE and TRUNCATE.
+
+## Production deployment (compose.prod.yaml)
+
+```powershell
+New-Item -ItemType Directory -Force secrets
+# 1. Database password and the matching connection string (keep both files out of version control).
+# 2. Data-protection certificate:
+$cert = New-SelfSignedCertificate -Subject "CN=partnerly-dataprotection" -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable -NotAfter (Get-Date).AddYears(5)
+Export-PfxCertificate -Cert $cert -FilePath secrets\dataprotection.pfx -Password (Read-Host -AsSecureString "PFX password")
+# 3. Put the same PFX password in secrets\dataprotection_password, then:
+$env:PARTNERLY_HOST = "app.example.tn"; $env:PARTNERLY_PROXY_NETWORK = "172.18.0.0/16"; $env:PARTNERLY_SMTP_HOST = "smtp.example.tn"
+docker compose -f compose.prod.yaml up -d --build
+```
+
+Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwarded-For` and `X-Forwarded-Proto`.
+
+## Pre-launch checklist (not finished in V0)
+
+- [ ] Choose and configure a production SMTP relay with authentication/TLS (the mail client is plain `SmtpClient` without credentials today).
+- [ ] MFA for platform admins (the planned model requires it). Re-authentication for high-risk actions.
+- [ ] Run the database with a least-privilege runtime role, separate from the migration owner. Startup migrations currently run as the app user.
+- [ ] Backups, restore drill, retention and privacy policy. Encryption at rest for the database volume.
+- [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries.
+- [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today).
+- [ ] Audit-log reader for admins and an export/retention policy (the log can be written but not yet browsed).
+- [ ] Publishing grants (`Grants`) are interim. Replace them with agency mandates and client assignments (V3) before agencies onboard real clients.
+- [ ] Notifications are per workspace. Decide whether staff with narrow roles (e.g. finance) should see every notification text.
+- [ ] Membership revocation rotates the user's security stamp, which also signs them out of their other workspaces within 5 minutes. Confirm this is the desired behaviour.
+- [ ] Terms/privacy acceptance at registration (draft `terms_acceptances`) and account deletion/export.
+- [ ] Dependency and container image scanning in CI (`dotnet list package --vulnerable --include-transitive` was clean at V0).
+- [ ] External penetration test before public launch.

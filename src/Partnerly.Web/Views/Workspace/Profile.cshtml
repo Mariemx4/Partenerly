@@ -2,7 +2,7 @@
 @{ ViewData["Title"] = "My profile"; }
 <h1>My profile</h1>
 <form method="post" asp-action="Profile" class="panel fields">
-    <div asp-validation-summary="All" role="alert"></div>
+    <partial name="_Errors" />
     <label asp-for="Name"></label><input asp-for="Name"  required />
     <label asp-for="City"></label><input asp-for="City"  required />
     <label asp-for="Specialty"></label><input asp-for="Specialty"  required />

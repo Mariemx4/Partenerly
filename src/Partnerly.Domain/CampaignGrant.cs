@@ -7,9 +7,9 @@ public sealed class CampaignGrant
 {
     public Guid Id { get; set; }
     public Guid OwnerId { get; set; }
-    public Profile Owner { get; set; } = null!;
+    public Workspace Owner { get; set; } = null!;
     public Guid DelegateId { get; set; }
-    public Profile Delegate { get; set; } = null!;
+    public Workspace Delegate { get; set; } = null!;
     public GrantKind Kind { get; set; }
     public bool Accepted { get; set; }
 }

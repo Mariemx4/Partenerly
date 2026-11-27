@@ -1,4 +1,6 @@
+@inject CurrentActor Current
 @{
+    var actor = Current.Actor;
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var signedIn = User.Identity?.IsAuthenticated == true;
     var workspace = signedIn && controller != "Home" && controller != "Account";
@@ -30,10 +32,12 @@
             <a class="nav" asp-controller="Records" asp-action="Calendar">Calendar</a>
             <a class="nav" asp-controller="Records" asp-action="Finance">Finances</a>
             <a class="nav" asp-controller="Access" asp-action="Index">Team &amp; agency access</a>
-            @if (User.IsInRole("Moderator")) { <a class="nav" asp-controller="Moderation" asp-action="Index">Directory moderation</a> }
+            @if (actor?.Has(Permissions.TeamInvite) == true) { <a class="nav" asp-controller="Members" asp-action="Index">Team members</a> }
+            @if (actor?.IsModerator == true) { <a class="nav" asp-controller="Moderation" asp-action="Index">Directory moderation</a> }
             <div class="navcap">Account</div>
             <a class="nav" asp-controller="Workspace" asp-action="Notifications">Notifications</a>
-            <a class="nav" asp-controller="Workspace" asp-action="Profile">My profile</a>
+            @if (actor?.Has(Permissions.WorkspaceManage) == true) { <a class="nav" asp-controller="Workspace" asp-action="Profile">My profile</a> }
+            <a class="nav" asp-controller="Workspace" asp-action="Select">Switch workspace</a>
             <form asp-controller="Account" asp-action="Logout" method="post"><button class="nav">Sign out</button></form>
         </aside>
         <div class="workspace-content">
@@ -42,7 +46,7 @@
             <main class="main"><partial name="_Status" />@RenderBody()</main>
         </div>
     </div>
-    <nav class="rsp-bottom" aria-label="Quick navigation" style="--rsp-count:4">
+    <nav class="rsp-bottom rsp-count-4" aria-label="Quick navigation">
         @foreach (var (area, label) in links)
         {
             <a asp-controller="@area" asp-action="Index" class="@(controller == area ? "on" : "")">@label</a>

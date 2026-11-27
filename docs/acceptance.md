@@ -10,6 +10,8 @@ Use the normal sign-in screen in separate browser profiles. The shared local pas
 6. As a brand, invite **grain@partnerly.example** under **Team & agency access**. Accept in the agency account, publish a brief under the client’s name and revoke the grant. Reopening the publication form after revocation should deny access.
 7. Check a narrow mobile viewport. The menu opens from the header, quick links sit at the bottom, and the final form button remains reachable. Reload a detail page to verify its route is durable.
 8. Restart the application with the same PostgreSQL volume. Accounts, accepted terms, messages, grants and read notifications should persist.
+9. As **Maison Bloom**, open **Team members** and invite a fresh, confirmed account as *Viewer*. Open the link from Mailpit while signed in as that account: it joins the workspace, can read campaigns and partnerships but cannot publish, message or record payments. Use the link again: it is refused. Remove the member as the owner: the member's next request is denied.
+10. Sign in as **admin@partnerly.example**. The account has no workspace and opens **Directory moderation**. Hide a profile and check it disappears from Discover. The change appears in the `AuditEntries` table.
 
 ## Package verification
 

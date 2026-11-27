@@ -1,26 +1,25 @@
-@model CampaignPage
+@model CampaignDetails
 @{
     var c = Model.Campaign;
-    var open = c.AcceptsOffers(DateOnly.FromDateTime(DateTime.UtcNow));
     ViewData["Title"] = c.Title;
 }
 <a asp-action="Index">← Campaigns</a>
-<div class="head"><div><div class="eyebrow">@c.Owner.Name</div><h1>@c.Title</h1></div><span class="status">@(open ? "Open" : "Closed")</span></div>
-<div class="split"><article class="panel"><h2>The brief</h2><p class="preserve">@c.Brief</p></article><div class="rail"><small>Campaign budget</small><h2>@c.Budget.ToString("N3") TND</h2><p>Apply by @c.Deadline.ToString("dd MMM yyyy")</p></div></div>
+<div class="head"><div><div class="eyebrow">@c.OwnerName</div><h1>@c.Title</h1></div><span class="status">@(c.AcceptsOffers ? "Open" : "Closed")</span></div>
+<div class="split"><article class="panel"><h2>The brief</h2><p class="preserve">@c.Brief</p></article><div class="rail"><small>Campaign budget</small><h2>@c.Budget.ToString("N3") @c.Currency</h2><p>Apply by @c.Deadline.ToString("dd MMM yyyy")</p></div></div>
 <div class="gap"></div>
-@if (Model.Viewer.Id == c.OwnerId)
+@if (Model.IsOwner)
 {
     <h2>Applications</h2><partial name="_Deals" model="Model.Applications" />
-    @if (open) { <form asp-action="Close" asp-route-id="@c.Id" method="post"><button class="btn secondary">Close applications</button></form> }
+    @if (Model.CanClose) { <form asp-action="Close" asp-route-id="@c.Id" method="post"><button class="btn secondary">Close applications</button></form> }
 }
-else if (Model.OwnOffer != null)
+else if (Model.OwnProposalId != null)
 {
-    <a class="btn" asp-controller="Partnerships" asp-action="Details" asp-route-id="@Model.OwnOffer.Id">View your proposal</a>
+    <a class="btn" asp-controller="Partnerships" asp-action="Details" asp-route-id="@Model.OwnProposalId">View your proposal</a>
 }
-else if (open && Model.Viewer.Kind != WorkspaceKind.Brand)
+else if (Model.CanApply)
 {
     <h2>Send a proposal</h2><form class="fields panel" asp-action="Apply" asp-route-id="@c.Id" method="post">
         <label for="pitch">Your approach and deliverables</label><textarea name="Pitch" id="pitch" required maxlength="3000" rows="4"></textarea>
-        <label for="fee">Proposed fee (TND)</label><input name="Fee" id="fee" type="number" min="0.001" max="999999999" step="0.001" required />
+        <label for="fee">Proposed fee (@c.Currency)</label><input name="Fee" id="fee" type="number" min="0.001" max="999999999" step="0.001" required />
         <button class="btn">Send proposal</button></form>
 }

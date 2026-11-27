@@ -1,4 +1,12 @@
 # Partnerly | V3.1 architecture baseline
+
+> **Planned model; implemented parts live in `src/Partnerly.Infrastructure/Migrations`.**
+> This folder is the 76-table design draft. The running application implements a subset (workspaces, memberships, roles,
+> permissions, invitations, platform admins, audit log plus the campaign/proposal tables) through EF Core migrations, which are
+> the only source of truth for the schema. Never run `02-database/*.sql` against the application database.
+> Identity stays with ASP.NET Core Identity, so the draft's `auth_identities`, `auth_tokens` and `sessions` tables are not used.
+> See [../architecture.md](../architecture.md) for what is built and [../security.md](../security.md) for the controls.
+
 **Design package — draft for validation** • PostgreSQL 15+ • English • Tunisia/TND
 
 This package uses `Partnerly-V3.1-Integrated.html` (inspected in this conversation) plus the explicitly discussed universal login, individual memberships, team management for both brands/agencies, and agency mandates. The prototype is a functional reference, not a reliable data model. This is a new architecture proposal; no prototype has been edited. The login role selector and demo account switching must not be copied into production.

@@ -8,9 +8,10 @@ public sealed class Proposal
     public Guid CampaignId { get; set; }
     public Campaign Campaign { get; set; } = null!;
     public Guid CreatorId { get; set; }
-    public Profile Creator { get; set; } = null!;
+    public Workspace Creator { get; set; } = null!;
     public string Pitch { get; set; } = "";
     public decimal Fee { get; set; }
+    public string Currency { get; set; } = Money.DefaultCurrency;
     public DealStage Stage { get; private set; } = DealStage.Proposed;
     public string? Delivery { get; private set; }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;

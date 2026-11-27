@@ -4,3 +4,7 @@
 .git
 docs
 *.zip
+secrets
+.env
+*.pfx
+tests/**/TestResults

@@ -1,8 +1,8 @@
-@model IReadOnlyList<Profile>
+@model IReadOnlyList<ModerationRow>
 @{ ViewData["Title"] = "Directory moderation"; }
 <h1>Directory moderation</h1>
 @foreach (var profile in Model)
 {
-    <div class="line between"><div><b>@profile.Name</b><p>@profile.Kind · @(profile.HiddenByModerator ? "Hidden by moderation" : profile.Listed ? "Listed" : "Private")</p></div>
+    <div class="line between"><div><b>@profile.Name</b><p>@profile.Type · @(profile.HiddenByModerator ? "Hidden by moderation" : profile.Listed ? "Listed" : "Private")</p></div>
     <form asp-action="Visibility" asp-route-id="@profile.Id" method="post"><input type="hidden" name="hidden" value="@(profile.HiddenByModerator ? "false" : "true")" /><button class="btn secondary">@(profile.HiddenByModerator ? "Lift restriction" : "Hide from directory")</button></form></div>
 }

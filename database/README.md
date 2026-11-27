@@ -6,12 +6,12 @@ Docker Compose creates a PostgreSQL 16 database named `partnerly`. The applicati
 
 | File | Purpose |
 | --- | --- |
-| `schema.sql` | Idempotent PostgreSQL SQL generated from the included EF migrations. Use it for inspection or controlled manual application. |
-| `seed/catalog.json` | Five fictional workspaces, three related campaign briefs, a negotiated collaboration, its conversation and a future meeting. |
-| `../src/Partnerly.Infrastructure/SampleCatalog.cs` | Creates Identity accounts through UserManager, hashes passwords and connects fixtures using stable IDs. |
+| `schema.sql` | Idempotent PostgreSQL SQL regenerated from the EF migrations with `dotnet ef migrations script --idempotent` (see below). Use it for inspection or controlled manual application. EF migrations remain the only source of truth. |
+| `seed/catalog.json` | Development only: five fictional workspaces, each with an owner account, `admin@partnerly.example` as platform admin, three campaign briefs, a negotiated collaboration, its conversation and a future meeting. |
+| `../src/Partnerly.Infrastructure/SampleCatalog.cs` | Creates Identity accounts through UserManager, workspaces, owner memberships and the platform-admin grant, then the business fixtures, using stable IDs. Idempotent per item. |
 | `../src/Partnerly.Infrastructure/Migrations/` | Authoritative schema changes and EF model snapshot. |
 
-The application applies migrations before loading fixtures. Startup checks the first stable profile ID under a transaction-scoped advisory lock. The seed transaction succeeds or rolls back as a unit. Restarting the app preserves user edits. Dates are relative to first initialization, so deadlines and meetings are useful on first launch.
+The application applies migrations before loading fixtures. Seeding runs only in Development with `Seed:Enabled=true`, under a transaction-scoped advisory lock. Existing users, workspaces, memberships and admin grants are kept; business fixtures load once (checked by the first stable campaign ID). The seed transaction succeeds or rolls back as a unit. Restarting the app preserves user edits. Dates are relative to first initialization, so deadlines and meetings are useful on first launch.
 
 The catalog uses illustrative businesses, reserved email domains, negotiated fees in TND and professional portfolio photography. The people and businesses are fictional. Photographs describe the work and do not identify account holders.
 
@@ -19,18 +19,24 @@ The catalog uses illustrative businesses, reserved email domains, negotiated fee
 
 | Tables | Relationship |
 | --- | --- |
-| `AspNetUsers`, `Profiles` | The profile shares its owner’s Identity GUID. Identity also maintains roles, claims and tokens. |
-| `Campaigns`, `Proposals` | One owner publishes many briefs. A creator or agency may send one proposal per brief. |
-| `OfferVersions` | Append-only scope and fee history. Acceptance uses the latest terms. |
-| `Messages`, `Notifications` | Messages belong to the partnership. Each notification has one recipient and a partnership destination. |
+| `AspNetUsers` (+ Identity tables) | Accounts, password hashes, email confirmation, lockout and security stamps. |
+| `Workspaces` | A brand, creator or agency with its public profile fields. Former `Profiles` rows kept their ids. |
+| `Memberships` | User ↔ workspace with one role and a status (`invited`/`active`/`revoked`). One live membership per pair (partial unique index). |
+| `Roles`, `Permissions`, `RolePermissions` | Predefined roles per workspace type and their permission codes, seeded by migration in every environment. |
+| `Invitations` | Email-bound team invitations: SHA-256 token hash only, 7-day expiry, single use. |
+| `PlatformAdmins` | Platform admin/moderator grants, separate from workspace roles. |
+| `AuditEntries` | Append-only audit trail; a trigger rejects UPDATE, DELETE and TRUNCATE. |
+| `Campaigns`, `Proposals` | A workspace publishes briefs. Another workspace may send one proposal per brief. `Proposals.Revision` is the concurrency token. |
+| `OfferVersions` | Append-only scope and fee history. |
+| `Messages`, `Notifications` | Messages belong to the partnership. Each notification targets one workspace. |
 | `Meetings`, `Reviews` | Meetings appear for both partners. Each side may leave one review per completed partnership. |
-| `Grants` | A workspace owner invites a specific account to publish briefs. Invitation acceptance enables that action. |
+| `Grants` | Workspace-to-workspace publishing access (team / agency), interim until agency mandates (V3). |
 
-Fees use `numeric(12,3)` for TND. All meeting times are UTC. Campaign deadlines are calendar dates. EF compares a proposal’s revision on update to detect stale decisions.
+Amounts use `numeric(12,3)` with a `character(3)` currency (TND). All timestamps are UTC. Campaign deadlines are calendar dates.
 
 ## Change the model
 
-From the solution root, install the project-pinned EF command and regenerate both the migration and SQL snapshot after a model change.
+From the solution root, install the project-pinned EF command and regenerate both the migration and the SQL snapshot after every model change. `database/schema.sql` is always produced by the last command below; never edit it by hand and never run the planned-model SQL in `docs/architecture/02-database/` against the application database.
 
 ```powershell
 dotnet tool restore

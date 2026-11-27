@@ -1,22 +1,15 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Partnerly.Application;
+using Partnerly.Web.Security;
 
 namespace Partnerly.Web.Controllers;
 
-[Authorize(Roles = "Moderator")]
-public sealed class ModerationController(IPartnerlyData data) : Controller
+[RequirePlatformModerator]
+public sealed class ModerationController(ModerationService moderation) : PartnerlyController
 {
-    public async Task<IActionResult> Index() => View(await data.Profiles.AsNoTracking().OrderBy(x => x.Name).ToListAsync());
+    public async Task<IActionResult> Index() => Show(await moderation.ListAsync(Actor), View);
 
     [HttpPost]
-    public async Task<IActionResult> Visibility(Guid id, bool hidden)
-    {
-        var profile = await data.Profiles.FindAsync(id);
-        if (profile == null) return NotFound();
-        profile.HiddenByModerator = hidden;
-        await data.SaveChangesAsync();
-        return RedirectToAction(nameof(Index));
-    }
+    public async Task<IActionResult> Visibility(Guid id, bool hidden) =>
+        After(await moderation.SetVisibilityAsync(Actor, id, hidden), () => RedirectToAction(nameof(Index)));
 }

@@ -10,32 +10,38 @@ public class EmailForm
 
 public class LoginForm : EmailForm
 {
-    [Required, DataType(DataType.Password)] public string Password { get; set; } = "";
+    [Required, DataType(DataType.Password), StringLength(256)] public string Password { get; set; } = "";
+}
+
+public sealed class SignInForm : LoginForm
+{
+    [StringLength(500)] public string? ReturnUrl { get; set; }
 }
 
 public sealed class RegisterForm : LoginForm
 {
-    [Required, StringLength(80), Display(Name = "Workspace name")] public string Name { get; set; } = "";
-    [EnumDataType(typeof(WorkspaceKind)), Display(Name = "Workspace type")] public WorkspaceKind Kind { get; set; }
+    [Required, StringLength(Workspace.NameMax), Display(Name = "Workspace name")] public string Name { get; set; } = "";
+    [EnumDataType(typeof(WorkspaceType)), Display(Name = "Workspace type")] public WorkspaceType Kind { get; set; }
 }
 
 public sealed class ResetForm : LoginForm
 {
-    [Required] public string Code { get; set; } = "";
+    [Required, StringLength(2000)] public string Code { get; set; } = "";
 }
 
 public sealed class ProfileForm
 {
-    [Required, StringLength(80)] public string Name { get; set; } = "";
-    [Required, StringLength(80)] public string City { get; set; } = "";
-    [Required, StringLength(100)] public string Specialty { get; set; } = "";
-    [Required, StringLength(1500)] public string Bio { get; set; } = "";
+    [Required, StringLength(Workspace.NameMax)] public string Name { get; set; } = "";
+    [Required, StringLength(Workspace.CityMax)] public string City { get; set; } = "";
+    [Required, StringLength(Workspace.SpecialtyMax)] public string Specialty { get; set; } = "";
+    [Required, StringLength(Workspace.BioMax)] public string Bio { get; set; } = "";
     [Display(Name = "Show in discovery")] public bool Listed { get; set; }
 }
 
 public sealed class CampaignForm
 {
     public Guid? Client { get; set; }
+    public string? ClientName { get; set; }
     [Required, StringLength(120)] public string Title { get; set; } = "";
     [Required, StringLength(4000)] public string Brief { get; set; } = "";
     [Range(typeof(decimal), "0.001", "999999999"), Display(Name = "Budget (TND)")] public decimal Budget { get; set; }
@@ -44,6 +50,12 @@ public sealed class CampaignForm
 
 public sealed class OfferForm
 {
-    [Required, StringLength(3000)] public string Pitch { get; set; } = "";
+    [Required, StringLength(3000)] public string? Pitch { get; set; } = "";
     [Range(typeof(decimal), "0.001", "999999999"), Display(Name = "Your fee (TND)")] public decimal Fee { get; set; }
+}
+
+public sealed class InviteMemberForm
+{
+    [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = "";
+    [Required] public Guid RoleId { get; set; }
 }

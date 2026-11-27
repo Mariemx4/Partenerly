@@ -1,8 +1,8 @@
-@model IReadOnlyList<PartnershipMeeting>
+@model IReadOnlyList<MeetingDto>
 @{ ViewData["Title"] = "Calendar"; }
 <h1>Partnership calendar</h1>
 @if (Model.Count == 0) { <p class="soft">Schedule a meeting from an active partnership to see it here.</p> }
 @foreach (var meeting in Model)
 {
-    <a class="line between" asp-controller="Partnerships" asp-action="Details" asp-route-id="@meeting.ProposalId"><div><b>@meeting.Subject</b><p>@meeting.Proposal.Campaign.Title</p></div><span>@meeting.StartsUtc.ToString("dd MMM yyyy · HH:mm") UTC</span></a>
+    <a class="line between" asp-controller="Partnerships" asp-action="Details" asp-route-id="@meeting.ProposalId"><div><b>@meeting.Subject</b><p>@meeting.CampaignTitle</p></div><span>@meeting.StartsUtc.ToString("dd MMM yyyy · HH:mm") UTC</span></a>
 }

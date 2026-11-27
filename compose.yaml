@@ -1,3 +1,5 @@
+# Development stack. Development-only credentials live here and in appsettings.Development.json.
+# Production: see compose.prod.yaml.
 name: partnerly
 services:
   db:
@@ -27,7 +29,11 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__Partnerly: Host=db;Database=partnerly;Username=partnerly;Password=local-partnerly
       Mail__Host: mail
+      Mail__Port: "1025"
+      Mail__Origin: http://localhost:5080
       Seed__Enabled: "${PARTNERLY_SEED_ENABLED:-true}"
+      Demo__Enabled: "true"
+      DataProtection__KeysPath: /home/app/.aspnet/DataProtection-Keys
     depends_on:
       db:
         condition: service_healthy

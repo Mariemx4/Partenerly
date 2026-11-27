@@ -1,0 +1,30 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Partnerly.Application;
+
+public static class DependencyInjection
+{
+    /// <summary>Registers the use-case services. Their constructors are internal so only this assembly wires the data contract.</summary>
+    public static IServiceCollection AddPartnerlyApplication(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IAuditLog>(sp => new AuditLog(sp.GetRequiredService<IPartnerlyData>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddScoped(sp => new ActorResolver(Data(sp), Audit(sp)));
+        services.AddScoped(sp => new OnboardingService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new TeamService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new PlatformAdminService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new DirectoryService(Data(sp)));
+        services.AddScoped(sp => new WorkspaceService(Data(sp), sp.GetRequiredService<ActorResolver>()));
+        services.AddScoped(sp => new CampaignService(Data(sp), Clock(sp)));
+        services.AddScoped(sp => new PartnershipService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new RecordsService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new AccessService(Data(sp), Audit(sp)));
+        services.AddScoped(sp => new ModerationService(Data(sp), Audit(sp)));
+        return services;
+    }
+
+    private static IPartnerlyData Data(IServiceProvider sp) => sp.GetRequiredService<IPartnerlyData>();
+    private static TimeProvider Clock(IServiceProvider sp) => sp.GetRequiredService<TimeProvider>();
+    private static IAuditLog Audit(IServiceProvider sp) => sp.GetRequiredService<IAuditLog>();
+}

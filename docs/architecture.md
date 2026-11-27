@@ -1,37 +1,125 @@
-# Architecture and coverage
+# Architecture
 
-## Trace one request
+Partnerly is **one ASP.NET Core MVC application** (.NET 10) with server-rendered Razor views, EF Core on PostgreSQL 16 and
+ASP.NET Core Identity. There is no SPA and no separate backend. The web pages and the future public API are
+**two thin front doors over `Partnerly.Application`**: both resolve the same `ActorContext` and call the same service methods.
 
-**Accept proposal** is a POST from `Views/Partnerships/Details.cshtml`. The MVC antiforgery filter validates the form token. `PartnershipsController` loads the specific agreement through `VisibleTo(Actor)`, which limits results to the signed-in workspace’s partnerships. `PartnershipService.ChangeStageAsync` checks the submitted revision and calls `Proposal.Transition`. The domain checks who owns the latest terms and whether the requested transition is valid. The service adds the counterparty notification and saves both changes in one database transaction. A redirect reloads the authoritative state.
-
-| Project | Responsibility | Dependency |
+| Project | Responsibility | Depends on |
 | --- | --- | --- |
-| Domain | Workspaces, campaigns, grants, deal terms and transition rules | .NET runtime |
-| Application | Partnership use cases, participant-scoped reads and persistence contract | Domain, EF Core query API |
-| Infrastructure | Identity persistence, PostgreSQL mapping, migrations and development fixture loading | Application, Npgsql, ASP.NET Core Identity |
-| Web | Razor views, controllers, form validation, local SMTP and dependency registration | Application and Infrastructure |
+| `Partnerly.Domain` | Entities and rules: workspaces, memberships, roles, invitations, proposal stage machine, money, role catalog | .NET only |
+| `Partnerly.Application` | Use cases (services), permission checks, DTOs, typed results, audit log, `IPartnerlyData` (internal) | Domain, EF Core query API |
+| `Partnerly.Infrastructure` | `PartnerlyDbContext` (Identity + business tables), migrations, registration transaction, Development seed loader | Application, Npgsql, Identity |
+| `Partnerly.Web` | Controllers, Razor views, auth/permission attributes, security middleware, rate limits, SMTP, `/api/v1` | Application, Infrastructure |
 
-The application layer intentionally exposes EF Core queryable sets through `IPartnerlyData`. This keeps provider configuration in Infrastructure and avoids a repository wrapper for every table. MVC handles simple page queries directly. The domain remains independent of MVC, Identity, EF and PostgreSQL.
+## Workspaces, memberships and permissions
 
-## Workspace permissions
+- A **workspace** is a brand, creator or agency (`Workspaces.Type`). Profile fields (name, city, specialty, bio, photo,
+  listing) live on the workspace. Campaigns, proposals, messages, notifications, reviews and publishing grants point at a
+  workspace, never at a user.
+- A **membership** links a user to a workspace with one **role** and a status (`invited`, `active`, `revoked`). A partial
+  unique index allows one live membership per (user, workspace); revoked rows stay as history.
+- **Roles** are predefined per workspace type and map to **permission codes** (`RolePermissions`). Both are seeded by an EF
+  migration (`HasData`) in every environment from `RoleCatalog`, which a test compares with
+  `docs/architecture/02-database/002_seed_roles.sql`.
+  - brand: owner, marketing_manager, content_manager, finance, viewer
+  - agency: owner, account_manager, content_manager, finance, viewer
+  - creator: owner
+- **Invitations** are email-bound, single-use and expire after 7 days. Only a SHA-256 hash of the 256-bit token is stored.
+  Nobody can invite to the owner role or grant a role holding permissions they do not hold themselves.
+  The last active owner of a workspace cannot be removed or demoted (checked under a row lock).
+- **Platform admins** (`PlatformAdmins`: admin / moderator) are separate from workspace roles and are never granted through
+  registration. `dotnet Partnerly.Web.dll grant-moderator <email>` writes there.
+- **Publishing grants** (`Grants`, Team / Agency) let another workspace publish briefs owned by yours. They are managed with
+  `mandate.manage`. Full agency mandates from the planned model arrive in V3.
 
-- Visitors can read listed profiles. Each signed-in owner can edit their own workspace. Profiles hidden by a moderator stay out of discovery even if their owner selects “listed.”
-- A brand or agency can publish a brief. A creator or agency can propose terms on another workspace’s brief. The author of the latest terms cannot accept their own offer.
-- The two participants can message. The creator submits an HTTPS delivery link. The publisher requests revisions or completes the partnership. The payer reports an external transfer and the payee confirms receipt.
-- A team invitation or agency mandate grants one explicit permission to an existing confirmed account: publish campaign briefs for the owner. The owner and the delegate can revoke it. Other workspace actions remain tied to the signed-in identity.
-- Moderators can restrict public discovery. To grant that role from the local machine, use `docker compose exec web dotnet Partnerly.Web.dll grant-moderator email@example.org` with the email of an existing confirmed account. Sign out and in again. Public registration has no moderation option.
+Migration `20261127104450_WorkspacesAndMemberships` renamed `Profiles` to `Workspaces` in place, keeping every id. It
+created an active owner membership for each former profile owner and moved Identity "Moderator" role holders into `PlatformAdmins`.
 
-## From the responsive design to the application
+## ActorContext: who is acting
 
-The public hero, floating profile cards, color palette, editorial type, responsive workspace sidebar and mobile bottom navigation come from the final V3.1 HTML. Razor renders page state from PostgreSQL. Navigation uses regular routes, links and forms. JavaScript handles the mobile menus. The prototype identity switcher and design-review tools were removed.
+```
+request ─▶ cookie auth ─▶ ActorContextMiddleware ─▶ [RequirePermission] ─▶ controller ─▶ service(actor, request) ─▶ Result<T>
+                          (re-reads membership,        (web check)                       (same check again,
+                           role, permissions,                                             scoping, audit)
+                           platform grant)
+```
 
-| Available in this build | Earlier blueprint items still open |
+- The auth cookie holds the user id and the **current workspace id** (`partnerly:workspace` claim). On every request
+  `ActorResolver` re-reads the active membership, the workspace status, the role's permissions and any platform-admin grant.
+  A revoked membership or a suspended workspace means no workspace on the very next request.
+- `ActorContext` = user id, workspace id, workspace type, membership id, role, permission codes, platform role, client IP.
+  It is built only on the server. Ids and roles from the client are never trusted.
+- Switching workspace is a POST to `/Workspace/Switch`. It re-checks the membership, audits denials, and re-issues the cookie with the new claim.
+- Attributes on every controller action: `[RequirePermission("code")]`, `[RequireWorkspace]` (any role),
+  `[RequirePlatformModerator]`, `[RequireSignedIn]` (choose a workspace, accept an invitation, sign out) or `[AllowAnonymous]`.
+  The fallback policy denies anything unmarked. A reflection test fails the build if an action has none.
+- **Every permission check also lives in the application service** (`actor.Has(Permissions.X)`), so the API and future
+  front doors cannot bypass it. Transition-specific permissions (accept, submit, approve, complete, report/confirm payment)
+  are decided in the service from the record's state.
+
+## Services, DTOs and results
+
+Controllers bind the form, call **one** service method with the `ActorContext` and map the typed result:
+
+| Result | Web | API |
+| --- | --- | --- |
+| `Ok` | view / redirect with message | 200 JSON |
+| `NotFound` (missing **or not visible**) | 404 | 404 |
+| `Forbidden` (visible, permission missing) | 403 page | 403 |
+| `ValidationFailed`, `Conflict` | message on the next page | 400 / 409 |
+
+Services: `DirectoryService`, `WorkspaceService`, `CampaignService`, `PartnershipService`, `RecordsService`,
+`AccessService`, `TeamService`, `ModerationService`, `OnboardingService`, `PlatformAdminService`, `ActorResolver`.
+They take request records, return DTO records and never expose EF entities. `IPartnerlyData` (the DbSets) is
+`internal` to Application/Infrastructure, so the web layer cannot query tables. A test also checks that no controller takes a `DbContext`.
+
+Concurrency: `Proposals.Revision` is an EF concurrency token. Terms, stage and transfer state are all edited by two parties on that row.
+Stale form revisions and concurrent writes both return `Conflict`.
+
+## API
+
+`/api/v1` is reserved for the public API. The only endpoint today is `GET /api/v1/workspaces/me` (cookie auth). It calls
+`WorkspaceService.MineAsync`, the same method that renders `/Workspace/Select`, and a test checks both return the same data.
+API requests get 401/403 status codes instead of login redirects and are rate limited.
+
+## Request lifecycle of "accept proposal"
+
+POST `/Partnerships/Change/{id}` → antiforgery filter → `ActorContextMiddleware` → `[RequirePermission("proposal.read")]` →
+`PartnershipService.ChangeStageAsync(actor, id, Accepted, url, revision)`. The service loads the proposal only if the actor's
+workspace is one of its two parties (otherwise 404) and requires `proposal.accept`. It compares the revision, and
+`Proposal.Transition` checks which party may decide. The notification, the audit entry and the change commit in one `SaveChanges`.
+
+## Security rules applied everywhere
+
+1. Every action requires sign-in unless explicitly public. Reads and writes are scoped to the current workspace and checked against a permission.
+   Deny by default. A record that exists but is not visible answers 404.
+2. Permission checks live in `Partnerly.Application`, so the web and the future API share them.
+3. Never trust ids or roles from the client. Ownership is re-resolved on every POST.
+4. Inputs are validated on the server (data annotations + service/domain checks). Money is `numeric(12,3)` + ISO currency. Times are UTC.
+5. Output uses Razor encoding only: no `Html.Raw`, no `innerHTML` with user data, no inline scripts, styles or event handlers.
+6. Antiforgery is global. State changes are POST only.
+7. Same message whether an email or account exists. Generic error pages outside Development. No stack traces or SQL errors.
+8. No secrets in committed Production config. Development values only in `appsettings.Development.json` / `compose.yaml`.
+9. Sensitive actions write an append-only audit entry.
+10. Every security rule has automated allowed and denied tests.
+11. Existing protections are never weakened.
+
+See [security.md](security.md) for the threat model, controls and the pre-launch checklist.
+
+## Tests
+
+| Project | Scope |
 | --- | --- |
-| Verified-email registration, recovery, sign-in, workspace profile and public discovery | Social sign-in, richer media-kit and audience analytics |
-| Brief publication and closure, applications, versioned counteroffers, acceptance and decline | Campaign assignment, private invitations and shortlists |
-| Shared conversation, delivery links, revisions, completion and reviews | Binary uploads, multiple independently assigned deliverables, amendments and cancellation requests |
-| Calendar meetings, agreed fees and external transfer acknowledgement | RSVP, invoice documents, agency fee splits and performance reports |
-| Named team and agency publishing grants, directory moderation | Granular team roles, full client dashboards, disputes and moderation case history |
-| Local Docker deployment, offline photography and transaction-backed fixture loading | Paid subscriptions, payment processing, production email and hosting |
+| `tests/Partnerly.Domain.Tests` | Proposal stage machine, invitation and role rules (no database) |
+| `tests/Partnerly.Application.Tests` | Services against a throwaway PostgreSQL database: allowed/denied case per permission, security fixes, audit, legacy-data migration, role seed |
+| `tests/Partnerly.Web.Tests` | The real app on an in-memory server: controller conventions, HTTP auth behaviour, web/API parity, headers, HTTPS/HSTS, rate limits, lockout, Production fail-fast, seed accounts, full proposal flow |
 
-Prototype plan prices were proposals. This build does not advertise paid plans or charge a subscription.
+The database tests need the compose PostgreSQL (`docker compose up -d db`). Point them elsewhere with
+`PARTNERLY_TEST_POSTGRES`. Each test class creates and drops its own database.
+
+## Planned vs built
+
+`docs/architecture/` is the 76-table planned model. Implemented so far: the identity part (workspaces, memberships, roles,
+permissions, invitations, platform admins), the audit log, and the existing campaign/proposal/collaboration records.
+Mandates, finance documents, moderation cases, subscriptions, content review and the calendar/notification UIs are later
+versions (V1–V4). `docs/design/Partnerly-Responsive.html` is the approved visual design for V1.

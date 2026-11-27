@@ -1,0 +1,55 @@
+using Partnerly.Domain;
+
+namespace Partnerly.Application;
+
+public static class AuditActions
+{
+    public const string WorkspaceCreated = "workspace.created";
+    public const string WorkspaceSwitchDenied = "workspace.switch_denied";
+    public const string InvitationCreated = "invitation.created";
+    public const string InvitationAccepted = "invitation.accepted";
+    public const string InvitationRevoked = "invitation.revoked";
+    public const string MembershipRoleChanged = "membership.role_changed";
+    public const string MembershipRevoked = "membership.revoked";
+    public const string GrantCreated = "grant.created";
+    public const string GrantAccepted = "grant.accepted";
+    public const string GrantRemoved = "grant.removed";
+    public const string ProposalCountered = "proposal.countered";
+    public const string ProposalStageChanged = "proposal.stage_changed";
+    public const string PaymentRecorded = "payment.recorded";
+    public const string ModerationVisibility = "moderation.visibility_changed";
+    public const string PlatformAdminGranted = "platform_admin.granted";
+}
+
+/// <summary>
+/// Append-only audit trail. Entries are added to the current unit of work so they commit atomically with the change
+/// they describe. There is deliberately no update or delete path; the database also rejects UPDATE and DELETE.
+/// </summary>
+internal interface IAuditLog
+{
+    void Record(ActorContext actor, string action, string entityType, object? entityId, string? details = null);
+    void Record(Guid? userId, Guid? workspaceId, string? ip, string action, string entityType, object? entityId, string? details = null);
+    /// <summary>Writes an entry immediately, for denials that have no other change to commit with.</summary>
+    Task RecordNowAsync(Guid? userId, Guid? workspaceId, string? ip, string action, string entityType, object? entityId, string? details = null);
+}
+
+internal sealed class AuditLog(IPartnerlyData data, TimeProvider clock) : IAuditLog
+{
+    public void Record(ActorContext actor, string action, string entityType, object? entityId, string? details = null) =>
+        Record(actor.UserId, actor.WorkspaceId, actor.IpAddress, action, entityType, entityId, details);
+
+    public void Record(Guid? userId, Guid? workspaceId, string? ip, string action, string entityType, object? entityId, string? details = null) =>
+        data.AuditEntries.Add(new AuditEntry
+        {
+            OccurredUtc = clock.GetUtcNow().UtcDateTime, UserId = userId, WorkspaceId = workspaceId, IpAddress = Truncate(ip, 64),
+            Action = action, EntityType = entityType, EntityId = Truncate(entityId?.ToString(), 64), Details = Truncate(details, 500)
+        });
+
+    public async Task RecordNowAsync(Guid? userId, Guid? workspaceId, string? ip, string action, string entityType, object? entityId, string? details = null)
+    {
+        Record(userId, workspaceId, ip, action, entityType, entityId, details);
+        await data.SaveChangesAsync();
+    }
+
+    private static string? Truncate(string? value, int max) => value is { Length: > 0 } && value.Length > max ? value[..max] : value;
+}
