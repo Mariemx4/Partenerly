@@ -1,3 +1,23 @@
 @model CollaborationDetails
-<h2>Files</h2>
-<empty-state text="Files shared in this collaboration appear here." />
+@inject FileLimits Limits
+@{ var d = Model; }
+<div class="row between"><h2>Files</h2>
+@if (d.CanShareFiles)
+{
+    <ui-dialog label="+ Add files" title="Share files with your partner">
+        <form method="post" asp-action="Share" asp-route-id="@d.Id" enctype="multipart/form-data">
+            <label>Files<input type="file" name="files" multiple required accept="@FileRules.Accept" /></label>
+            <p><small>@FileRules.AllowedText · up to @(Limits.MaxOtherBytes / (1024 * 1024)) MB (videos @(Limits.MaxVideoBytes / (1024 * 1024)) MB) · @Limits.MaxFilesPerUpload files at a time.</small></p>
+            <button class="btn" type="submit">Upload</button>
+        </form>
+    </ui-dialog>
+}
+</div>
+@if (d.Files.Count == 0) { <empty-state text="Files shared in this collaboration appear here." /> }
+@foreach (var f in d.Files)
+{
+    <line-row name="@f.FileName" detail="@($"{Fmt.Kind(f.Kind)} · {Fmt.Size(f.SizeBytes)} · {f.UploadedBy} · {Fmt.Date(f.CreatedUtc)}")" avatar="false">
+        <a class="btn secondary" asp-action="Download" asp-route-id="@d.Id" asp-route-fileId="@f.Id">@(f.IsImage ? "View" : "Download")</a>
+    </line-row>
+}
+<small>Only the two parties of this collaboration can open these files. Files are not scanned for malware yet: open them with care.</small>

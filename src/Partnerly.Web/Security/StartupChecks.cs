@@ -17,7 +17,16 @@ public static class StartupChecks
     public static IReadOnlyList<string> Problems(IConfiguration configuration, IHostEnvironment environment)
     {
         var problems = new List<string>();
+        // In every environment: uploads must never be stored where the static file middleware could serve them.
+        var files = Path.GetFullPath(UploadLimits.Root(configuration, environment));
+        var webRoot = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "wwwroot"));
+        if (files.Equals(webRoot, StringComparison.OrdinalIgnoreCase) || files.StartsWith(webRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            problems.Add("Files:Root must be outside wwwroot.");
+        var limits = UploadLimits.From(configuration);
+        if (limits.MaxOtherBytes <= 0 || limits.MaxVideoBytes <= 0 || Math.Max(limits.MaxOtherBytes, limits.MaxVideoBytes) > UploadLimits.MaxRequestBytes)
+            problems.Add($"Files size limits must be between 1 byte and {UploadLimits.MaxRequestBytes} bytes.");
         if (environment.IsDevelopment()) return problems;
+        Require("Files:Root");
 
         void Require(string key)
         {

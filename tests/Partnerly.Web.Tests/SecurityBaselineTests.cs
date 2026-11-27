@@ -159,7 +159,8 @@ public sealed class ProductionApp : WebApp
         ["Mail:Host"] = "smtp.invalid", ["Mail:Origin"] = "https://partnerly.test",
         ["DataProtection:KeysPath"] = Path.Combine(Path.GetTempPath(), "partnerly-test-keys-" + Guid.NewGuid().ToString("N")),
         ["DataProtection:CertificatePath"] = CertificatePath, ["DataProtection:CertificatePassword"] = "test-only",
-        ["Seed:Enabled"] = "false", ["Demo:Enabled"] = "false"
+        ["Seed:Enabled"] = "false", ["Demo:Enabled"] = "false",
+        ["Files:Root"] = Path.Combine(Path.GetTempPath(), "partnerly-test-files-" + Guid.NewGuid().ToString("N"))
     };
 
     protected override IDictionary<string, string?> Settings

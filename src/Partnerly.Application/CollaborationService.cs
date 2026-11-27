@@ -13,7 +13,7 @@ public sealed record CollaborationSummary(Guid Id, string CampaignTitle, string 
 }
 public sealed record AgreementDto(Guid Id, int RevisionNo, DateTime AcceptedUtc, string AcceptedByName, OfferVersionDto Terms);
 public sealed record SubmissionDto(Guid Id, int VersionNo, string SubmittedBy, string? Link, string Note, DateTime CreatedUtc, bool Late,
-    ReviewDecision? Decision, string? Feedback, DateTime? ReviewedUtc);
+    ReviewDecision? Decision, string? Feedback, DateTime? ReviewedUtc, IReadOnlyList<FileDto> Files);
 public sealed record PublicationDto(string Url, DateOnly PublishedOn, DateTime RecordedUtc);
 public sealed record ResultsDto(int VersionNo, long? Views, long? Reach, long? Likes, long? Comments, long? Saves, long? Clicks, DateOnly MeasuredOn,
     DateTime RecordedUtc);
@@ -34,7 +34,8 @@ public sealed record ActivityDto(DateTime AtUtc, ActivityKind Kind, string Text)
 public sealed record CollaborationDetails(Guid Id, Guid CampaignId, string CampaignTitle, string Brief, string OwnerName, string CreatorName,
     CollaborationStatus Status, bool IsOwner, int Revision, DateTime CreatedUtc, AgreementDto Agreement, IReadOnlyList<DeliverableDto> Deliverables,
     IReadOnlyList<ObligationDto> Obligations, int MessageCount, bool CanSeeMoney, bool CanSeePayments, bool CanReadMessages, bool CanReadProposal,
-    bool CanSchedule, bool CanReview, IReadOnlyList<MeetingDto> Meetings, IReadOnlyList<ActivityDto> Activity, bool CanSeeMeetings, bool CanSeeResults)
+    bool CanSchedule, bool CanReview, IReadOnlyList<MeetingDto> Meetings, IReadOnlyList<ActivityDto> Activity, bool CanSeeMeetings, bool CanSeeResults,
+    IReadOnlyList<FileDto> Files, bool CanShareFiles)
 {
     public string PartnerName => IsOwner ? CreatorName : OwnerName;
     public int Progress => Deliverables.Count == 0 ? 0
@@ -119,6 +120,10 @@ public sealed class CollaborationService
                 .Select(m => new MeetingDto(m.ProposalId, m.Subject, c.Proposal.Campaign.Title, m.StartsUtc)).ToListAsync()
             : [];
         var activity = await ActivityAsync(actor, c, money, seesPayments, seesMeetings);
+        var shared = await data.CollaborationFiles.AsNoTracking().Where(f => f.CollaborationId == id).OrderByDescending(f => f.SharedUtc)
+            .Select(f => new { f.File, f.SharedByWorkspaceId }).ToListAsync();
+        var sharedFiles = shared.Select(f => new FileDto(f.File.Id, f.File.FileName, f.File.Kind, f.File.SizeBytes,
+            f.SharedByWorkspaceId == c.CreatorId ? c.Creator.Name : c.Owner.Name, f.File.CreatedUtc)).ToList();
         return new CollaborationDetails(c.Id, c.Proposal.CampaignId, c.Proposal.Campaign.Title, c.Proposal.Campaign.Brief, c.Owner.Name, c.Creator.Name,
             c.Status, owner, c.Revision, c.CreatedUtc, new AgreementDto(agreement.Id, agreement.RevisionNo, agreement.AcceptedUtc, acceptedBy, terms),
             deliverables, obligations,
@@ -127,7 +132,8 @@ public sealed class CollaborationService
             CanReadMessages: actor.Has(Permissions.MessageRead), CanReadProposal: actor.Has(Permissions.ProposalRead),
             CanSchedule: c.Status == CollaborationStatus.InProgress && actor.Has(Permissions.CalendarManage),
             CanReview: c.Status == CollaborationStatus.Completed && !reviewed && actor.Has(Permissions.ReviewWrite),
-            meetings, activity, seesMeetings, actor.Has(Permissions.ReportRead));
+            meetings, activity, seesMeetings, actor.Has(Permissions.ReportRead), sharedFiles,
+            CanShareFiles: c.Status == CollaborationStatus.InProgress && actor.Has(Permissions.FileShare));
     }
 
     /// <summary>
@@ -180,6 +186,8 @@ public sealed class CollaborationService
         }
         foreach (var p in await data.Publications.AsNoTracking().Where(p => ids.Contains(p.DeliverableId)).ToListAsync())
             items.Add(new(p.CreatedUtc, ActivityKind.Content, $"{name(c.CreatorId)} recorded the publication of {titles[p.DeliverableId]}"));
+        foreach (var f in await data.CollaborationFiles.AsNoTracking().Where(f => f.CollaborationId == c.Id).Select(f => new { f.SharedUtc, f.SharedByWorkspaceId, f.File.FileName }).ToListAsync())
+            items.Add(new(f.SharedUtc, ActivityKind.File, $"{name(f.SharedByWorkspaceId)} shared {f.FileName}"));
         if (actor.Has(Permissions.ReportRead))
             foreach (var r in await data.PerformanceReports.AsNoTracking().Where(r => ids.Contains(r.DeliverableId)).ToListAsync())
                 items.Add(new(r.CreatedUtc, ActivityKind.Content, $"{name(c.CreatorId)} recorded results for {titles[r.DeliverableId]} (measured {r.MeasuredOn:yyyy-MM-dd})"));
@@ -195,6 +203,9 @@ public sealed class CollaborationService
         var submissions = await data.Submissions.AsNoTracking().Where(s => ids.Contains(s.DeliverableId)).OrderBy(s => s.VersionNo).ToListAsync();
         var submissionIds = submissions.Select(s => s.Id).ToList();
         var reviews = await data.ContentReviews.AsNoTracking().Where(r => submissionIds.Contains(r.SubmissionId)).ToDictionaryAsync(r => r.SubmissionId);
+        var attached = (await data.SubmissionFiles.AsNoTracking().Where(f => submissionIds.Contains(f.SubmissionId)).Select(f => new { f.SubmissionId, f.File }).ToListAsync())
+            .GroupBy(f => f.SubmissionId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<FileDto>)g.Select(f => new FileDto(f.File.Id, f.File.FileName, f.File.Kind, f.File.SizeBytes, c.Creator.Name, f.File.CreatedUtc)).ToList());
         var publications = (await data.Publications.AsNoTracking().Where(p => ids.Contains(p.DeliverableId)).ToListAsync())
             .GroupBy(p => p.DeliverableId).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.CreatedUtc).First());
         var seesResults = actor.Has(Permissions.ReportRead);
@@ -210,7 +221,8 @@ public sealed class CollaborationService
             {
                 reviews.TryGetValue(s.Id, out var r);
                 return new SubmissionDto(s.Id, s.VersionNo, s.SubmittedByWorkspaceId == c.CreatorId ? c.Creator.Name : c.Owner.Name, s.Link, s.Note, s.CreatedUtc,
-                    DateOnly.FromDateTime(s.CreatedUtc) > d.DueOn, r?.Decision, r?.Feedback, r?.CreatedUtc);
+                    DateOnly.FromDateTime(s.CreatedUtc) > d.DueOn, r?.Decision, r?.Feedback, r?.CreatedUtc,
+                    attached.TryGetValue(s.Id, out var fs) ? fs : []);
             }).ToList();
             var left = 1 + revisionLimit - own.Count;
             publications.TryGetValue(d.Id, out var publication);

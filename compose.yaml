@@ -34,6 +34,7 @@ services:
       Seed__Enabled: "${PARTNERLY_SEED_ENABLED:-true}"
       Demo__Enabled: "true"
       DataProtection__KeysPath: /home/app/.aspnet/DataProtection-Keys
+      Files__Root: /home/app/files
     depends_on:
       db:
         condition: service_healthy
@@ -43,6 +44,8 @@ services:
       - "127.0.0.1:5080:8080"
     volumes:
       - keys:/home/app/.aspnet/DataProtection-Keys
+      - files:/home/app/files
 volumes:
   pgdata:
   keys:
+  files:

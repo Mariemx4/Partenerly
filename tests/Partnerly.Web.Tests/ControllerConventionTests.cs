@@ -76,6 +76,8 @@ public sealed class ControllerConventionTests
         var readNames = new HashSet<string> { "Index", "Details", "Create", "Profile", "Register", "Login", "Reset", "Forgot", "Resend",
             "Confirm", "AccessDenied", "Select", "Notifications", "Calendar", "Finance", "Error", "Status", "Accept", "Me",
             // V1 read-only pages: campaign edit form, a message thread, and the "coming in a later version" placeholders.
+            // V2a: an authorized file download (audited, but it changes no business state).
+            "Download",
             "Edit", "Thread", "Relationships", "Settings", "Future", "Clients", "Creators", "Reports", "Users", "Disputes", "Agencies" };
         foreach (var controller in Controllers)
         foreach (var action in Actions(controller))

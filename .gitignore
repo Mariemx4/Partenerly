@@ -7,3 +7,5 @@
 secrets/
 *.pfx
 TestResults/
+# Local uploads (Files:Root default in Development)
+App_Data/

@@ -45,6 +45,7 @@ services:
       Seed__Enabled: "false"
       Demo__Enabled: "false"
       DataProtection__KeysPath: /home/app/.aspnet/DataProtection-Keys
+      Files__Root: /home/app/files
       DataProtection__CertificatePath: /run/secrets/dataprotection.pfx
     # Docker secrets become settings: /run/secrets/<Section__Key> (read with AddKeyPerFile).
     secrets:
@@ -61,6 +62,7 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - keys:/home/app/.aspnet/DataProtection-Keys
+      - files:/home/app/files
     networks: [backend, edge]
     restart: unless-stopped
 secrets:
@@ -79,3 +81,4 @@ networks:
 volumes:
   pgdata:
   keys:
+  files:

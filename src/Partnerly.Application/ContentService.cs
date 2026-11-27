@@ -19,12 +19,14 @@ public sealed class ContentService
     private readonly IPartnerlyData data;
     private readonly TimeProvider clock;
     private readonly IAuditLog audit;
+    private readonly FileService files;
 
-    internal ContentService(IPartnerlyData data, TimeProvider clock, IAuditLog audit)
+    internal ContentService(IPartnerlyData data, TimeProvider clock, IAuditLog audit, FileService files)
     {
         this.data = data;
         this.clock = clock;
         this.audit = audit;
+        this.files = files;
     }
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -38,8 +40,11 @@ public sealed class ContentService
                 && (d.Collaboration.OwnerId == ws || d.Collaboration.CreatorId == ws));
     }
 
-    public async Task<Result> SubmitAsync(ActorContext actor, Guid collaborationId, Guid deliverableId, int revision, SubmitContentRequest request)
+    /// <summary>A submission carries an HTTPS link and/or files (checked like every upload) plus a note.</summary>
+    public async Task<Result> SubmitAsync(ActorContext actor, Guid collaborationId, Guid deliverableId, int revision, SubmitContentRequest request,
+        IReadOnlyList<UploadInput>? uploads = null)
     {
+        uploads ??= [];
         if (!actor.HasWorkspace) return Result.Forbidden();
         var d = await LoadAsync(actor, collaborationId, deliverableId);
         if (d == null) return Result.NotFound();
@@ -56,14 +61,25 @@ public sealed class ContentService
         var count = await data.Submissions.CountAsync(s => s.DeliverableId == d.Id);
         var limit = await data.Agreements.Where(a => a.Id == d.AgreementId).Select(a => a.Version.RevisionLimit).SingleAsync();
         Submission submission;
-        try { submission = ContentRules.Submit(d, d.Collaboration, actor.Workspace, actor.UserId, count, limit, link, request.Note?.Trim() ?? "", hasFiles: false, Now); }
+        try { submission = ContentRules.Submit(d, d.Collaboration, actor.Workspace, actor.UserId, count, limit, link, request.Note?.Trim() ?? "", uploads.Count > 0, Now); }
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
+        // Files are written only once the submission itself is allowed.
+        var (stored, fileError) = await files.StoreAllAsync(actor, uploads);
+        if (fileError != null) return Result.Invalid(fileError);
         data.Submissions.Add(submission);
+        foreach (var file in stored)
+        {
+            data.Files.Add(file);
+            data.SubmissionFiles.Add(new SubmissionFile { SubmissionId = submission.Id, FileId = file.Id });
+            audit.Record(actor, AuditActions.FileUploaded, nameof(StoredFile), file.Id,
+                $"collaboration={d.CollaborationId};submission={submission.Id};kind={file.Kind};bytes={file.SizeBytes};sha256={file.Sha256[..16]}");
+        }
         PartnershipQueries.Notify(data, d.Collaboration.OwnerId, d.CollaborationId,
             $"{d.Collaboration.Proposal.Campaign.Title}: {d.Title} v{submission.VersionNo} was submitted for review.");
-        audit.Record(actor, AuditActions.ContentSubmitted, nameof(Submission), submission.Id, $"deliverable={d.Id};version={submission.VersionNo}");
-        return await Save("Someone updated this deliverable. Review its current status.", $"Version {submission.VersionNo} submitted for review.");
+        audit.Record(actor, AuditActions.ContentSubmitted, nameof(Submission), submission.Id, $"deliverable={d.Id};version={submission.VersionNo};files={stored.Count}");
+        if (!await files.SaveOrDiscardAsync(stored)) return Result.Conflict("Someone updated this deliverable. Review its current status.");
+        return Result.Ok($"Version {submission.VersionNo} submitted for review.");
     }
 
     public async Task<Result> ReviewAsync(ActorContext actor, Guid collaborationId, Guid deliverableId, int revision, ReviewContentRequest request)

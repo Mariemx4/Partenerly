@@ -24,6 +24,8 @@ public static class AuditActions
     public const string ContentReviewed = "content.reviewed";
     public const string ContentPublished = "content.published";
     public const string ResultsReported = "results.reported";
+    public const string FileUploaded = "file.uploaded";
+    public const string FileDownloaded = "file.downloaded";
     public const string ModerationVisibility = "moderation.visibility_changed";
     public const string PlatformAdminGranted = "platform_admin.granted";
     public const string DemoSignIn = "demo.sign_in";

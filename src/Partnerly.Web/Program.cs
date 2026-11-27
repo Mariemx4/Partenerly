@@ -35,6 +35,9 @@ StartupChecks.Enforce(configuration, builder.Environment);
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
 services.AddPartnerlyInfrastructure(sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Partnerly"));
+// Uploads live outside wwwroot (Files:Root; a Docker volume in compose). Startup refuses a root inside the web root.
+services.AddPartnerlyFileStore(UploadLimits.Root(configuration, builder.Environment));
+services.AddSingleton(UploadLimits.From(configuration));
 services.AddPartnerlyApplication();
 
 // Identity: unique confirmed email, 10+ character passwords, lockout after 5 failures for 15 minutes.

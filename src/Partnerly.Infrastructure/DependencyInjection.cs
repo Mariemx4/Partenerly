@@ -18,4 +18,11 @@ public static class DependencyInjection
         services.AddScoped<AccountRegistration>();
         return services;
     }
+
+    /// <summary>Private upload storage on a local volume (outside wwwroot).</summary>
+    public static IServiceCollection AddPartnerlyFileStore(this IServiceCollection services, string root)
+    {
+        services.AddSingleton<IFileStore>(new LocalFileStore(root));
+        return services;
+    }
 }

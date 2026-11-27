@@ -39,6 +39,7 @@ public sealed class ConfigurationTests
     [InlineData("DataProtection:CertificatePassword", null)]
     [InlineData("DataProtection:KeysPath", null)]
     [InlineData("AllowedHosts", "*")]
+    [InlineData("Files:Root", null)]
     public void Production_refuses_unsafe_or_incomplete_configuration(string key, string? value)
     {
         var settings = Valid();
@@ -47,6 +48,20 @@ public sealed class ConfigurationTests
         Assert.Single(problems);
         Assert.Contains(key, problems[0]);
         Assert.DoesNotContain("strong-secret", problems[0]);
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public void Uploads_are_never_stored_under_wwwroot(string environment)
+    {
+        var settings = Valid();
+        settings["Files:Root"] = Path.Combine(AppContext.BaseDirectory, "wwwroot", "uploads");
+        Assert.Contains("Files:Root must be outside wwwroot.", StartupChecks.Problems(Config(settings), new Env(environment)));
+        settings["Files:Root"] = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        Assert.Contains("Files:Root must be outside wwwroot.", StartupChecks.Problems(Config(settings), new Env(environment)));
+        settings["Files:MaxVideoBytes"] = "999999999999";
+        Assert.Contains(StartupChecks.Problems(Config(settings), new Env(environment)), p => p.StartsWith("Files size limits"));
     }
 
     [Fact]

@@ -35,7 +35,8 @@ public class WebApp : WebApplicationFactory<Program>, IAsyncLifetime
     protected virtual IDictionary<string, string?> Settings => new Dictionary<string, string?>
     {
         ["RateLimiting:AuthPerIp"] = "100000", ["RateLimiting:AuthPerEmail"] = "1000",
-        ["RateLimiting:InvitationsPerUser"] = "1000", ["RateLimiting:ApiPerUser"] = "100000"
+        ["RateLimiting:InvitationsPerUser"] = "1000", ["RateLimiting:ApiPerUser"] = "100000", ["RateLimiting:UploadsPerUser"] = "100000",
+        ["Files:MaxOtherBytes"] = "32768", ["Files:MaxVideoBytes"] = "65536", ["Files:MaxFilesPerUpload"] = "3"
     };
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -43,6 +44,7 @@ public class WebApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment(EnvironmentName);
         builder.UseSetting("ConnectionStrings:Partnerly", Db.ConnectionString);
         builder.UseSetting("Seed:Enabled", "false");
+        builder.UseSetting("Files:Root", Db.FilesRoot);
         foreach (var (key, value) in Settings) builder.UseSetting(key, value);
         builder.ConfigureTestServices(services => services.AddSingleton<IAccountMail>(Mail));
     }

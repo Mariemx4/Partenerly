@@ -428,6 +428,29 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("Collaborations", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.CollaborationFile", b =>
+                {
+                    b.Property<Guid>("CollaborationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SharedByWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("SharedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CollaborationId", "FileId");
+
+                    b.HasIndex("FileId");
+
+                    b.HasIndex("SharedByWorkspaceId");
+
+                    b.ToTable("CollaborationFiles", (string)null);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.ContentReview", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2173,6 +2196,70 @@ namespace Partnerly.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.StoredFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("OwnerWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ScanStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("UploadedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerWorkspaceId");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique();
+
+                    b.HasIndex("UploadedByUserId");
+
+                    b.ToTable("Files", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Files_Size", "\"SizeBytes\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Submission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2216,6 +2303,21 @@ namespace Partnerly.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_Submissions_Version", "\"VersionNo\" > 0");
                         });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.SubmissionFile", b =>
+                {
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("SubmissionId", "FileId");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("SubmissionFiles", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.Workspace", b =>
@@ -2559,6 +2661,29 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Proposal");
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.CollaborationFile", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Collaboration", null)
+                        .WithMany()
+                        .HasForeignKey("CollaborationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.StoredFile", "File")
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("SharedByWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("File");
+                });
+
             modelBuilder.Entity("Partnerly.Domain.ContentReview", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
@@ -2860,6 +2985,20 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.StoredFile", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Submission", b =>
                 {
                     b.HasOne("Partnerly.Domain.Deliverable", null)
@@ -2878,6 +3017,23 @@ namespace Partnerly.Infrastructure.Migrations
                         .HasForeignKey("SubmittedByWorkspaceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.SubmissionFile", b =>
+                {
+                    b.HasOne("Partnerly.Domain.StoredFile", "File")
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Submission", null)
+                        .WithMany()
+                        .HasForeignKey("SubmissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("File");
                 });
 
             modelBuilder.Entity("Partnerly.Domain.Workspace", b =>

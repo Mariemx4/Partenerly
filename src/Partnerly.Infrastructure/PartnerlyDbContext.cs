@@ -32,6 +32,9 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<ContentReview> IPartnerlyData.ContentReviews => Set<ContentReview>();
     DbSet<Publication> IPartnerlyData.Publications => Set<Publication>();
     DbSet<PerformanceReport> IPartnerlyData.PerformanceReports => Set<PerformanceReport>();
+    DbSet<StoredFile> IPartnerlyData.Files => Set<StoredFile>();
+    DbSet<CollaborationFile> IPartnerlyData.CollaborationFiles => Set<CollaborationFile>();
+    DbSet<SubmissionFile> IPartnerlyData.SubmissionFiles => Set<SubmissionFile>();
     DbSet<PartnershipMeeting> IPartnerlyData.Meetings => Set<PartnershipMeeting>();
     DbSet<PartnershipReview> IPartnerlyData.Reviews => Set<PartnershipReview>();
     DbSet<Campaign> IPartnerlyData.Campaigns => Set<Campaign>();
@@ -183,6 +186,34 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             r.HasOne<Deliverable>().WithMany().HasForeignKey(x => x.DeliverableId);
             r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ByUserId).OnDelete(DeleteBehavior.Restrict);
             r.HasIndex(x => new { x.DeliverableId, x.VersionNo }).IsUnique();
+        });
+        model.Entity<StoredFile>(f =>
+        {
+            f.ToTable("Files", t => t.HasCheckConstraint("CK_Files_Size", "\"SizeBytes\" > 0"));
+            f.HasOne<Workspace>().WithMany().HasForeignKey(x => x.OwnerWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            f.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UploadedByUserId).OnDelete(DeleteBehavior.Restrict);
+            f.Property(x => x.StorageKey).HasMaxLength(32);
+            f.HasIndex(x => x.StorageKey).IsUnique();
+            f.Property(x => x.FileName).HasMaxLength(FileRules.NameMax);
+            f.Property(x => x.Kind).HasConversion(Snake<FileKind>()).HasMaxLength(16);
+            f.Property(x => x.ContentType).HasMaxLength(64);
+            f.Property(x => x.Sha256).HasMaxLength(64).IsFixedLength();
+            f.Property(x => x.ScanStatus).HasMaxLength(16);
+        });
+        model.Entity<CollaborationFile>(f =>
+        {
+            f.ToTable("CollaborationFiles");
+            f.HasKey(x => new { x.CollaborationId, x.FileId });
+            f.HasOne<Collaboration>().WithMany().HasForeignKey(x => x.CollaborationId);
+            f.HasOne(x => x.File).WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
+            f.HasOne<Workspace>().WithMany().HasForeignKey(x => x.SharedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<SubmissionFile>(f =>
+        {
+            f.ToTable("SubmissionFiles");
+            f.HasKey(x => new { x.SubmissionId, x.FileId });
+            f.HasOne<Submission>().WithMany().HasForeignKey(x => x.SubmissionId);
+            f.HasOne(x => x.File).WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<PaymentObligation>(o =>
         {

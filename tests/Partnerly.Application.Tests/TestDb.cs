@@ -22,6 +22,9 @@ public sealed class TestDb : IAsyncLifetime
     private readonly string name = "partnerly_test_" + Guid.NewGuid().ToString("N")[..12];
     public string ConnectionString => new NpgsqlConnectionStringBuilder(ServerConnection) { Database = name }.ConnectionString;
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 11, 27, 9, 0, 0, TimeSpan.Zero));
+    /// <summary>Upload storage for this database (deleted with it). Small caps keep the size tests fast.</summary>
+    public string FilesRoot { get; } = Path.Combine(Path.GetTempPath(), "partnerly-files-" + Guid.NewGuid().ToString("N")[..12]);
+    public static readonly FileLimits Limits = new(MaxVideoBytes: 64 * 1024, MaxOtherBytes: 32 * 1024, MaxFilesPerUpload: 3);
     public ServiceProvider Services { get; private set; } = null!;
 
     /// <summary>Set to false to create the database empty (for migration tests).</summary>
@@ -39,6 +42,8 @@ public sealed class TestDb : IAsyncLifetime
         services.AddLogging();
         services.AddSingleton<TimeProvider>(Clock);
         services.AddPartnerlyInfrastructure(ConnectionString);
+        services.AddPartnerlyFileStore(FilesRoot);
+        services.AddSingleton(Limits);
         services.AddPartnerlyApplication();
         Services = services.BuildServiceProvider();
         if (Migrate)
@@ -56,6 +61,7 @@ public sealed class TestDb : IAsyncLifetime
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", conn);
         await cmd.ExecuteNonQueryAsync();
+        if (Directory.Exists(FilesRoot)) Directory.Delete(FilesRoot, recursive: true);
     }
 
     public AsyncServiceScope Scope() => Services.CreateAsyncScope();

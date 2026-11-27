@@ -46,6 +46,29 @@
   `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `X-Frame-Options: DENY`, no `Server` header.
 - Antiforgery validated globally on every unsafe method. The antiforgery cookie is SameSite=Strict.
 
+**Files (V2a)**
+- Uploads (submission files and the collaboration Files tab) are stored **outside wwwroot** under `Files:Root` (a Docker
+  volume in compose) with a random 128-bit hex name. The original name is metadata only and never becomes a path; the store
+  rebuilds every path from the key and checks it stays under the root. Startup refuses a root inside wwwroot in every environment.
+- Allow-list: JPG, PNG, WEBP, PDF, MP4, MOV. Both the extension and the **file signature (magic bytes)** must match; a renamed
+  file is rejected. SVG, HTML, scripts and archives are never accepted or served.
+- Size caps from configuration (`Files:MaxVideoBytes` 50 MB, `Files:MaxOtherBytes` 10 MB, `Files:MaxFilesPerUpload` 5), counted
+  while writing (a false declared length cannot bypass them); upload actions also cap the request at 120 MB.
+- Names containing path separators, `..`, control characters or a leading dot are refused.
+- Downloads only through `GET /Collaborations/Download/{collaboration}?fileId=` (collaboration.read): the service re-checks that
+  the workspace is a party and that the file is shared in, or attached to a submission of, that collaboration (otherwise 404).
+  Responses carry the verified Content-Type, `Content-Disposition: attachment` (inline only for images),
+  `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` and `Cache-Control: private, no-store`.
+- Uploads are rate limited per user (`RateLimiting:UploadsPerUser`, 20/min). Uploads and downloads are audited
+  (`file.uploaded` with size and SHA-256 prefix, `file.downloaded`). File records are append-only (database trigger).
+- A failed save deletes the blobs it wrote, so no orphan files remain.
+
+**History is append-only (V2a)**
+- Offer versions and their deliverable specs, agreements, submissions, content reviews, publications, performance reports and
+  file records reject UPDATE and DELETE in the database (`partnerly_append_only` trigger). Corrections add new records.
+- Proposals, collaborations, deliverables and payment obligations carry a `Revision` concurrency token; stale forms and
+  simultaneous decisions get a conflict message, never a silent overwrite.
+
 **Transport and hosting**
 - `UseHttpsRedirection` + HSTS (1 year, subdomains) outside Development. `/health` is exempt from the redirect so the container probe works over HTTP.
 - Forwarded headers (`X-Forwarded-For`, `X-Forwarded-Proto`) trusted only from `ReverseProxy:KnownProxies` / `KnownNetworks`.
@@ -93,4 +116,7 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [x] Membership revocation no longer rotates the security stamp (V2a A0); it blocks only that workspace.
 - [ ] Terms/privacy acceptance at registration (draft `terms_acceptances`) and account deletion/export.
 - [ ] Dependency and container image scanning in CI (`dotnet list package --vulnerable --include-transitive` was clean at V0).
+- [ ] **Malware scanning of uploads.** Files are allow-listed and signature-checked but not scanned (`ScanStatus = not_scanned`).
+  Add an antivirus/CDR step (e.g. ClamAV sidecar) that quarantines files before they can be downloaded.
+- [ ] Back up the `files` volume together with the database (file records point at blobs by key).
 - [ ] External penetration test before public launch.

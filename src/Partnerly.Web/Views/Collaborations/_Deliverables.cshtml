@@ -1,5 +1,6 @@
 @model CollaborationDetails
 @inject TimeProvider Clock
+@inject FileLimits Limits
 @{
     var d = Model;
     var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
@@ -23,10 +24,12 @@
         @if (x.CanSubmit)
         {
             <ui-dialog label="@(x.Submissions.Count == 0 ? "Submit" : "Resubmit")" title="@($"Submit {x.Title}")">
-                <form method="post" asp-action="Submit" asp-route-id="@d.Id">
+                <form method="post" asp-action="Submit" asp-route-id="@d.Id" enctype="multipart/form-data">
                     <input type="hidden" name="deliverableId" value="@x.Id" /><input type="hidden" name="revision" value="@x.Revision" />
                     <p>This will be version @(x.Submissions.Count + 1). @(x.SubmissionsLeft == 1 && x.Submissions.Count > 0 ? "It is the last included revision round." : "")</p>
                     <label>Content link (HTTPS)<input type="url" name="link" maxlength="1800" placeholder="https://" /></label>
+                    <label>Files (optional)<input type="file" name="files" multiple accept="@FileRules.Accept" /></label>
+                    <p><small>Add a link, files or both. @FileRules.AllowedText · up to @(Limits.MaxOtherBytes / (1024 * 1024)) MB (videos @(Limits.MaxVideoBytes / (1024 * 1024)) MB).</small></p>
                     <label>Note for the brand<textarea name="note" rows="3" maxlength="2000"></textarea></label>
                     <button class="btn" type="submit">Submit for review</button>
                 </form>
@@ -39,6 +42,7 @@
                     <input type="hidden" name="deliverableId" value="@x.Id" /><input type="hidden" name="revision" value="@x.Revision" />
                     <input type="hidden" name="submissionId" value="@latest.Id" />
                     @if (latest.Link != null) { <p><a href="@latest.Link" target="_blank" rel="noopener noreferrer nofollow">Open submitted content ↗</a></p> }
+                    @foreach (var f in latest.Files) { <p><a asp-action="Download" asp-route-id="@d.Id" asp-route-fileId="@f.Id">@f.FileName</a> <small>@Fmt.Size(f.SizeBytes)</small></p> }
                     @if (latest.Note.Length > 0) { <p class="preserve">@latest.Note</p> }
                     @if (x.LastRound) { <p class="notice">This is the last included revision round. If you request changes, the creator can only resubmit after an amendment.</p> }
                     <label>Decision<select name="decision"><option value="Approved">Approve</option><option value="ChangesRequested">Request changes</option></select></label>
@@ -75,6 +79,10 @@
                         <b>v@(s.VersionNo)</b> <small>@s.SubmittedBy · @Fmt.DateTime(s.CreatedUtc)@(s.Late ? " · submitted after the due date" : "")</small>
                         @if (s.Link != null) { <p><a href="@s.Link" target="_blank" rel="noopener noreferrer nofollow">@s.Link</a></p> }
                         @if (s.Note.Length > 0) { <p class="preserve">@s.Note</p> }
+                        @foreach (var f in s.Files)
+                        {
+                            <p><a asp-action="Download" asp-route-id="@d.Id" asp-route-fileId="@f.Id">@f.FileName</a> <small>@Fmt.Kind(f.Kind) · @Fmt.Size(f.SizeBytes)</small></p>
+                        }
                         @if (s.Decision is { } decision)
                         {
                             <p><status-chip value="@(decision == ReviewDecision.Approved ? "Approved" : "Changes requested")" /> <small>@Fmt.DateTime(s.ReviewedUtc!.Value)</small></p>

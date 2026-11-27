@@ -51,6 +51,12 @@ public static class Fmt
     /// <summary>Progress bar width class (the CSP forbids inline widths).</summary>
     public static string ProgressClass(int percent) => percent >= 100 ? "w-100" : percent >= 75 ? "w-75" : percent >= 50 ? "w-50" : percent >= 25 ? "w-25" : "w-0";
 
+    public static string Kind(FileKind kind) => kind switch { FileKind.Jpeg => "JPG", FileKind.Mov => "MOV", _ => kind.ToString().ToUpperInvariant() };
+
+    public static string Size(long bytes) => bytes >= 1024 * 1024
+        ? (bytes / 1024d / 1024d).ToString("0.0", CultureInfo.InvariantCulture) + " MB"
+        : Math.Max(1, bytes / 1024).ToString(CultureInfo.InvariantCulture) + " KB";
+
     public static string Usage(string rights, int days) => days > 0 ? $"{rights} · {days} days" : $"{rights} · duration not specified";
 
     public static string Status(CampaignStatus status) => status.ToString();

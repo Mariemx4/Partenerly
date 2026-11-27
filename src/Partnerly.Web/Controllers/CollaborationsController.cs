@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Net.Http.Headers;
 using Partnerly.Application;
 using Partnerly.Domain;
 using Partnerly.Web.Models;
@@ -7,7 +9,7 @@ using Partnerly.Web.Security;
 namespace Partnerly.Web.Controllers;
 
 /// <summary>The shared collaboration workspace created by an accepted agreement.</summary>
-public sealed class CollaborationsController(CollaborationService collaborations, ContentService content) : PartnerlyController
+public sealed class CollaborationsController(CollaborationService collaborations, ContentService content, FileService fileService) : PartnerlyController
 {
     public static readonly string[] Tabs = ["overview", "agreement", "deliverables", "files", "meetings", "results", "activity", "payments"];
 
@@ -27,10 +29,37 @@ public sealed class CollaborationsController(CollaborationService collaborations
             return View(c);
         });
 
-    /// <summary>Creator side (content.submit). The service also checks the side and the agreement's revision limit.</summary>
-    [HttpPost, RequirePermission(Permissions.ContentSubmit)]
-    public async Task<IActionResult> Submit(Guid id, Guid deliverableId, int revision, string? link, string? note) =>
-        After(await content.SubmitAsync(Actor, id, deliverableId, revision, new SubmitContentRequest(link, note)), () => Tab(id, "deliverables"));
+    /// <summary>Creator side (content.submit): an HTTPS link and/or files. The service checks the side, the revision limit and every file.</summary>
+    [HttpPost, RequirePermission(Permissions.ContentSubmit), EnableRateLimiting(RateLimits.Uploads)]
+    [RequestSizeLimit(UploadLimits.MaxRequestBytes), RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.MaxRequestBytes)]
+    public async Task<IActionResult> Submit(Guid id, Guid deliverableId, int revision, string? link, string? note, List<IFormFile>? files) =>
+        After(await content.SubmitAsync(Actor, id, deliverableId, revision, new SubmitContentRequest(link, note), UploadLimits.Inputs(files)), () => Tab(id, "deliverables"));
+
+    /// <summary>Shares files on the Files tab (file.share). Allow-list, signatures and sizes are checked in the service.</summary>
+    [HttpPost, RequirePermission(Permissions.FileShare), EnableRateLimiting(RateLimits.Uploads)]
+    [RequestSizeLimit(UploadLimits.MaxRequestBytes), RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.MaxRequestBytes)]
+    public async Task<IActionResult> Share(Guid id, List<IFormFile>? files) =>
+        After(await fileService.ShareAsync(Actor, id, UploadLimits.Inputs(files)), () => Tab(id, "files"));
+
+    /// <summary>
+    /// Authorized download: re-checks that the workspace is a party and the file belongs to this collaboration (else 404).
+    /// Images may open inline; everything else is an attachment. The type is the verified one, never the client's, and
+    /// the response forbids sniffing, scripts and framing.
+    /// </summary>
+    [HttpGet, RequirePermission(Permissions.CollaborationRead)]
+    public async Task<IActionResult> Download(Guid id, Guid fileId)
+    {
+        var result = await fileService.DownloadAsync(Actor, id, fileId);
+        if (!result.Succeeded) return Show(result, _ => NotFound());
+        var file = result.Value!;
+        var disposition = new ContentDispositionHeaderValue(file.Inline ? "inline" : "attachment");
+        disposition.SetHttpFileName(file.FileName);
+        Response.Headers.ContentDisposition = disposition.ToString();
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        Response.Headers.CacheControl = "private, no-store";
+        return File(file.Content, file.ContentType, enableRangeProcessing: true);
+    }
 
     /// <summary>Brand side (content.approve, held by content managers). Only the latest, unreviewed submission can be decided.</summary>
     [HttpPost, RequirePermission(Permissions.ContentApprove)]

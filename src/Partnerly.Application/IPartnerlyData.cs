@@ -36,6 +36,9 @@ internal interface IPartnerlyData
     DbSet<ContentReview> ContentReviews { get; }
     DbSet<Publication> Publications { get; }
     DbSet<PerformanceReport> PerformanceReports { get; }
+    DbSet<StoredFile> Files { get; }
+    DbSet<CollaborationFile> CollaborationFiles { get; }
+    DbSet<SubmissionFile> SubmissionFiles { get; }
     DbSet<PartnershipMeeting> Meetings { get; }
     DbSet<PartnershipReview> Reviews { get; }
     DbSet<Campaign> Campaigns { get; }

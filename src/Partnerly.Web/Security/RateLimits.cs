@@ -14,6 +14,8 @@ public sealed class RateLimitOptions
     public int InvitationsPerUser { get; set; } = 20;
     /// <summary>/api/v1 requests per user (or IP) per window.</summary>
     public int ApiPerUser { get; set; } = 120;
+    /// <summary>File uploads (shared files and submissions with files) per signed-in user per window.</summary>
+    public int UploadsPerUser { get; set; } = 20;
     public int WindowSeconds { get; set; } = 60;
     public int EmailWindowSeconds { get; set; } = 900;
 }
@@ -24,6 +26,7 @@ public static class RateLimits
     public const string Auth = "auth";
     public const string Invitations = "invitations";
     public const string Api = "api";
+    public const string Uploads = "uploads";
 
     public static IServiceCollection AddPartnerlyRateLimits(this IServiceCollection services, IConfiguration configuration)
     {
@@ -36,6 +39,7 @@ public static class RateLimits
             limiter.AddPolicy(Auth, context => Fixed(Ip(context), options.AuthPerIp, options.WindowSeconds));
             limiter.AddPolicy(Invitations, context => Fixed(UserOrIp(context), options.InvitationsPerUser, options.WindowSeconds));
             limiter.AddPolicy(Api, context => Fixed(UserOrIp(context), options.ApiPerUser, options.WindowSeconds));
+            limiter.AddPolicy(Uploads, context => Fixed(UserOrIp(context), options.UploadsPerUser, options.WindowSeconds));
         });
         return services;
     }
