@@ -1,0 +1,8 @@
+@model CollaborationDetails
+<h2>Activity</h2>
+@if (Model.Activity.Count == 0) { <empty-state text="No activity yet." /> }
+@foreach (var a in Model.Activity)
+{
+    <line-row name="@a.Text" detail="@Fmt.DateTime(a.AtUtc)" avatar="false" />
+}
+<small>A read-only history of this collaboration, limited to what your role may see.</small>

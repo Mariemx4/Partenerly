@@ -1,112 +1,25 @@
 @model CollaborationDetails
 @{
     var d = Model;
-    var t = d.Agreement.Terms;
     ViewData["Title"] = d.CampaignTitle;
     ViewData["Nav"] = "collaborations";
-    var tab = ViewData["Tab"]?.ToString();
-    var fee = d.CanSeeMoney ? Fmt.Money(t.Fee, t.Currency) : "Restricted";
+    var tab = ViewData["Tab"]?.ToString() ?? "overview";
+    // The prototype's collaboration tabs. Each appears only for roles that may read it; the service applies the same rule.
+    var tabs = new List<(string Key, string Label)> { ("overview", "Overview"), ("agreement", "Agreement"), ("deliverables", "Deliverables"), ("files", "Files") };
+    if (d.CanSeeMeetings) tabs.Add(("meetings", "Meetings"));
+    if (d.CanSeeResults) tabs.Add(("results", "Results"));
+    tabs.Add(("activity", "Activity"));
+    if (d.CanSeePayments) tabs.Add(("payments", "Payments"));
+    if (!tabs.Any(t => t.Key == tab)) tab = "overview";
 }
 <a class="btn text" asp-action="Index">← Collaborations</a>
 <div class="gap"></div>
 <page-head title="@($"{d.CampaignTitle}.")" lead="@($"{d.OwnerName} × {d.CreatorName}")"><status-chip value="@Fmt.Status(d.Status)" /></page-head>
 <nav class="tabs" aria-label="Collaboration sections">
-    <a class="tab @(tab == "overview" ? "on" : "")" asp-action="Details" asp-route-id="@d.Id" aria-current="@(tab == "overview" ? "page" : null)">Overview</a>
-    <a class="tab @(tab == "agreement" ? "on" : "")" asp-action="Details" asp-route-id="@d.Id" asp-route-tab="agreement" aria-current="@(tab == "agreement" ? "page" : null)">Agreement</a>
-    @if (d.CanSeePayments)
+    @foreach (var (key, label) in tabs)
     {
-        <a class="tab @(tab == "payments" ? "on" : "")" asp-action="Details" asp-route-id="@d.Id" asp-route-tab="payments" aria-current="@(tab == "payments" ? "page" : null)">Payments</a>
+        <a class="tab @(tab == key ? "on" : "")" asp-action="Details" asp-route-id="@d.Id" asp-route-tab="@(key == "overview" ? null : key)" aria-current="@(tab == key ? "page" : null)">@label</a>
     }
-    @if (d.CanReadMessages) { <a class="tab" asp-controller="Messages" asp-action="Thread" asp-route-id="@d.Id">Messages</a> }
+    @if (d.CanReadMessages) { <a class="tab" asp-controller="Messages" asp-action="Thread" asp-route-id="@d.Id">Messages@(d.MessageCount > 0 ? $" ({d.MessageCount})" : "")</a> }
 </nav>
-@if (tab == "agreement")
-{
-    <h2>Agreement · revision @d.Agreement.RevisionNo</h2>
-    <kv label="Accepted version" value="@($"v{t.VersionNo} · by {d.Agreement.AcceptedByName} · {Fmt.Date(d.Agreement.AcceptedUtc)}")" />
-    <kv label="Amount" value="@fee" />
-    <kv label="Deposit" value="@(d.CanSeeMoney ? $"{t.DepositPct:0.##} % · {Fmt.Money(t.Deposit, t.Currency)}" : $"{t.DepositPct:0.##} %")" />
-    @if (d.CanSeeMoney) { <kv label="Balance" value="@Fmt.Money(t.Balance, t.Currency)" /> }
-    <kv label="Start → end" value="@($"{Fmt.Date(t.StartsOn)} → {Fmt.Date(t.EndsOn)}")" />
-    <kv label="Usage" value="@Fmt.Usage(t.UsageRights, t.UsageDays)" />
-    <kv label="Revisions" value="@t.RevisionLimit.ToString()" />
-    <kv label="Agency" value="No agency mandate on this agreement" />
-    <h3>Deliverables</h3>
-    @foreach (var x in t.Deliverables) { <line-row name="@x.Title" detail="@($"Due {Fmt.Date(x.DueOn)}")" avatar="false" /> }
-    <small>Accepted terms are locked. Changes require a new agreement.</small>
-    @if (d.CanReadProposal) { <div class="gap"></div><a class="btn secondary" asp-controller="Partnerships" asp-action="Details" asp-route-id="@d.Id">View negotiation history</a> }
-}
-else if (tab == "payments" && d.CanSeePayments)
-{
-    <div class="table"><table>
-        <thead><tr><th>Record</th><th>Payer → payee</th><th>Amount</th><th>Due</th><th>Status</th><th><span class="visually-hidden">Action</span></th></tr></thead>
-        <tbody>
-        @foreach (var o in d.Obligations)
-        {
-            <tr>
-                <td data-label="Record"><b>@o.Label</b></td>
-                <td data-label="Payer → payee">@o.PayerName → @o.PayeeName</td>
-                <td data-label="Amount">@Fmt.Money(o.Amount, o.Currency)</td>
-                <td data-label="Due">@Fmt.Date(o.DueOn)</td>
-                <td data-label="Status"><status-chip value="@Fmt.Status(o.Status)" /></td>
-                <td data-label="">
-                    @if (o.CanReport || o.CanConfirm)
-                    {
-                        <form method="post" asp-controller="Records" asp-action="Payment">
-                            <input type="hidden" name="obligationId" value="@o.Id" /><input type="hidden" name="revision" value="@o.Revision" /><input type="hidden" name="from" value="Collaboration" />
-                            <button class="btn secondary" type="submit">@(o.CanReport ? "Report transfer sent" : "Confirm receipt")</button>
-                        </form>
-                    }
-                </td>
-            </tr>
-        }
-        </tbody>
-    </table></div>
-    @if (d.Obligations.Count == 0) { <empty-state text="This agreement has no fee, so there is nothing to pay." /> }
-    <small>Partnerly records payments made outside the platform. It never moves money.</small>
-}
-else
-{
-    <div class="metrics">
-        <stat-tile label="Agreed fee" value="@fee" />
-        <stat-tile label="Progress" value="@($"{d.Progress}%")" />
-        <stat-tile label="Deadline" value="@Fmt.Date(t.EndsOn)" />
-    </div>
-    <div class="split">
-        <div>
-            <h2>Creative brief</h2><p class="preserve">@d.Brief</p>
-            <div class="gap"></div>
-            <h2>Milestones</h2>
-            <div class="progress"><span class="@Fmt.ProgressClass(d.Progress)"></span></div>
-            @foreach (var x in d.Deliverables)
-            {
-                <line-row name="@x.Title" detail="@($"Due {Fmt.Date(x.DueOn)}")" avatar="false">
-                    <status-chip value="@(x.Late ? "Late" : Fmt.Status(x.Status))" />
-                </line-row>
-            }
-        </div>
-        <div class="rail">
-            <h2>Parties</h2>
-            <kv label="Brand" value="@d.OwnerName" /><kv label="Creator" value="@d.CreatorName" />
-            <div class="row">
-            @if (d.CanSchedule)
-            {
-                <ui-dialog label="Schedule meeting" title="Schedule a meeting">
-                    <form method="post" asp-controller="Records" asp-action="Meeting" asp-route-id="@d.Id"><input type="hidden" name="from" value="Collaboration" />
-                        <label>Meeting title<input name="subject" maxlength="120" required /></label>
-                        <label>Starts (UTC)<input type="datetime-local" name="startsUtc" required /></label>
-                        <button class="btn" type="submit">Schedule meeting</button></form>
-                </ui-dialog>
-            }
-            @if (d.CanReview)
-            {
-                <ui-dialog label="Write a review" title="Review your partnership">
-                    <form method="post" asp-controller="Records" asp-action="Review" asp-route-id="@d.Id"><input type="hidden" name="from" value="Collaboration" />
-                        <label>Overall rating<select name="stars" required><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
-                        <label>Professional feedback<textarea name="comment" maxlength="800" rows="3" required></textarea></label>
-                        <button class="btn" type="submit">Publish review</button></form>
-                </ui-dialog>
-            }
-            </div>
-        </div>
-    </div>
-}
+<partial name="@($"_{char.ToUpperInvariant(tab[0])}{tab[1..]}")" model="d" />

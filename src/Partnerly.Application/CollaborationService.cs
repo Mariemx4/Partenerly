@@ -16,10 +16,13 @@ public sealed record DeliverableDto(Guid Id, string Title, string Type, string P
     DeliverableStatus Status, bool Late, int Revision);
 public sealed record ObligationDto(Guid Id, ObligationKind Kind, string Label, decimal Amount, string Currency, DateOnly DueOn, ObligationStatus Status,
     string PayerName, string PayeeName, int Revision, bool CanReport, bool CanConfirm, DateTime? ReportedUtc, DateTime? PaidUtc);
+public enum ActivityKind { Terms, Agreement, Content, Payment, Meeting, File, Status }
+/// <summary>One line of the read-only activity timeline. Built from records the viewer may see; never raw audit details.</summary>
+public sealed record ActivityDto(DateTime AtUtc, ActivityKind Kind, string Text);
 public sealed record CollaborationDetails(Guid Id, Guid CampaignId, string CampaignTitle, string Brief, string OwnerName, string CreatorName,
     CollaborationStatus Status, bool IsOwner, int Revision, DateTime CreatedUtc, AgreementDto Agreement, IReadOnlyList<DeliverableDto> Deliverables,
     IReadOnlyList<ObligationDto> Obligations, int MessageCount, bool CanSeeMoney, bool CanSeePayments, bool CanReadMessages, bool CanReadProposal,
-    bool CanSchedule, bool CanReview)
+    bool CanSchedule, bool CanReview, IReadOnlyList<MeetingDto> Meetings, IReadOnlyList<ActivityDto> Activity, bool CanSeeMeetings, bool CanSeeResults)
 {
     public string PartnerName => IsOwner ? CreatorName : OwnerName;
     public int Progress => Deliverables.Count == 0 ? 0
@@ -100,6 +103,12 @@ public sealed class CollaborationService
         var seesPayments = actor.Has(Permissions.FinanceRead);
         var obligations = seesPayments ? await ObligationsAsync(actor, c, agreement.Version.DepositPct) : [];
         var reviewed = await data.Reviews.AnyAsync(r => r.ProposalId == id && r.AuthorId == ws);
+        var seesMeetings = actor.Has(Permissions.CalendarRead);
+        var meetings = seesMeetings
+            ? await data.Meetings.AsNoTracking().Where(m => m.ProposalId == id).OrderBy(m => m.StartsUtc)
+                .Select(m => new MeetingDto(m.ProposalId, m.Subject, c.Proposal.Campaign.Title, m.StartsUtc)).ToListAsync()
+            : [];
+        var activity = await ActivityAsync(actor, c, money, seesPayments, seesMeetings);
         return new CollaborationDetails(c.Id, c.Proposal.CampaignId, c.Proposal.Campaign.Title, c.Proposal.Campaign.Brief, c.Owner.Name, c.Creator.Name,
             c.Status, owner, c.Revision, c.CreatedUtc, new AgreementDto(agreement.Id, agreement.RevisionNo, agreement.AcceptedUtc, acceptedBy, terms),
             deliverables, obligations,
@@ -107,8 +116,43 @@ public sealed class CollaborationService
             CanSeeMoney: money, CanSeePayments: seesPayments,
             CanReadMessages: actor.Has(Permissions.MessageRead), CanReadProposal: actor.Has(Permissions.ProposalRead),
             CanSchedule: c.Status == CollaborationStatus.InProgress && actor.Has(Permissions.CalendarManage),
-            CanReview: c.Status == CollaborationStatus.Completed && !reviewed && actor.Has(Permissions.ReviewWrite));
+            CanReview: c.Status == CollaborationStatus.Completed && !reviewed && actor.Has(Permissions.ReviewWrite),
+            meetings, activity, seesMeetings, actor.Has(Permissions.ReportRead));
     }
+
+    /// <summary>
+    /// The activity timeline, newest first, from the collaboration's own records. Each source is included only when the
+    /// viewer's role may read it (money only with finance.read/proposal.read, payments with finance.read, meetings with
+    /// calendar.read). Names are workspaces, never individual users or IP addresses.
+    /// </summary>
+    private async Task<IReadOnlyList<ActivityDto>> ActivityAsync(ActorContext actor, Collaboration c, bool money, bool payments, bool meetings)
+    {
+        string Name(Guid id) => id == c.OwnerId ? c.Owner.Name : c.Creator.Name;
+        var items = new List<ActivityDto>();
+        var versions = await data.OfferVersions.AsNoTracking().Where(v => v.ProposalId == c.Id).OrderBy(v => v.VersionNo)
+            .Select(v => new { v.VersionNo, v.AuthorId, v.Fee, v.Currency, v.CreatedUtc }).ToListAsync();
+        foreach (var v in versions)
+            items.Add(new(v.CreatedUtc, ActivityKind.Terms, (v.VersionNo == 1 ? $"{Name(v.AuthorId)} sent the proposal" : $"{Name(v.AuthorId)} sent counteroffer v{v.VersionNo}")
+                + (money ? $" · {v.Fee:N3} {v.Currency}" : "")));
+        foreach (var a in await data.Agreements.AsNoTracking().Where(a => a.CollaborationId == c.Id).Select(a => new { a.AcceptedUtc, a.AcceptedByWorkspaceId, a.RevisionNo, a.Version.VersionNo }).ToListAsync())
+            items.Add(new(a.AcceptedUtc, ActivityKind.Agreement, $"{Name(a.AcceptedByWorkspaceId)} accepted v{a.VersionNo} · agreement revision {a.RevisionNo}"));
+        if (payments)
+            foreach (var o in await data.Obligations.AsNoTracking().Where(o => o.CollaborationId == c.Id).ToListAsync())
+            {
+                if (o.ReportedUtc is { } reported) items.Add(new(reported, ActivityKind.Payment, $"{Name(o.PayerId)} reported the {o.Kind.ToString().ToLowerInvariant()} transfer · {o.Amount:N3} {o.Currency}"));
+                if (o.PaidUtc is { } paid) items.Add(new(paid, ActivityKind.Payment, $"{Name(o.PayeeId)} confirmed receipt of the {o.Kind.ToString().ToLowerInvariant()}"));
+            }
+        if (meetings)
+            foreach (var m in await data.Meetings.AsNoTracking().Where(m => m.ProposalId == c.Id).ToListAsync())
+                items.Add(new(m.StartsUtc, ActivityKind.Meeting, $"Meeting: {m.Subject}"));
+        await AddContentActivityAsync(c, items, Name);
+        if (c.CompletedUtc is { } done) items.Add(new(done, ActivityKind.Status, "Collaboration completed"));
+        if (c.CancelledUtc is { } cancelled) items.Add(new(cancelled, ActivityKind.Status, "Collaboration cancelled"));
+        return items.OrderByDescending(i => i.AtUtc).ToList();
+    }
+
+    /// <summary>Content events (submissions, reviews, publications, files) are added by later steps.</summary>
+    private static Task AddContentActivityAsync(Collaboration c, List<ActivityDto> items, Func<Guid, string> name) => Task.CompletedTask;
 
     private async Task<IReadOnlyList<ObligationDto>> ObligationsAsync(ActorContext actor, Collaboration c, decimal depositPct)
     {

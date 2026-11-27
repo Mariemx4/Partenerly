@@ -1,0 +1,13 @@
+@model CollaborationDetails
+@inject TimeProvider Clock
+@{
+    var d = Model;
+    var now = Clock.GetUtcNow().UtcDateTime;
+}
+<h2>Meetings</h2>
+@if (d.Meetings.Count == 0) { <empty-state text="No meetings scheduled for this collaboration." /> }
+@foreach (var m in d.Meetings)
+{
+    <line-row name="@m.Subject" detail="@Fmt.DateTime(m.StartsUtc)" avatar="false"><status-chip value="@(m.StartsUtc > now ? "Planned" : "Held")" /></line-row>
+}
+<small>Invitations, RSVP and rescheduling arrive with the calendar.</small>

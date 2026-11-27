@@ -1,0 +1,14 @@
+@model CollaborationDetails
+@inject TimeProvider Clock
+@{
+    var d = Model;
+    var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
+}
+<h2>Deliverables</h2>
+@if (d.Deliverables.Count == 0) { <empty-state text="This agreement has no deliverables." /> }
+@foreach (var x in d.Deliverables)
+{
+    <line-row name="@x.Title" detail="@($"Due {Fmt.Date(x.DueOn)}{(x.Late ? $" · {today.DayNumber - x.DueOn.DayNumber} day(s) late" : "")}{(x.Description is { } note ? " · " + note : "")}")" avatar="false">
+        <status-chip value="@(x.Late ? "Late" : Fmt.Status(x.Status))" />
+    </line-row>
+}

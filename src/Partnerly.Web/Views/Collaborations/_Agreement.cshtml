@@ -1,0 +1,18 @@
+@model CollaborationDetails
+@{
+    var d = Model;
+    var t = d.Agreement.Terms;
+}
+<h2>Agreement · revision @d.Agreement.RevisionNo</h2>
+<kv label="Accepted version" value="@($"v{t.VersionNo} · by {d.Agreement.AcceptedByName} · {Fmt.Date(d.Agreement.AcceptedUtc)}")" />
+<kv label="Amount" value="@(d.CanSeeMoney ? Fmt.Money(t.Fee, t.Currency) : "Restricted")" />
+<kv label="Deposit" value="@(d.CanSeeMoney ? $"{t.DepositPct:0.##} % · {Fmt.Money(t.Deposit, t.Currency)}" : $"{t.DepositPct:0.##} %")" />
+@if (d.CanSeeMoney) { <kv label="Balance" value="@Fmt.Money(t.Balance, t.Currency)" /> }
+<kv label="Start → end" value="@($"{Fmt.Date(t.StartsOn)} → {Fmt.Date(t.EndsOn)}")" />
+<kv label="Usage" value="@Fmt.Usage(t.UsageRights, t.UsageDays)" />
+<kv label="Revisions" value="@($"{t.RevisionLimit} included round(s)")" />
+<kv label="Agency" value="No agency mandate on this agreement" />
+<h3>Deliverables</h3>
+@foreach (var x in t.Deliverables) { <line-row name="@x.Title" detail="@($"Due {Fmt.Date(x.DueOn)}")" avatar="false" /> }
+<small>Accepted terms are locked. Changes require a new agreement.</small>
+@if (d.CanReadProposal) { <div class="gap"></div><a class="btn secondary" asp-controller="Partnerships" asp-action="Details" asp-route-id="@d.Id">View negotiation history</a> }

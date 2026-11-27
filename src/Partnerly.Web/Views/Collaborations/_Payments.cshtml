@@ -1,0 +1,35 @@
+@model CollaborationDetails
+@{ var d = Model; }
+<h2>Payments</h2>
+@if (d.Obligations.Count == 0)
+{
+    <empty-state text="This agreement has no fee, so there is nothing to pay." />
+}
+else
+{
+    <div class="table"><table>
+        <thead><tr><th>Record</th><th>Payer → payee</th><th>Amount</th><th>Due</th><th>Status</th><th><span class="visually-hidden">Action</span></th></tr></thead>
+        <tbody>
+        @foreach (var o in d.Obligations)
+        {
+            <tr>
+                <td data-label="Record"><b>@o.Label</b></td>
+                <td data-label="Payer → payee">@o.PayerName → @o.PayeeName</td>
+                <td data-label="Amount">@Fmt.Money(o.Amount, o.Currency)</td>
+                <td data-label="Due">@Fmt.Date(o.DueOn)</td>
+                <td data-label="Status"><status-chip value="@Fmt.Status(o.Status)" /></td>
+                <td data-label="">
+                    @if (o.CanReport || o.CanConfirm)
+                    {
+                        <form method="post" asp-controller="Records" asp-action="Payment">
+                            <input type="hidden" name="obligationId" value="@o.Id" /><input type="hidden" name="revision" value="@o.Revision" /><input type="hidden" name="from" value="Collaboration" />
+                            <button class="btn secondary" type="submit">@(o.CanReport ? "Report transfer sent" : "Confirm receipt")</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+}
+<small>Partnerly records payments made outside the platform. It never moves money.</small>
