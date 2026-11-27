@@ -1,0 +1,10 @@
+@model CampaignForm
+<input asp-for="Client" type="hidden" />
+<field asp-for="Title" />
+<field asp-for="Brief" type="textarea" rows="5" />
+<field asp-for="Budget" min="0.001" max="999999999" step="0.001" />
+<field asp-for="Deadline" />
+<div class="form-actions">
+    <button class="btn" type="submit" name="Publish" value="true">Publish campaign</button>
+    <button class="btn secondary" type="submit" name="Publish" value="false">Save as draft</button>
+</div>

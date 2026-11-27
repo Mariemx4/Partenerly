@@ -1,31 +1,50 @@
 @model TeamPage
-@{ ViewData["Title"] = "Team members"; }
-<h1>Team members · @Model.WorkspaceName</h1>
-@foreach (var m in Model.Members)
-{
-    <div class="line between"><div><b>@m.Email @(m.IsYou ? "(you)" : "")</b><p>@m.RoleName · since @m.JoinedUtc.ToString("dd MMM yyyy")</p></div>
-    @if (Model.CanManage)
+@{ ViewData["Title"] = "Team"; ViewData["Nav"] = "team"; }
+<page-head title="Your team." lead="@($"Individual logins and roles for {Model.WorkspaceName}.")">
+    @if (Model.CanInvite && Model.InvitableRoles.Count > 0)
     {
-        <form method="post" asp-action="ChangeRole" class="row"><input type="hidden" name="membershipId" value="@m.MembershipId" />
-            <select name="roleId" aria-label="Role">@foreach (var r in Model.AssignableRoles) { <option value="@r.Id" selected="@(r.Id == m.RoleId)">@r.Name</option> }</select>
-            <button class="btn secondary">Change role</button></form>
-        <form method="post" asp-action="Revoke"><input type="hidden" name="membershipId" value="@m.MembershipId" /><button class="btn secondary">Remove</button></form>
+        <ui-dialog label="+ Invite member" title="Invite member" button="">
+            <form method="post" asp-action="Invite">
+                <label>Email<input name="Email" type="email" maxlength="254" required autocomplete="off" /></label>
+                <label>Role<select name="RoleId">@foreach (var r in Model.InvitableRoles) { <option value="@r.Id">@r.Name</option> }</select></label>
+                <button class="btn" type="submit">Send invitation</button>
+            </form>
+        </ui-dialog>
     }
-    </div>
-}
-@if (Model.CanInvite && Model.InvitableRoles.Count > 0)
-{
-    <h2>Invite a member</h2>
-    <form class="panel fields" method="post" asp-action="Invite"><label>Email<input name="Email" type="email" maxlength="254" required /></label>
-        <label>Role<select name="RoleId">@foreach (var r in Model.InvitableRoles) { <option value="@r.Id">@r.Name</option> }</select></label>
-        <button class="btn">Send invitation</button></form>
-}
+</page-head>
+<div class="table"><table>
+    <thead><tr><th>Member</th><th>Role</th><th>Since</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+    @foreach (var m in Model.Members)
+    {
+        <tr>
+            <td data-label="Member"><b>@m.Email</b>@if (m.IsYou) { <small> (you)</small> }</td>
+            <td data-label="Role">@m.RoleName</td>
+            <td data-label="Since">@Fmt.Date(m.JoinedUtc)</td>
+            <td data-label="">
+                @if (Model.CanManage)
+                {
+                    <div class="row">
+                        <form method="post" asp-action="ChangeRole" class="row"><input type="hidden" name="membershipId" value="@m.MembershipId" />
+                            <select name="roleId" aria-label="@($"Role for {m.Email}")">@foreach (var r in Model.AssignableRoles) { <option value="@r.Id" selected="@(r.Id == m.RoleId)">@r.Name</option> }</select>
+                            <button class="btn secondary" type="submit">Change role</button></form>
+                        <form method="post" asp-action="Revoke"><input type="hidden" name="membershipId" value="@m.MembershipId" /><button class="btn danger" type="submit">Remove</button></form>
+                    </div>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table></div>
 @if (Model.Invitations.Count > 0)
 {
+    <div class="gap"></div>
     <h2>Pending invitations</h2>
     @foreach (var i in Model.Invitations)
     {
-        <div class="line between"><div><b>@i.Email.ToLowerInvariant()</b><p>@i.RoleName · expires @i.ExpiresUtc.ToString("dd MMM yyyy HH:mm") UTC</p></div>
-        <form method="post" asp-action="Withdraw"><input type="hidden" name="invitationId" value="@i.Id" /><button class="btn secondary">Withdraw</button></form></div>
+        <line-row name="@i.Email.ToLowerInvariant()" detail="@($"{i.RoleName} · expires {Fmt.DateTime(i.ExpiresUtc)}")">
+            <status-chip value="Pending" />
+            <form method="post" asp-action="Withdraw"><input type="hidden" name="invitationId" value="@i.Id" /><button class="btn secondary" type="submit">Withdraw</button></form>
+        </line-row>
     }
 }

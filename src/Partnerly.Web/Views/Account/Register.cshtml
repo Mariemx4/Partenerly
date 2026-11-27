@@ -1,14 +1,18 @@
 @model RegisterForm
-@{ ViewData["Title"] = "Create your workspace"; }
-<section class="form-page"><div class="eyebrow">Partnerly account</div><h1 class="editorial">@ViewData["Title"]</h1>
-<form method="post" asp-action="Register" class="fields">
+@{ ViewData["Title"] = "Start something good."; Layout = "_AuthLayout"; }
+<div class="row" role="group" aria-label="Workspace type">
+    @foreach (var kind in Enum.GetValues<WorkspaceType>().OrderBy(k => k == WorkspaceType.Brand ? 0 : k == WorkspaceType.Creator ? 1 : 2))
+    {
+        <a class="btn @(Model.Kind == kind ? "green" : "secondary")" asp-action="Register" asp-route-kind="@kind" aria-current="@(Model.Kind == kind ? "true" : null)">@kind</a>
+    }
+</div>
+<form method="post" asp-action="Register">
     <partial name="_Errors" />
-    <label asp-for="Name"></label><input asp-for="Name" required  />
-    <label asp-for="Kind"></label><select asp-for="Kind" asp-items="Html.GetEnumSelectList<WorkspaceType>()"></select>
-    <label asp-for="Email"></label><input asp-for="Email" required autocomplete="email" />
-    <label asp-for="Password"></label><input asp-for="Password" required autocomplete="new-password" />
+    <input type="hidden" asp-for="Kind" />
+    <field asp-for="Name" label="Professional name" />
+    <field asp-for="Email" label="Email address" autocomplete="email" />
+    <field asp-for="Password" autocomplete="new-password" />
     <small>Use 10 or more characters with uppercase, lowercase, a number and a symbol.</small>
-    <button class="btn">Create account</button>
+    <button class="btn" type="submit">Create @Model.Kind.ToString().ToLowerInvariant() workspace</button>
 </form>
-
-</section>
+<a class="btn text" asp-action="Login">Already have an account?</a>

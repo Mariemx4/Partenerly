@@ -1,19 +1,49 @@
-@model DirectorySearch
-@{ ViewData["Title"] = "Discover"; }
-<section class="directory"><div class="head"><div><div class="eyebrow">Partner directory</div><h1 class="editorial">Find your <em>people.</em></h1></div></div>
-<form class="row filters" method="get">
-    <label>Search<input name="q" value="@Model.Query" maxlength="100" placeholder="Name, specialty or city" /></label>
-    <label>Workspace<select name="kind"><option value="">All workspaces</option>
-    @foreach (var kind in Enum.GetValues<WorkspaceType>()) { <option value="@kind" selected="@(Model.Type == kind)">@kind</option> }
-    </select></label><button class="btn">Search</button></form>
-<div class="grid">
-@foreach (var p in Model.Results)
+@model Partnerly.Web.Controllers.DiscoverPage
+@{
+    var s = Model.Search;
+    var title = s.Type switch { WorkspaceType.Creator => "Discover creators.", WorkspaceType.Brand => "Discover brands.", WorkspaceType.Agency => "Discover agencies.", _ => "Discover." };
+    ViewData["Title"] = title.TrimEnd('.');
+    ViewData["Nav"] = "discover";
+}
+<div class="@(Model.InWorkspace ? "discover" : "publicbody")">
+<page-head title="@(Model.InWorkspace ? title : "Find your people.")" lead="Find professionals who fit your next partnership." />
+<div class="row" role="group" aria-label="Kind">
+    <a class="btn @(s.Type == WorkspaceType.Creator ? "green" : "secondary")" asp-action="Index" asp-route-kind="Creator" asp-route-q="@s.Query">Creators</a>
+    <a class="btn @(s.Type == WorkspaceType.Brand ? "green" : "secondary")" asp-action="Index" asp-route-kind="Brand" asp-route-q="@s.Query">Brands</a>
+    <a class="btn @(s.Type == WorkspaceType.Agency ? "green" : "secondary")" asp-action="Index" asp-route-kind="Agency" asp-route-q="@s.Query">Agencies</a>
+    <a class="btn @(s.Type == null ? "green" : "secondary")" asp-action="Index" asp-route-kind="" asp-route-q="@s.Query">All</a>
+</div>
+<div class="smallgap"></div>
+<form class="row filters" method="get" asp-action="Index" role="search">
+    <input type="hidden" name="kind" value="@s.Type" />
+    @if (s.Category != null) { <input type="hidden" name="category" value="@s.Category" /> }
+    <label for="directory-search" class="visually-hidden">Search by name, specialty or city</label>
+    <input id="directory-search" type="search" name="q" value="@s.Query" maxlength="100" placeholder="Search by name, specialty or city" />
+    <button class="btn secondary" type="submit">Search</button>
+</form>
+<div class="smallgap"></div>
+@if (s.Categories is { Count: > 0 } categories)
 {
-    <a class="profilecard" asp-action="Details" asp-route-id="@p.Id">
-        <img class="editorial-photo" src="@(p.Photo ?? "/images/camera.jpg")" alt="" />
-        <div class="profilebody"><small>@p.Type · @p.City</small><h2>@p.Name</h2><p>@p.Specialty</p></div>
-    </a>
+    <div class="row" role="group" aria-label="Category">
+        <a class="btn @(s.Category == null ? "green" : "secondary")" asp-action="Index" asp-route-kind="@s.Type" asp-route-q="@s.Query">All</a>
+        @foreach (var c in categories)
+        {
+            <a class="btn @(s.Category == c ? "green" : "secondary")" asp-action="Index" asp-route-kind="@s.Type" asp-route-q="@s.Query" asp-route-category="@c"
+               aria-current="@(s.Category == c ? "true" : null)">@c</a>
+        }
+    </div>
+    <div class="smallgap"></div>
+}
+<small>@s.Results.Count result@(s.Results.Count == 1 ? "" : "s")</small>
+<div class="smallgap"></div>
+@if (s.Results.Count == 0)
+{
+    <empty-state text="No matching profiles. Adjust the filters." />
+}
+else
+{
+    <div class="grid">
+        @for (var i = 0; i < s.Results.Count; i++) { <partial name="_ProfileCard" model="(s.Results[i], i)" /> }
+    </div>
 }
 </div>
-@if (Model.Results.Count == 0) { <p class="soft">No public profiles match your search.</p> }
-</section>

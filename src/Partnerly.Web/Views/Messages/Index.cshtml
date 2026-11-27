@@ -1,0 +1,60 @@
+@model Partnerly.Web.Controllers.MessagesPage
+@{
+    ViewData["Title"] = "Messages";
+    ViewData["Nav"] = "messages";
+    var open = Model.Open;
+}
+<page-head title="Messages." lead="Every conversation belongs to its partnership." />
+@if (Model.Threads.Count == 0)
+{
+    <empty-state text="No conversations yet. A conversation opens with every proposal." />
+}
+else
+{
+    <div class="split rsp-conversation @(open != null ? "rsp-reading" : "")">
+        <div class="thread-list">
+            @foreach (var t in Model.Threads)
+            {
+                var detail = t.LastBody == null ? $"{t.CampaignTitle} · No messages yet" : $"{t.CampaignTitle} · {Fmt.DateTime(t.LastSentUtc!.Value)}";
+                <div class="line @(open?.ProposalId == t.ProposalId ? "on" : "")">
+                    <avatar name="@t.PartnerName" />
+                    <div class="grow"><a class="rowlink" asp-action="Thread" asp-route-id="@t.ProposalId" aria-current="@(open?.ProposalId == t.ProposalId ? "page" : null)">@t.PartnerName</a>
+                        <p>@detail</p></div>
+                    <status-chip value="@Fmt.Stage(t.Stage)" />
+                </div>
+            }
+        </div>
+        <div class="rail">
+            @if (open == null)
+            {
+                <empty-state text="Choose a conversation." />
+            }
+            else
+            {
+                <a class="rsp-chat-back" asp-action="Index">← Conversations</a>
+                <div class="row between"><div><h2>@open.PartnerName</h2><small>@open.CampaignTitle · @Fmt.Stage(open.Stage)</small></div>
+                    @if (open.CanOpenProposal)
+                    {
+                        <a class="btn text" asp-controller="@(PartnershipLinks.IsCollaboration(open.Stage) ? "Collaborations" : "Partnerships")" asp-action="Details" asp-route-id="@open.ProposalId">Open partnership</a>
+                    }
+                </div>
+                <div class="chat" aria-live="polite">
+                    @if (open.Messages.Count == 0) { <p><small>No messages yet. Say hello.</small></p> }
+                    @foreach (var m in open.Messages)
+                    {
+                        <div class="bubble @(m.Mine ? "mine" : "")"><small>@m.SenderName · @Fmt.DateTime(m.SentUtc)</small><br />@m.Body</div>
+                    }
+                </div>
+                @if (open.CanSend)
+                {
+                    <form method="post" asp-controller="Partnerships" asp-action="Message" asp-route-id="@open.ProposalId" class="row chat-form">
+                        <input type="hidden" name="from" value="Messages" />
+                        <label for="message" class="visually-hidden">Write a message</label>
+                        <textarea id="message" name="body" rows="1" required maxlength="2000" placeholder="Write a message"></textarea>
+                        <button class="btn" type="submit">Send</button>
+                    </form>
+                }
+            }
+        </div>
+    </div>
+}

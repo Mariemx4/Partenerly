@@ -1,8 +1,81 @@
-@model DirectoryProfileDetails
-@{ var p = Model.Profile; ViewData["Title"] = p.Name; }
-<section class="directory split"><img class="editorial-photo" src="@(p.Photo ?? "/images/camera.jpg")" alt="" /><div><div class="eyebrow">@p.Type · @p.City</div><h1 class="editorial">@p.Name</h1><h2>@p.Specialty</h2><p>@Model.Bio</p><a asp-action="Index">← Back to directory</a></div></section>
-<section class="directory"><h2>Partnership reviews</h2>
-@foreach (var review in Model.Reviews)
-{ <article class="line"><div><b>@review.Stars / 5 · @review.AuthorName</b><p>@review.Comment</p></div></article> }
-@if (Model.Reviews.Count == 0) { <p>No reviews yet.</p> }
-</section>
+@model Partnerly.Web.Controllers.ProfilePage
+@{
+    var d = Model.Details;
+    var p = d.Profile;
+    ViewData["Title"] = p.Name;
+    ViewData["Nav"] = "discover";
+    var creator = p.Type == WorkspaceType.Creator;
+}
+<div class="@(Model.InWorkspace ? "discover" : "publicbody")">
+<a class="btn text" asp-action="Index" asp-route-kind="@p.Type">← Back</a>
+<div class="gap"></div>
+<partial name="_Cover" model="(p.Id, 0)" />
+<div class="profileavatar"><avatar name="@p.Name" /></div>
+<page-head title="@p.Name" lead="@($"{p.Specialty} · {p.City}")">
+    @if (Model.CanPropose)
+    {
+        @if (Model.Proposable.Count == 0)
+        {
+            <a class="btn" asp-controller="Campaigns" asp-action="Index">Publish a campaign to send a proposal</a>
+        }
+        else
+        {
+            <ui-dialog label="Send proposal" title="@($"New proposal for {p.Name}")" button="">
+                <form method="post" asp-controller="Partnerships" asp-action="Propose">
+                    <input type="hidden" name="CreatorId" value="@p.Id" />
+                    <label>Campaign<select name="CampaignId" required>
+                        @foreach (var c in Model.Proposable) { <option value="@c.Id">@c.Title</option> }
+                    </select></label>
+                    <label>Scope and deliverables<textarea name="Pitch" rows="4" maxlength="3000" required></textarea></label>
+                    <label>Proposed fee (TND)<input name="Fee" type="number" min="0.001" max="999999999" step="0.001" required /></label>
+                    <button class="btn" type="submit">Send proposal</button>
+                </form>
+            </ui-dialog>
+        }
+    }
+    else if (!Model.InWorkspace)
+    {
+        <a class="btn" asp-controller="Account" asp-action="Register">Connect</a>
+    }
+</page-head>
+<div class="metrics">
+    <stat-tile label="Partnerships" value="@d.Partnerships.ToString()" note="Completed on Partnerly" />
+    <stat-tile label="Rating" value="@(d.Rating is { } r ? $"{r:0.0}/5" : "—")" note="@($"{d.Reviews.Count} review{(d.Reviews.Count == 1 ? "" : "s")}")" />
+    <stat-tile label="Availability" value="Open" note="@p.Type.ToString()" />
+</div>
+<nav class="tabs" aria-label="Profile sections">
+    <a class="tab @(Model.Tab == "about" ? "on" : "")" asp-action="Details" asp-route-id="@p.Id" aria-current="@(Model.Tab == "about" ? "page" : null)">About</a>
+    <a class="tab @(Model.Tab == "reviews" ? "on" : "")" asp-action="Details" asp-route-id="@p.Id" asp-route-tab="reviews" aria-current="@(Model.Tab == "reviews" ? "page" : null)">Reviews (@d.Reviews.Count)</a>
+</nav>
+@if (Model.Tab == "reviews")
+{
+    @if (d.Reviews.Count == 0) { <empty-state text="No reviews yet." /> }
+    @foreach (var review in d.Reviews)
+    {
+        <line-row name="@review.AuthorName" detail="@($"{review.Stars}/5 · {review.Comment}")" />
+    }
+}
+else
+{
+    <div class="split">
+        <div><h2>About @p.Name</h2><p class="preserve">@d.Bio</p></div>
+        @if (!creator && Model.InWorkspace)
+        {
+            <div class="soft"><h3>Open campaigns</h3>
+                @if (Model.OpenCampaigns.Count == 0) { <p>No open campaigns right now.</p> }
+                @foreach (var c in Model.OpenCampaigns)
+                {
+                    <line-row name="@c.Title" detail="@($"{Fmt.Money(c.Budget, c.Currency)} · Apply by {Fmt.Date(c.Deadline)}")" avatar="false">
+                        <a class="btn secondary" asp-controller="Campaigns" asp-action="Details" asp-route-id="@c.Id">View</a>
+                    </line-row>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="soft"><h3>@(creator ? "Work together" : "Partner directory")</h3><p>@(creator ? "Send a proposal on one of your open campaigns. The creator can accept, counter or decline." : "Explore more profiles in the directory.")</p>
+                <a class="btn secondary" asp-action="Index" asp-route-kind="@p.Type">More @(creator ? "creators" : p.Type == WorkspaceType.Brand ? "brands" : "agencies")</a></div>
+        }
+    </div>
+}
+</div>

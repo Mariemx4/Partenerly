@@ -1,13 +1,10 @@
 @model ResetForm
-@{ ViewData["Title"] = "Choose a new password"; }
-<section class="form-page"><div class="eyebrow">Partnerly account</div><h1 class="editorial">@ViewData["Title"]</h1>
-<form method="post" asp-action="Reset" class="fields">
+@{ ViewData["Title"] = "Choose a new password."; Layout = "_AuthLayout"; }
+<form method="post" asp-action="Reset">
     <partial name="_Errors" />
-    <label asp-for="Email"></label><input asp-for="Email" required autocomplete="email" />
+    <field asp-for="Email" label="Email address" autocomplete="email" />
     <input type="hidden" asp-for="Code" />
-    <label asp-for="Password"></label><input asp-for="Password" required autocomplete="new-password" />
-    
-    <button class="btn">Update password</button>
+    <field asp-for="Password" label="New password" autocomplete="new-password" />
+    <button class="btn" type="submit">Update password</button>
 </form>
-
-</section>
+<a class="btn text" asp-action="Login">Back to login</a>

@@ -34,7 +34,8 @@ public sealed class RecordsService
     {
         if (!actor.Has(Permissions.FinanceRead)) return Result.Forbidden();
         return await PartnershipQueries.Summaries(PartnershipQueries.VisibleTo(data, actor.Workspace)
-            .Where(p => p.Stage != DealStage.Declined && p.Stage != DealStage.Proposed).OrderByDescending(p => p.CreatedUtc)).ToListAsync();
+            .Where(p => p.Stage == DealStage.Accepted || p.Stage == DealStage.Submitted || p.Stage == DealStage.Completed)
+            .OrderByDescending(p => p.CreatedUtc), actor.Workspace).ToListAsync();
     }
 
     public async Task<Result> ScheduleMeetingAsync(ActorContext actor, Guid proposalId, ScheduleMeetingRequest request)

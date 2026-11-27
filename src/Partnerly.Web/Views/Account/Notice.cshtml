@@ -1,6 +1,6 @@
 @model string
-@{ ViewData["Title"] = "Account update"; }
-<section class="form-page"><h1>Account update</h1><p>@Model</p>
+@{ ViewData["Title"] = "Account update."; Layout = "_AuthLayout"; }
+<div class="notice" role="status">@Model</div>
 @if (ViewBag.ChooseWorkspace == true) { <a class="btn" asp-controller="Workspace" asp-action="Select">Choose a workspace</a> }
 else if (User.Identity?.IsAuthenticated != true) { <a class="btn" asp-action="Login">Go to sign in</a> }
-else { <a class="btn" asp-controller="Workspace" asp-action="Index">Back to your workspace</a> }</section>
+else { <a class="btn" asp-controller="Workspace" asp-action="Index">Back to your workspace</a> }

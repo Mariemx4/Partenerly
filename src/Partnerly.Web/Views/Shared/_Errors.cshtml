@@ -1,7 +1,7 @@
 @* CSP-safe error summary. The built-in validation-summary tag helper writes an inline display:none style when there are no errors, which the CSP blocks. *@
 @if (!ViewData.ModelState.IsValid)
 {
-    <div class="validation-summary-errors" role="alert"><ul>
-        @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <li>@error.ErrorMessage</li> }
+    <div class="notice bad validation-summary-errors" role="alert"><ul>
+        @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Distinct()) { <li>@error</li> }
     </ul></div>
 }

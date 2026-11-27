@@ -1,13 +1,9 @@
 @model CampaignForm
-@{ ViewData["Title"] = "Publish a campaign"; }
-<h1>Publish a campaign</h1>
-@if (Model.ClientName != null) { <p>Publishing on behalf of <b>@Model.ClientName</b>.</p> }
-<form method="post" asp-action="Create" class="panel fields">
-    <input asp-for="Client" type="hidden" />
+@{ ViewData["Title"] = "Create campaign"; ViewData["Nav"] = "campaigns"; }
+<a class="btn text" asp-action="Index">← Campaigns</a>
+<div class="gap"></div>
+<page-head title="Create campaign." lead="@(Model.ClientName != null ? $"Publishing on behalf of {Model.ClientName}." : "Publish now, or save a draft only your workspace can see.")" />
+<form method="post" asp-action="Create" class="panel">
     <partial name="_Errors" />
-    <label asp-for="Title"></label><input asp-for="Title" required />
-    <label asp-for="Brief"></label><textarea asp-for="Brief" rows="5" required></textarea>
-    <label asp-for="Budget"></label><input asp-for="Budget" type="number" min="0.001" step="0.001" required />
-    <label asp-for="Deadline"></label><input asp-for="Deadline" required />
-    <button class="btn">Publish brief</button>
+    <partial name="_CampaignFields" model="Model" />
 </form>

@@ -42,7 +42,10 @@ public sealed class SeedAndFlowTests(SeededApp app) : IClassFixture<SeededApp>
         Assert.Equal("Owner", me.Current.Role);
         Assert.Single(me.Workspaces);
         Assert.False(me.IsPlatformModerator);
-        Assert.Contains($"Welcome back, {workspace}.", await client.GetStringAsync("/Workspace"));
+        // V1 frame: the side menu shows the current workspace name; the overview greets by first name.
+        var overview = await client.GetStringAsync("/Workspace");
+        Assert.Contains($"<b>{workspace}</b>", overview);
+        Assert.Contains($", {workspace.Split(' ')[0]}.</h1>", overview);
     }
 
     [Fact]
@@ -94,8 +97,9 @@ public sealed class SeedAndFlowTests(SeededApp app) : IClassFixture<SeededApp>
         var deal = applied.Headers.Location!.ToString();
         Assert.StartsWith("/Partnerships/Details/", deal);
 
-        async Task<string> Revision(HttpClient client) =>
-            Regex.Match(await client.GetStringAsync(deal), "name=\"revision\" value=\"(\\d+)\"").Groups[1].Value;
+        // Before acceptance the forms live on the proposal page; afterwards on the collaboration page (V1 screens).
+        async Task<string> Revision(HttpClient client, string? page = null) =>
+            Regex.Match(await client.GetStringAsync(page ?? deal), "name=\"revision\" value=\"(\\d+)\"").Groups[1].Value;
         async Task Post(HttpClient client, string action, Dictionary<string, string> fields)
         {
             var response = await WebApp.PostForm(client, deal, action, fields);
@@ -103,13 +107,15 @@ public sealed class SeedAndFlowTests(SeededApp app) : IClassFixture<SeededApp>
             Assert.Equal(deal, response.Headers.Location!.ToString());
         }
         var id = deal.Split('/').Last();
+        var collaboration = $"/Collaborations/Details/{id}";
+        var payments = collaboration + "?tab=payments";
 
         await Post(kiln, $"/Partnerships/Counter/{id}", new() { ["revision"] = await Revision(kiln), ["Pitch"] = "Ten stills.", ["Fee"] = "780" });
         await Post(ons, $"/Partnerships/Change/{id}", new() { ["revision"] = await Revision(ons), ["next"] = "Accepted" });
-        await Post(ons, $"/Partnerships/Change/{id}", new() { ["revision"] = await Revision(ons), ["next"] = "Submitted", ["url"] = "https://example.test/lookbook" });
-        await Post(kiln, $"/Partnerships/Change/{id}", new() { ["revision"] = await Revision(kiln), ["next"] = "Completed" });
-        await Post(kiln, $"/Records/Payment/{id}", new() { ["revision"] = await Revision(kiln) });
-        await Post(ons, $"/Records/Payment/{id}", new() { ["revision"] = await Revision(ons) });
+        await Post(ons, $"/Partnerships/Change/{id}", new() { ["revision"] = await Revision(ons, collaboration), ["next"] = "Submitted", ["url"] = "https://example.test/lookbook" });
+        await Post(kiln, $"/Partnerships/Change/{id}", new() { ["revision"] = await Revision(kiln, collaboration), ["next"] = "Completed" });
+        await Post(kiln, $"/Records/Payment/{id}", new() { ["revision"] = await Revision(kiln, payments) });
+        await Post(ons, $"/Records/Payment/{id}", new() { ["revision"] = await Revision(ons, payments) });
         await Post(ons, $"/Records/Review/{id}", new() { ["stars"] = "5", ["comment"] = "Clear brief, quick feedback." });
 
         var page = await kiln.GetStringAsync(deal);

@@ -1,8 +1,47 @@
 @model CampaignList
-@{ ViewData["Title"] = "Campaigns"; }
-<div class="head"><h1>Campaign briefs</h1>@if (Model.CanPublish) { <a class="btn" asp-action="Create">Publish a brief ↗</a> }</div>
-<div class="grid">@foreach (var c in Model.Campaigns)
+@inject CurrentActor Current
+@{
+    var open = Model.Scope == CampaignScope.Open;
+    ViewData["Title"] = open ? "Opportunities" : "Campaigns";
+    var actor = Current.Actor!;
+    var both = actor.Has(Permissions.ApplicationSend) && actor.Has(Permissions.CampaignCreate);
+    var filters = new CampaignStatus?[] { null, CampaignStatus.Open, CampaignStatus.Draft, CampaignStatus.Closed };
+}
+<page-head title="@(open ? "Opportunities." : "Campaigns.")" lead="@(open ? "Discover campaigns open to independent creators." : "Manage campaigns, applications and assigned budgets.")">
+    @if (!open && Model.CanPublish)
+    {
+        <ui-dialog label="+ New campaign" title="Create campaign" button="">
+            <form method="post" asp-action="Create"><partial name="_CampaignFields" model="new CampaignForm()" /></form>
+        </ui-dialog>
+    }
+</page-head>
+<div class="row">
+    @if (both)
+    {
+        <a class="btn @(open ? "secondary" : "green")" asp-action="Index" asp-route-scope="Mine">My campaigns</a>
+        <a class="btn @(open ? "green" : "secondary")" asp-action="Index" asp-route-scope="Open">Opportunities</a>
+    }
+    @if (!open)
+    {
+        @foreach (var f in filters)
+        {
+            <a class="btn @(Model.Filter == f ? "green" : "secondary")" asp-action="Index" asp-route-scope="@Model.Scope" asp-route-status="@f"
+               aria-current="@(Model.Filter == f ? "true" : null)">@(f?.ToString() ?? "All")</a>
+        }
+    }
+</div>
+<div class="gap"></div>
+@if (Model.Campaigns.Count == 0)
 {
-    <a class="panel" asp-action="Details" asp-route-id="@c.Id"><div class="eyebrow">@c.OwnerName</div><h2>@c.Title</h2><p>@c.Brief</p><div class="line between"><strong>@c.Budget.ToString("N3") @c.Currency</strong><small>Due @c.Deadline.ToString("dd MMM yyyy")</small></div></a>
-}</div>
-@if (Model.Campaigns.Count == 0) { <p class="soft">There are no open briefs yet.</p> }
+    <empty-state text="@(open ? "There are no open campaigns right now. Check back soon." : "No campaigns here yet.")" />
+}
+@foreach (var c in Model.Campaigns)
+{
+    var detail = open
+        ? $"{c.OwnerName} · {Fmt.Money(c.Budget, c.Currency)} · Apply by {Fmt.Date(c.Deadline)}"
+        : $"{Fmt.Money(c.Budget, c.Currency)} · Deadline {Fmt.Date(c.Deadline)} · {c.Applications} application{(c.Applications == 1 ? "" : "s")}";
+    <line-row name="@c.Title" detail="@detail" href="@Url.Action("Details", new { id = c.Id })">
+        <status-chip value="@c.Status.ToString()" />
+        <a class="btn secondary" asp-action="Details" asp-route-id="@c.Id">View campaign</a>
+    </line-row>
+}

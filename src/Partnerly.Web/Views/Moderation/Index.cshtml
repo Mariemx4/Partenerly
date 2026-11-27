@@ -1,8 +1,25 @@
 @model IReadOnlyList<ModerationRow>
-@{ ViewData["Title"] = "Directory moderation"; }
-<h1>Directory moderation</h1>
-@foreach (var profile in Model)
-{
-    <div class="line between"><div><b>@profile.Name</b><p>@profile.Type · @(profile.HiddenByModerator ? "Hidden by moderation" : profile.Listed ? "Listed" : "Private")</p></div>
-    <form asp-action="Visibility" asp-route-id="@profile.Id" method="post"><input type="hidden" name="hidden" value="@(profile.HiddenByModerator ? "false" : "true")" /><button class="btn secondary">@(profile.HiddenByModerator ? "Lift restriction" : "Hide from directory")</button></form></div>
-}
+@{ ViewData["Title"] = "Moderation"; ViewData["Nav"] = "moderation"; }
+<page-head title="Moderation." lead="Directory visibility of every workspace. Each change is audited." />
+<div class="metrics">
+    <stat-tile label="Workspaces" value="@Model.Count.ToString("00")" />
+    <stat-tile label="Listed" value="@Model.Count(p => p.Listed && !p.HiddenByModerator).ToString("00")" />
+    <stat-tile label="Hidden by moderation" value="@Model.Count(p => p.HiddenByModerator).ToString("00")" />
+</div>
+<div class="table"><table>
+    <thead><tr><th>Workspace</th><th>Type</th><th>Visibility</th><th><span class="visually-hidden">Action</span></th></tr></thead>
+    <tbody>
+    @foreach (var profile in Model)
+    {
+        <tr>
+            <td data-label="Workspace"><b>@profile.Name</b></td>
+            <td data-label="Type">@profile.Type</td>
+            <td data-label="Visibility"><status-chip value="@(profile.HiddenByModerator ? "Hidden" : profile.Listed ? "Listed" : "Private")" /></td>
+            <td data-label="">
+                <form asp-action="Visibility" asp-route-id="@profile.Id" method="post"><input type="hidden" name="hidden" value="@(profile.HiddenByModerator ? "false" : "true")" />
+                    <button class="btn @(profile.HiddenByModerator ? "secondary" : "danger")" type="submit">@(profile.HiddenByModerator ? "Lift restriction" : "Hide from directory")</button></form>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table></div>

@@ -2,24 +2,72 @@
 @{
     var c = Model.Campaign;
     ViewData["Title"] = c.Title;
+    ViewData["Nav"] = "campaigns";
+    var tab = ViewData["Tab"]?.ToString();
 }
-<a asp-action="Index">← Campaigns</a>
-<div class="head"><div><div class="eyebrow">@c.OwnerName</div><h1>@c.Title</h1></div><span class="status">@(c.AcceptsOffers ? "Open" : "Closed")</span></div>
-<div class="split"><article class="panel"><h2>The brief</h2><p class="preserve">@c.Brief</p></article><div class="rail"><small>Campaign budget</small><h2>@c.Budget.ToString("N3") @c.Currency</h2><p>Apply by @c.Deadline.ToString("dd MMM yyyy")</p></div></div>
+<a class="btn text" asp-action="Index">← Campaigns</a>
 <div class="gap"></div>
+<page-head title="@($"{c.Title}.")" lead="@($"{c.OwnerName} · Deadline {Fmt.Date(c.Deadline)}")"><status-chip value="@c.Status.ToString()" /></page-head>
 @if (Model.IsOwner)
 {
-    <h2>Applications</h2><partial name="_Deals" model="Model.Applications" />
-    @if (Model.CanClose) { <form asp-action="Close" asp-route-id="@c.Id" method="post"><button class="btn secondary">Close applications</button></form> }
+    <nav class="tabs" aria-label="Campaign sections">
+        <a class="tab @(tab == "overview" ? "on" : "")" asp-action="Details" asp-route-id="@c.Id" aria-current="@(tab == "overview" ? "page" : null)">Overview</a>
+        <a class="tab @(tab == "applications" ? "on" : "")" asp-action="Details" asp-route-id="@c.Id" asp-route-tab="applications"
+           aria-current="@(tab == "applications" ? "page" : null)">Applications (@Model.Applications.Count)</a>
+    </nav>
 }
-else if (Model.OwnProposalId != null)
+@if (tab == "applications")
 {
-    <a class="btn" asp-controller="Partnerships" asp-action="Details" asp-route-id="@Model.OwnProposalId">View your proposal</a>
+    @if (Model.Applications.Count == 0) { <empty-state text="No applications yet." /> }
+    @foreach (var a in Model.Applications)
+    {
+        <line-row name="@a.CreatorName" detail="@($"{Fmt.Money(a.Fee, a.Currency)} · {(a.SentByYou ? "Latest terms from you" : "Latest terms from the creator")} · {Fmt.Date(a.CreatedUtc)}")">
+            <status-chip value="@Fmt.Stage(a.Stage)" />
+            <a class="btn secondary" asp-controller="Partnerships" asp-action="Details" asp-route-id="@a.Id">Review</a>
+        </line-row>
+    }
 }
-else if (Model.CanApply)
+else
 {
-    <h2>Send a proposal</h2><form class="fields panel" asp-action="Apply" asp-route-id="@c.Id" method="post">
-        <label for="pitch">Your approach and deliverables</label><textarea name="Pitch" id="pitch" required maxlength="3000" rows="4"></textarea>
-        <label for="fee">Proposed fee (@c.Currency)</label><input name="Fee" id="fee" type="number" min="0.001" max="999999999" step="0.001" required />
-        <button class="btn">Send proposal</button></form>
+    <div class="split">
+        <div><h2>Creative brief</h2><p class="preserve">@c.Brief</p><div class="gap"></div>
+            <kv label="Brand" value="@c.OwnerName" /><kv label="Deadline" value="@Fmt.Date(c.Deadline)" /><kv label="Status" value="@c.Status.ToString()" />
+        </div>
+        <div class="soft"><small>TOTAL CAMPAIGN BUDGET</small><h1>@Fmt.Money(c.Budget, c.Currency)</h1><p>Deadline: @Fmt.Date(c.Deadline)</p>
+            @if (Model.OwnProposalId != null)
+            {
+                <a class="btn" asp-controller="Partnerships" asp-action="Details" asp-route-id="@Model.OwnProposalId">View your proposal</a>
+            }
+            else if (Model.CanApply)
+            {
+                <ui-dialog label="Apply to campaign" title="@($"Apply to {c.Title}")" button="">
+                    <form method="post" asp-action="Apply" asp-route-id="@c.Id">
+                        <label>Creative approach and deliverables<textarea name="Pitch" rows="4" required maxlength="3000"></textarea></label>
+                        <label>Proposed fee (@c.Currency)<input name="Fee" type="number" min="0.001" max="999999999" step="0.001" required /></label>
+                        <button class="btn" type="submit">Send application</button>
+                    </form>
+                </ui-dialog>
+            }
+            <div class="smallgap"></div>
+            <div class="row">
+            @if (Model.CanEdit)
+            {
+                <ui-dialog label="Edit campaign" title="Edit campaign">
+                    <form method="post" asp-action="Edit" asp-route-id="@c.Id">
+                        <input type="hidden" name="revision" value="@Model.Revision" />
+                        <partial name="_EditFields" model="new CampaignEditForm { Title = c.Title, Brief = c.Brief, Budget = c.Budget, Deadline = c.Deadline }" />
+                    </form>
+                </ui-dialog>
+            }
+            @if (Model.CanPublish)
+            {
+                <form method="post" asp-action="Publish" asp-route-id="@c.Id"><input type="hidden" name="revision" value="@Model.Revision" /><button class="btn">Publish campaign</button></form>
+            }
+            @if (Model.CanClose)
+            {
+                <form method="post" asp-action="Close" asp-route-id="@c.Id"><button class="btn text">Close campaign</button></form>
+            }
+            </div>
+        </div>
+    </div>
 }

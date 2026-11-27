@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using Partnerly.Application;
+using Partnerly.Domain;
 using Partnerly.Infrastructure;
 using Partnerly.Web.Models;
 using Partnerly.Web.Security;
@@ -12,7 +14,8 @@ namespace Partnerly.Web.Controllers;
 
 /// <summary>Account pages are public except sign-out. Each action declares its own access.</summary>
 public sealed class AccountController(UserManager<IdentityUser<Guid>> users, SignInManager<IdentityUser<Guid>> signIn,
-    AccountRegistration registration, ActorResolver actors, CurrentActor current, IAccountMail mail, EmailRateLimiter emailLimits) : Controller
+    AccountRegistration registration, ActorResolver actors, CurrentActor current, IAccountMail mail, EmailRateLimiter emailLimits,
+    IOptions<DemoOptions> demo, AccountAuditService accountAudit) : Controller
 {
     public const string RegisteredMessage = "Open the confirmation email to activate your workspace.";
     public const string LoginFailedMessage = "Sign-in failed. Check your details and confirm your email before signing in.";
@@ -24,7 +27,9 @@ public sealed class AccountController(UserManager<IdentityUser<Guid>> users, Sig
     private static readonly IdentityUser<Guid> TimingUser = new();
     private static readonly string TimingHash = new PasswordHasher<IdentityUser<Guid>>().HashPassword(TimingUser, Guid.NewGuid().ToString());
 
-    [HttpGet, AllowAnonymous] public IActionResult Register() => View(new RegisterForm());
+    [HttpGet, AllowAnonymous]
+    public IActionResult Register(WorkspaceType? kind) =>
+        View(new RegisterForm { Kind = kind is { } k && Enum.IsDefined(k) ? k : WorkspaceType.Brand });
 
     [HttpPost, AllowAnonymous, EnableRateLimiting(RateLimits.Auth)]
     public async Task<IActionResult> Register(RegisterForm form)
@@ -143,6 +148,32 @@ public sealed class AccountController(UserManager<IdentityUser<Guid>> users, Sig
         if (user == null || !(await users.ResetPasswordAsync(user, form.Code, form.Password)).Succeeded)
             return Notice(ResetInvalidMessage);
         return Notice("Your password was updated. You can sign in.");
+    }
+
+    /// <summary>
+    /// Development demo: signs in one of four seed accounts without a password. The client sends only the button name; the
+    /// email is chosen here. Hidden and 404 unless Demo:Enabled (which startup refuses outside Development). Audited.
+    /// </summary>
+    [HttpPost, AllowAnonymous, EnableRateLimiting(RateLimits.Auth)]
+    public async Task<IActionResult> Demo(DemoAccount account)
+    {
+        if (!demo.Value.Enabled) return NotFound();
+        if (!ModelState.IsValid || !Enum.IsDefined(account)) return BadRequest();
+        var email = DemoAccounts.Email(account);
+        if (!emailLimits.TryAcquire("demo", email)) return TooManyRequests();
+        var user = await users.FindByEmailAsync(email);
+        if (user == null || !await signIn.CanSignInAsync(user) || await users.IsLockedOutAsync(user))
+        {
+            Response.StatusCode = StatusCodes.Status404NotFound;
+            return Notice("This demo account is not available. Load the Development seed data first.");
+        }
+        var workspace = await actors.DefaultWorkspaceAsync(user.Id);
+        // Same claims as a normal sign-in: the current workspace is the oldest active membership.
+        await signIn.SignInWithClaimsAsync(user, isPersistent: false, workspace is { } id ? [WorkspaceClaims.For(id)] : []);
+        await accountAudit.RecordDemoSignInAsync(user.Id, workspace, Ip, account.ToString());
+        if (workspace != null) return RedirectToAction("Index", "Workspace");
+        var actor = await actors.ResolveAsync(user.Id, null, Ip);
+        return actor.IsModerator ? RedirectToAction("Index", "Moderation") : RedirectToAction("Select", "Workspace");
     }
 
     [HttpPost, RequireSignedIn]

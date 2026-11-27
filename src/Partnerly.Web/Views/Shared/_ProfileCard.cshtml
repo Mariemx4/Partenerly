@@ -1,0 +1,12 @@
+@model (DirectoryProfile Profile, int Index)
+@{ var p = Model.Profile; }
+<article class="profilecard">
+    <partial name="_Cover" model="(p.Id, Model.Index)" />
+    <div class="profilebody"><avatar name="@p.Name" />
+        <div class="row between"><h3>@p.Name</h3><status-chip value="@p.Type.ToString()" /></div>
+        <small>@p.Specialty · @p.City</small>
+        <p>@(p.Bio.Length > 140 ? p.Bio[..140] + "…" : p.Bio)</p>
+        <div class="row between"><small>@(p.Type == WorkspaceType.Creator ? "Rate on request" : "Budget varies")</small>
+            <a class="btn secondary" asp-controller="Discover" asp-action="Details" asp-route-id="@p.Id" aria-label="@($"View profile of {p.Name}")">View profile →</a></div>
+    </div>
+</article>

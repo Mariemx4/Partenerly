@@ -1,0 +1,9 @@
+@* The prototype's authPage(): illustrated panel + form panel. Used by every account page. *@
+@{ Layout = "_Layout"; }
+<div class="auth">
+    <div class="authart"><partial name="_Logo" />
+        <div><div class="eyebrow">YOUR NEXT CHAPTER</div><div class="editorial">Good work<br />starts with<br />good people.</div>
+            <p>One space for meaningful connections and professional growth.</p></div>
+        <small>PARTNERLY / STUDIO</small></div>
+    <div class="authform"><div class="eyebrow">@(ViewData["Eyebrow"] ?? "ACCOUNT SETUP")</div><h1>@ViewData["Title"]</h1><div class="gap"></div>@RenderBody()</div>
+</div>

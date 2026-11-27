@@ -1,3 +1,33 @@
 @model IReadOnlyList<ProposalSummary>
-@{ ViewData["Title"] = "Partnerships"; }
-<div class="head"><div><div class="eyebrow">Your shared work</div><h1>Proposals & partnerships</h1></div></div><partial name="_Deals" model="Model" />
+@inject CurrentActor Current
+@{
+    ViewData["Title"] = "Proposals";
+    var filter = (ProposalFilter)ViewData["Filter"]!;
+    var actor = Current.Actor!;
+    var creator = actor.WorkspaceType == WorkspaceType.Creator;
+}
+<page-head title="Proposals." lead="Manage incoming offers, outgoing offers and counteroffers.">
+    @if (creator && actor.Has(Permissions.ApplicationSend))
+    {
+        <a class="btn" asp-controller="Campaigns" asp-action="Index">+ New proposal</a>
+    }
+    else if (!creator && actor.Has(Permissions.ProposalSend) && actor.Has(Permissions.DirectoryRead))
+    {
+        <a class="btn" asp-controller="Discover" asp-action="Index" asp-route-kind="Creator">+ New proposal</a>
+    }
+</page-head>
+<div class="row">
+@foreach (var f in Enum.GetValues<ProposalFilter>())
+{
+    <a class="btn @(f == filter ? "green" : "secondary")" asp-action="Index" asp-route-filter="@(f == ProposalFilter.All ? null : f)" aria-current="@(f == filter ? "true" : null)">@f</a>
+}
+</div>
+<div class="gap"></div>
+@if (Model.Count == 0) { <empty-state text="No proposals here yet." /> }
+@foreach (var p in Model)
+{
+    <line-row name="@p.CampaignTitle" detail="@($"{p.OwnerName} × {p.CreatorName} · {Fmt.Money(p.Fee, p.Currency)}")" href="@Url.Action("Details", new { id = p.Id })">
+        <status-chip value="@ProposalLabels.Status(p.Stage, p.AwaitingYou, p.SentByYou)" />
+        <a class="btn secondary" asp-action="Details" asp-route-id="@p.Id">Review</a>
+    </line-row>
+}

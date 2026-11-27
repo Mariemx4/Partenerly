@@ -1,85 +1,321 @@
-/* MVC shell additions to the approved responsive editorial design. */
+/* MVC additions to the approved design (editorial.css = the prototype's own <style>).
+   Values are taken from the prototype; nothing here may weaken the CSP (no inline styles anywhere). */
 :root {
-  --preview-height: 0px;
+  --preview-height: 0px; /* the prototype's review toolbar does not exist in the app */
 }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Links that play the prototype's <button> roles. */
 a {
   color: inherit;
 }
 a.logo,
 a.btn,
-a.panel,
-a.line,
 a.nav,
+a.line,
 a.profilecard,
-.rsp-bottom a {
+a.rowlink,
+a.rsp-chat-back,
+.rsp-bottom a,
+.menu-list a {
   text-decoration: none;
 }
-.btn {
-  display: inline-block;
+a.btn,
+summary.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
 }
-.workspace-content {
-  min-width: 0;
+a.rowlink {
+  font-weight: 700;
+  color: var(--ink);
 }
-.account {
+a.rowlink:hover {
+  text-decoration: underline;
+}
+a.line {
+  color: inherit;
+}
+.btn.selected {
+  background: #dde7c8;
+  color: #21342c;
+  border-color: #d3ddc4;
+  box-shadow: none;
+}
+.row form {
+  margin: 0;
+}
+
+/* Focus: the prototype's focus ring, extended to links, summaries and the bottom bar. */
+a:focus-visible,
+summary:focus-visible,
+textarea:focus-visible,
+.rsp-bottom a:focus-visible,
+.main:focus-visible {
+  outline: 2px solid #78965d;
+  outline-offset: 2px;
+}
+.main:focus:not(:focus-visible),
+#content:focus:not(:focus-visible) {
+  outline: 0;
+}
+.layout > aside a:focus-visible,
+.layout > aside button:focus-visible,
+.layout > aside select:focus-visible {
+  outline-color: #e0ebba;
+}
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -60px;
+  z-index: 100;
+  background: var(--ink);
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 8px;
+}
+.skip:focus {
+  top: 8px;
+}
+
+/* Side menu: switcher form and colours of link-based items. */
+.layout > aside .nav {
+  text-decoration: none;
+}
+.layout > aside .account {
   overflow-wrap: anywhere;
 }
-aside .account,
-aside .nav {
-  color: #f5f3ee;
+.switcher {
+  margin: 10px 0 0;
 }
-aside .nav.on,
-aside .nav:hover {
-  color: #21342c;
+.switcher .navcap {
+  display: block;
+  margin: 0 0 5px;
 }
-.fields {
-  display: grid;
-  gap: 0.55rem;
-  max-width: 42rem;
-  margin-block: 1.2rem;
+.switcher .row {
+  flex-wrap: nowrap;
+  gap: 6px;
 }
-.fields label,
-.filters label {
-  font-weight: 600;
+.switcher select {
+  flex: 1;
+  min-width: 0;
+  background: #ffffff0c;
+  color: #f7f3ec;
+  border-color: #ffffff20;
 }
-.fields input:not([type="checkbox"]),
-.fields select,
-.fields textarea,
-.filters input,
-.filters select {
+.switcher option {
+  color: var(--ink);
+}
+.js .switcher [data-autosubmit-hide] {
+  display: none;
+}
+.layout > aside .rsp-close {
+  align-self: flex-end;
+  justify-content: center;
+  align-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  background: #ffffff15;
+  color: #fff;
+  border: 1px solid #ffffff35;
+  border-radius: 9px;
+}
+.layout > aside .rsp-close svg {
+  width: 22px;
+  height: 22px;
+}
+.layout > aside form.signout {
+  margin: 0;
+}
+
+/* Top bar: bell with unread count, avatar menu. */
+.top .btn svg {
+  width: 20px;
+  height: 20px;
+}
+.bell {
+  position: relative;
+}
+.bell .count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 20px;
+  background: var(--clay);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.menu {
+  position: relative;
+}
+.menu > summary {
+  list-style: none;
+  cursor: pointer;
+  border-radius: 10px;
+}
+.menu > summary::-webkit-details-marker {
+  display: none;
+}
+.menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 40;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  background: var(--paper);
+  border: 1px solid #dedfd3;
+  border-radius: 14px;
+  box-shadow: var(--lift);
+  animation: pr-enter 0.25s var(--ease);
+}
+.menu-list > small {
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+}
+.menu-list a,
+.menu-list button {
+  display: flex;
   width: 100%;
-  padding: 0.75rem;
-  border-radius: 0.5rem;
-  border: 1px solid #aab4a3;
-  background: white;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 9px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: #435347;
 }
-.fields textarea {
-  resize: vertical;
+.menu-list a:hover,
+.menu-list button:hover {
+  background: #edf0e8;
 }
-.fields .btn {
-  justify-self: start;
-  margin-top: 0.4rem;
+
+/* Bottom bar item count (the prototype set --rsp-count inline). */
+.rsp-bottom.rsp-count-1 { --rsp-count: 1; }
+.rsp-bottom.rsp-count-2 { --rsp-count: 2; }
+.rsp-bottom.rsp-count-3 { --rsp-count: 3; }
+.rsp-bottom.rsp-count-4 { --rsp-count: 4; }
+.rsp-bottom.rsp-count-5 { --rsp-count: 5; }
+
+/* Notices: errors use the prototype's .status.bad colours. */
+.notice.bad {
+  background: #faeae5;
+  border-color: #f0d4ca;
+  color: #963f2f;
 }
-.form-page {
-  width: min(100% - 2rem, 32rem);
-  margin: clamp(2rem, 6vw, 5rem) auto;
+.notice ul {
+  margin: 0;
+  padding-left: 18px;
 }
-.form-page .editorial,
-.directory .editorial {
-  font-size: clamp(2.3rem, 5vw, 4rem);
+.error {
+  display: block;
+  margin-top: 4px;
 }
-.form-page .validation-summary-errors {
-  color: #892e23;
+
+/* Forms: the prototype's field() puts the control inside the label. */
+label > input,
+label > select,
+label > textarea {
+  display: block;
+  margin-top: 5px;
+  font-weight: 400;
 }
-.public .directory {
-  padding: clamp(1.3rem, 5vw, 5rem);
+form .btn[type="submit"],
+form > .btn {
+  margin-top: 14px;
 }
-.directory .profilecard {
+.form-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.form-actions .btn {
+  margin-top: 0 !important;
+}
+.preserve {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.filters {
+  margin-bottom: 4px;
+}
+.filters input[type="search"] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Dialogs: a <details> disclosure without JavaScript; dialogs.js moves the body into a modal <dialog>. */
+.ui-dialog {
+  display: inline-block;
+}
+.ui-dialog > summary {
+  list-style: none;
+}
+.ui-dialog > summary::-webkit-details-marker {
+  display: none;
+}
+.ui-dialog[open] {
+  display: block;
+  width: 100%;
+}
+.ui-dialog[open] > .ui-dialog-body {
+  margin-top: 12px;
   border: 1px solid var(--line);
-  background: white;
-  border-radius: 12px;
-  overflow: hidden;
+  border-radius: 18px;
+  background: #fffdf7;
+  padding: 28px;
+  box-shadow: var(--shadow);
+}
+dialog .ui-dialog-body {
   display: block;
 }
+dialog .dialog-close {
+  min-width: 44px;
+}
+
+/* Cover art tones (the prototype's art() set the colour inline). */
+.cover.tone-0 { background: #e8cdb9; }
+.cover.tone-1 { background: #dde7c8; }
+.cover.tone-2 { background: #e6dacf; }
+.cover.tone-3 { background: #d4dfcc; }
+.cover.tone-4 { background: #ebdcd0; }
+.cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.profilecard .profilebody > .avatar {
+  display: grid;
+}
+.profileavatar .avatar {
+  display: grid;
+}
+
+/* Landing showcase backgrounds (inline in the prototype). */
+.premium-show.audience-creator { background: #ebdcd0; }
+.premium-show.audience-agency { background: #d4dfcc; }
+.premium-close .eyebrow { color: #d8e4d0; }
 .editorial-photo {
   width: 100%;
   height: clamp(10rem, 20vw, 17rem);
@@ -87,83 +323,84 @@ aside .nav:hover {
   display: block;
   border-radius: inherit;
 }
-.float-profile img.cover {
-  width: 100%;
-  object-fit: cover;
-  display: block;
-}
-.filters {
-  margin-block: 1rem 2rem;
-  align-items: end;
-}
-.filters label {
-  display: grid;
-  gap: 4px;
-}
-.preserve {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.main,
-.directory,
-.rail,
-.panel {
-  overflow-wrap: anywhere;
-}
-.publicfoot {
-  padding: 1.5rem 5%;
+
+/* Progress widths (inline in the prototype). */
+.progress span.w-25 { width: 25%; }
+.progress span.w-50 { width: 50%; }
+.progress span.w-75 { width: 75%; }
+.progress span.w-100 { width: 100%; }
+
+/* Demo accounts on the sign-in page: eyebrow, 4 secondary buttons in a row, 2×2 under 520px. */
+.demo {
+  margin-top: 26px;
+  padding-top: 18px;
   border-top: 1px solid var(--line);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
-.publicfoot .logo {
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.demo-grid form {
   margin: 0;
 }
-.premium-show .btn,
-.premium-close .btn {
-  margin-top: 1rem;
+.demo-grid .btn {
+  width: 100%;
+  margin: 0 !important;
 }
-.rsp-bottom a {
-  min-height: 45px;
-  display: grid;
-  place-items: center;
+@media (max-width: 520px) {
+  .demo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Public directory page body inside the public layout. */
+.public .publicbody .filters {
+  margin-top: 10px;
+}
+.authform .line {
+  border: 0;
+  padding: 6px 0;
+}
+
+/* Conversations */
+.thread-list .line.on {
+  background: #e3ecd2;
   border-radius: 10px;
-  font-weight: 600;
-  font-size: 0.78rem;
+  padding-inline: 8px;
 }
-.rsp-bottom a.on {
-  background: var(--matcha);
+.chat-form {
+  flex-wrap: nowrap;
 }
-a:focus-visible {
-  outline: 3px solid #a56232;
-  outline-offset: 2px;
+.chat-form textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
 }
+
 @media (max-width: 800px) {
-  .workspace-content {
-    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  .menu-list {
+    right: -6px;
   }
-  .top > strong {
-    flex: 1;
+  .top > .row > .btn .count {
+    font-size: 10px;
+    position: absolute;
+    top: 3px;
+    right: 3px;
   }
-  .filters label {
-    flex: 1 1 9rem;
+  .top > .row > .avatar-menu > summary {
+    min-width: 44px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+  }
+  .ui-dialog[open] > .ui-dialog-body {
+    padding: 24px 19px;
   }
 }
 
-.premium-stage .float-deal p,
-.premium-stage .float-deal .eyebrow {
-  color: #435347;
+@media (prefers-reduced-motion: reduce) {
+  .menu-list {
+    animation: none !important;
+  }
 }
-.rail details {
-  padding: 0.8rem 0;
-  border-bottom: 1px solid var(--line);
-}
-.rail summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-/* Moved from inline style attributes so the Content-Security-Policy can forbid inline styles. */
-.progress span.progress-75 { width: 75%; }
-.rsp-bottom.rsp-count-4 { --rsp-count: 4; }

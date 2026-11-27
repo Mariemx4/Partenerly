@@ -1,0 +1,116 @@
+@model PartnershipDetails
+@{
+    var d = Model;
+    ViewData["Title"] = d.CampaignTitle;
+    ViewData["Nav"] = "collaborations";
+    var tab = ViewData["Tab"]?.ToString();
+    var steps = new[] { DealStage.Accepted, DealStage.Submitted, DealStage.Completed };
+    var reached = Array.IndexOf(steps, d.Stage);
+    var progress = d.Stage switch { DealStage.Accepted => "w-25", DealStage.Submitted => "w-75", _ => "w-100" };
+    var fee = d.CanSeeFee ? Fmt.Money(d.Fee, d.Currency) : "Restricted";
+    const string from = "Collaboration";
+}
+<a class="btn text" asp-action="Index">← Collaborations</a>
+<div class="gap"></div>
+<page-head title="@($"{d.CampaignTitle}.")" lead="@($"{d.OwnerName} × {d.CreatorName}")"><status-chip value="@Fmt.Stage(d.Stage)" /></page-head>
+<nav class="tabs" aria-label="Collaboration sections">
+    <a class="tab @(tab == "overview" ? "on" : "")" asp-action="Details" asp-route-id="@d.Id" aria-current="@(tab == "overview" ? "page" : null)">Overview</a>
+    <a class="tab @(tab == "agreement" ? "on" : "")" asp-action="Details" asp-route-id="@d.Id" asp-route-tab="agreement" aria-current="@(tab == "agreement" ? "page" : null)">Agreement</a>
+    @if (d.ShowTransfer)
+    {
+        <a class="tab @(tab == "payments" ? "on" : "")" asp-action="Details" asp-route-id="@d.Id" asp-route-tab="payments" aria-current="@(tab == "payments" ? "page" : null)">Payments</a>
+    }
+    @if (d.CanReadMessages) { <a class="tab" asp-controller="Messages" asp-action="Thread" asp-route-id="@d.Id">Messages</a> }
+</nav>
+@if (tab == "agreement")
+{
+    <kv label="Brand" value="@d.OwnerName" />
+    <kv label="Creator" value="@d.CreatorName" />
+    <kv label="Agreed fee" value="@fee" />
+    <kv label="Currency" value="@d.Currency" />
+    <h3>Deliverables</h3><p class="preserve">@d.Pitch</p>
+    <small>Accepted terms are locked. Changes require a new agreement.</small>
+    @if (d.Versions.Count > 0)
+    {
+        <div class="gap"></div><h2>Version history</h2>
+        @foreach (var v in d.Versions.Reverse()) { <line-row name="@v.AuthorName" detail="@Fmt.Money(v.Fee, v.Currency)" /> }
+    }
+}
+else if (tab == "payments" && d.ShowTransfer)
+{
+    <div class="metrics"><stat-tile label="Agreed fee" value="@fee" /><stat-tile label="Transfer" value="@d.Transfer.ToString()" note="Reported by the brand, confirmed by the creator" /></div>
+    @if (d.CanReportPayment || d.CanConfirmPayment)
+    {
+        <form method="post" asp-controller="Records" asp-action="Payment" asp-route-id="@d.Id"><input type="hidden" name="revision" value="@d.Revision" /><input type="hidden" name="from" value="@from" />
+            <button class="btn">@(d.CanReportPayment ? "Report payment sent" : "Confirm receipt")</button></form>
+    }
+}
+else
+{
+    <div class="metrics">
+        <stat-tile label="Agreed fee" value="@fee" />
+        <stat-tile label="Stage" value="@Fmt.Stage(d.Stage)" />
+        <stat-tile label="Messages" value="@d.Messages.Count.ToString()" />
+    </div>
+    <div class="split">
+        <div>
+            <h2>Creative brief</h2><p class="preserve">@d.Pitch</p>
+            @if (d.Delivery != null) { <p><a href="@d.Delivery" target="_blank" rel="noopener noreferrer">Open submitted work ↗</a></p> }
+            <div class="gap"></div>
+            <h2>Milestones</h2>
+            <div class="progress"><span class="@progress"></span></div>
+            @for (var i = 0; i < steps.Length; i++)
+            {
+                var label = steps[i] switch { DealStage.Accepted => "Agreement accepted", DealStage.Submitted => "Work submitted for review", _ => "Approved and completed" };
+                <line-row name="@label" avatar="false"><status-chip value="@(i <= reached ? "Done" : "Pending")" /></line-row>
+            }
+        </div>
+        <div class="rail">
+            <h2>Next action</h2>
+            @if (d.CanSubmit)
+            {
+                <form method="post" asp-controller="Partnerships" asp-action="Change" asp-route-id="@d.Id">
+                    <input type="hidden" name="revision" value="@d.Revision" /><input type="hidden" name="from" value="@from" />
+                    <label>Deliverable link (HTTPS)<input type="url" name="url" required maxlength="1800" placeholder="https://" /></label>
+                    <button class="btn" name="next" value="Submitted">Submit for review</button>
+                </form>
+            }
+            else if (d.CanComplete || d.CanRequestChanges)
+            {
+                <form method="post" asp-controller="Partnerships" asp-action="Change" asp-route-id="@d.Id" class="row">
+                    <input type="hidden" name="revision" value="@d.Revision" /><input type="hidden" name="from" value="@from" />
+                    @if (d.CanComplete) { <button class="btn" name="next" value="Completed">Approve and complete</button> }
+                    @if (d.CanRequestChanges) { <button class="btn secondary" name="next" value="Accepted">Request changes</button> }
+                </form>
+            }
+            else
+            {
+                <p>@(d.Stage == DealStage.Completed ? "This collaboration is complete." : "Waiting for your partner.")</p>
+            }
+            <div class="gap"></div>
+            <h2>Parties</h2>
+            <kv label="Brand" value="@d.OwnerName" /><kv label="Creator" value="@d.CreatorName" />
+            <div class="row">
+            @if (d.CanSchedule)
+            {
+                <ui-dialog label="Schedule meeting" title="Schedule a meeting">
+                    <form method="post" asp-controller="Records" asp-action="Meeting" asp-route-id="@d.Id"><input type="hidden" name="from" value="@from" />
+                        <label>Meeting title<input name="subject" maxlength="120" required /></label>
+                        <label>Starts (UTC)<input type="datetime-local" name="startsUtc" required /></label>
+                        <button class="btn" type="submit">Schedule meeting</button></form>
+                </ui-dialog>
+            }
+            @if (d.CanReview)
+            {
+                <ui-dialog label="Write a review" title="Review your partnership">
+                    <form method="post" asp-controller="Records" asp-action="Review" asp-route-id="@d.Id"><input type="hidden" name="from" value="@from" />
+                        <label>Overall rating<select name="stars" required><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+                        <label>Professional feedback<textarea name="comment" maxlength="800" rows="3" required></textarea></label>
+                        <button class="btn" type="submit">Publish review</button></form>
+                </ui-dialog>
+            }
+            @if (d.CanReadProposal) { <a class="btn text" asp-controller="Partnerships" asp-action="Details" asp-route-id="@d.Id">View agreement history</a> }
+            </div>
+        </div>
+    </div>
+}

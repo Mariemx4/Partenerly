@@ -1,6 +1,82 @@
 @model OverviewDto
-@{ ViewData["Title"] = "Overview"; }
-<div class="head"><div><div class="eyebrow">@Model.Workspace.Type workspace · @Model.Workspace.Role</div><h1>Welcome back, @Model.Workspace.Name.</h1></div></div>
-<div class="metrics"><div class="metric"><small>My campaigns</small><strong>@Model.Briefs</strong></div><div class="metric"><small>Proposals & partnerships</small><strong>@Model.Deals</strong></div><div class="metric"><small>Unread notifications</small><strong>@Model.Unread</strong></div></div>
-<div class="spot"><div class="eyebrow">Your next partnership</div><h2>@(Model.Workspace.Type == WorkspaceType.Creator ? "Find your next brief." : "Bring your next brief to life.")</h2><a class="btn green" asp-controller="Campaigns" asp-action="Index">Open campaigns ↗</a></div>
-<h2>Recent partnerships</h2><partial name="_Deals" model="Model.Recent" />
+@inject TimeProvider Clock
+@{
+    ViewData["Title"] = "Overview";
+    var now = Clock.GetUtcNow().UtcDateTime;
+    var w = Model.Workspace;
+    var creator = w.Type == WorkspaceType.Creator;
+    var n = Model.Next;
+}
+<div class="eyebrow">@Fmt.Today(now)</div>
+<page-head title="@($"{Fmt.Greeting(now)}, {Fmt.FirstName(w.Name)}.")" lead="Here’s what’s moving forward in your workspace.">
+    @if (!creator && Model.Workspace.Permissions.Contains(Permissions.CampaignCreate))
+    {
+        <a class="btn" asp-controller="Campaigns" asp-action="Create">+ New campaign</a>
+    }
+    else if (creator && Model.Workspace.Permissions.Contains(Permissions.CampaignRead))
+    {
+        <a class="btn" asp-controller="Campaigns" asp-action="Index">Browse opportunities</a>
+    }
+</page-head>
+<div class="metrics">
+    <stat-tile label="Active collaborations" value="@Fmt.Count(Model.ActiveCollaborations)" note="Shared workspaces" />
+    <stat-tile label="@(creator ? "Agreed earnings" : "Agreed spending")" value="@(Model.CanSeeMoney ? Fmt.Money(Model.Agreed) : "Restricted")" note="Accepted partnerships" />
+    <stat-tile label="Awaiting response" value="@Fmt.Count(Model.AwaitingResponse)" note="Offers waiting for you" />
+</div>
+<div class="spot"><div class="eyebrow">Your next priority</div>
+@switch (n.Kind)
+{
+    case NextStepKind.ReviewWork:
+        <h2>Review the work from @n.PartnerName.</h2><p>@n.CampaignTitle · Approve it or request changes.</p>
+        <a class="btn green" asp-controller="Collaborations" asp-action="Details" asp-route-id="@n.ProposalId">Open workspace →</a>
+        break;
+    case NextStepKind.AnswerOffer:
+        <h2>@n.PartnerName is waiting for your answer.</h2><p>@n.CampaignTitle · Accept, counter or decline the latest terms.</p>
+        <a class="btn green" asp-controller="Partnerships" asp-action="Details" asp-route-id="@n.ProposalId">Review offer →</a>
+        break;
+    case NextStepKind.SubmitWork:
+        <h2>Your work for @n.PartnerName is due.</h2><p>@n.CampaignTitle · Submit the deliverable link for review.</p>
+        <a class="btn green" asp-controller="Collaborations" asp-action="Details" asp-route-id="@n.ProposalId">Open workspace →</a>
+        break;
+    case NextStepKind.PublishCampaign:
+        <h2>Bring your next brief to life.</h2><p>Publish a campaign so creators can apply.</p>
+        <a class="btn green" asp-controller="Campaigns" asp-action="Create">Create a campaign →</a>
+        break;
+    default:
+        <h2>@(creator ? "Find your next brief." : "Find your next partner.")</h2><p>@(creator ? "Explore campaigns open to independent creators." : "Explore creators aligned with your vision.")</p>
+        if (creator) { <a class="btn green" asp-controller="Campaigns" asp-action="Index">Explore opportunities</a> }
+        else { <a class="btn green" asp-controller="Discover" asp-action="Index">Explore directory</a> }
+        break;
+}
+</div>
+<div class="split">
+    <div>
+        <h2>Your action center</h2>
+        @if (Model.CanSeeCollaborations)
+        {
+            <line-row name="@(creator ? "Submit your work" : "Review content")" detail="@(creator ? $"{Model.ToSubmit} collaboration(s) waiting for a deliverable" : $"{Model.ToReview} submission(s) to approve or send back")"><a class="btn text" asp-controller="Collaborations" asp-action="Index">Open</a></line-row>
+        }
+        @if (Model.CanSeeProposals)
+        {
+            <line-row name="Partnership offers" detail="@($"{Model.AwaitingResponse} offer(s) waiting for your answer")"><a class="btn text" asp-controller="Partnerships" asp-action="Index" asp-route-filter="Received">Open</a></line-row>
+        }
+        <line-row name="Notifications" detail="@($"{Model.Unread} unread")"><a class="btn text" asp-controller="Workspace" asp-action="Notifications">Open</a></line-row>
+        @if (Model.CanSeeCollaborations)
+        {
+            <div class="gap"></div>
+            <div class="row between"><h2>Active collaborations</h2><a class="btn text" asp-controller="Collaborations" asp-action="Index">View all</a></div>
+            <partial name="_CollabTable" model='(Model.Active, Model.CanSeeMoney, "Collaborations")' />
+        }
+    </div>
+    <div class="rail">
+        <div class="row between"><h2>Upcoming</h2>@if (Model.CanSeeCalendar) { <a class="btn text" asp-controller="Records" asp-action="Calendar">Calendar</a> }</div>
+        @if (Model.Upcoming.Count == 0) { <p><small>No meetings scheduled.</small></p> }
+        @foreach (var m in Model.Upcoming)
+        {
+            <line-row name="@m.Subject" detail="@($"{m.CampaignTitle} · {Fmt.DateTime(m.StartsUtc)}")" />
+        }
+        <div class="gap"></div>
+        <div class="soft"><h3>Build your network.</h3><p>Find professionals aligned with your creative vision.</p>
+            @if (Model.Workspace.Permissions.Contains(Permissions.DirectoryRead)) { <a class="btn secondary" asp-controller="Discover" asp-action="Index">Explore directory</a> }</div>
+    </div>
+</div>

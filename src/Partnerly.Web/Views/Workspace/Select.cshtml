@@ -1,21 +1,25 @@
 @model MyWorkspacesDto
 @{ ViewData["Title"] = "Your workspaces"; }
-<h1>Your workspaces</h1>
+<page-head title="Your workspaces." lead="Choose the workspace you are working in. Each one keeps its own campaigns, proposals and messages." />
 @if (Model.Current != null)
 {
     <section class="panel"><div class="eyebrow">Current workspace</div><h2 data-current-workspace="@Model.Current.Id">@Model.Current.Name</h2>
         <p>@Model.Current.Type · @Model.Current.Role</p>
         <details><summary>Permissions in this workspace</summary><p class="preserve">@string.Join(", ", Model.Current.Permissions)</p></details></section>
+    <div class="gap"></div>
 }
 @if (Model.Workspaces.Count == 0)
 {
-    <p class="soft">You are not an active member of any workspace. Open an invitation link, or ask a workspace owner to invite you.</p>
+    <empty-state text="You are not an active member of any workspace. Open an invitation link, or ask a workspace owner to invite you." />
 }
 @foreach (var w in Model.Workspaces)
 {
-    <form class="line between" method="post" asp-action="Switch"><div><b>@w.Name</b><p>@w.Type · @w.RoleName</p></div>
-        <input type="hidden" name="workspaceId" value="@w.WorkspaceId" />
-        @if (Model.Current?.Id == w.WorkspaceId) { <span class="status">Current</span> } else { <button class="btn secondary">Switch to this workspace</button> }
-    </form>
+    <line-row name="@w.Name" detail="@($"{w.Type} · {w.RoleName}")">
+        @if (Model.Current?.Id == w.WorkspaceId) { <status-chip value="Current" /> }
+        else
+        {
+            <form method="post" asp-action="Switch"><input type="hidden" name="workspaceId" value="@w.WorkspaceId" /><button class="btn secondary" type="submit">Switch to this workspace</button></form>
+        }
+    </line-row>
 }
-@if (Model.IsPlatformModerator) { <a class="btn" asp-controller="Moderation" asp-action="Index">Directory moderation</a> }
+@if (Model.IsPlatformModerator) { <div class="gap"></div><a class="btn" asp-controller="Moderation" asp-action="Index">Moderation</a> }

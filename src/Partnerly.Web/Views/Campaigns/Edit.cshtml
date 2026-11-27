@@ -1,0 +1,10 @@
+@model CampaignEditForm
+@{ ViewData["Title"] = "Edit campaign"; ViewData["Nav"] = "campaigns"; }
+<a class="btn text" asp-action="Details" asp-route-id="@ViewData["Id"]">← Campaign</a>
+<div class="gap"></div>
+<page-head title="Edit campaign." lead="Changes apply to the published brief immediately." />
+<form method="post" asp-action="Edit" asp-route-id="@ViewData["Id"]" class="panel">
+    <partial name="_Errors" />
+    <input type="hidden" name="revision" value="@ViewData["Revision"]" />
+    <partial name="_EditFields" model="Model" />
+</form>

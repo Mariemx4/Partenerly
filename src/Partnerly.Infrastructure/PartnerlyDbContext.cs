@@ -69,6 +69,9 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             c.Property(x => x.Budget).HasPrecision(12, 3);
             Currency(c.Property(x => x.Currency));
             c.HasIndex(x => new { x.IsOpen, x.Deadline });
+            c.HasIndex(x => new { x.OwnerId, x.IsDraft });
+            // The owner's team can edit, publish and close concurrently; Revision rejects stale writes.
+            c.Property(x => x.Revision).IsConcurrencyToken();
         });
         model.Entity<OfferVersion>(o =>
         {

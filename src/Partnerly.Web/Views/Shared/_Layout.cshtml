@@ -1,72 +1,139 @@
 @inject CurrentActor Current
+@inject WorkspaceService Workspaces
 @{
     var actor = Current.Actor;
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
-    var signedIn = User.Identity?.IsAuthenticated == true;
-    var workspace = signedIn && controller != "Home" && controller != "Account";
-    var links = new[] { ("Workspace", "Overview"), ("Discover", "Discover"), ("Campaigns", "Campaigns"), ("Partnerships", "Partnerships") };
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var navKey = ViewData["Nav"]?.ToString();
+    var framed = actor != null && controller is not ("Home" or "Account") && ViewData["Public"] is not true;
+    var title = ViewData["Title"]?.ToString() ?? "Partnerly";
+    var crumb = ViewData["Crumb"]?.ToString() ?? title;
 }
 <!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>@ViewData["Title"] · Partnerly</title>
+    <title>@title · Partnerly</title>
     <link rel="stylesheet" href="~/css/editorial.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <script src="~/js/navigation.js" defer asp-append-version="true"></script>
+    <script src="~/js/dialogs.js" defer asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
 </head>
-<body><div id="app">
-@if (workspace)
+<body><a class="skip" href="#content">Skip to content</a><div id="app">
+@if (framed)
 {
+    var frame = await Workspaces.FrameAsync(actor!);
+    var groups = Menu.For(actor!);
+    var shortcuts = Menu.Shortcuts(actor!);
+    var account = frame.WorkspaceName ?? (actor!.IsModerator ? "Admin console" : "Partnerly");
+    var kind = frame.Type is { } t ? $"{t} workspace" : actor!.IsModerator ? "Platform" : "No workspace";
     <div class="layout">
-        <aside id="workspace-menu">
-            <button type="button" class="rsp-only btn" data-toggle="workspace-menu" aria-label="Close navigation">Close ×</button>
+        <aside id="workspace-menu" aria-label="Workspace menu">
+            <button type="button" class="rsp-only rsp-close" data-rsp="close" aria-label="Close navigation"><icon name="close" set="rsp" /></button>
             <partial name="_Logo" />
-            <div class="account">@User.Identity!.Name</div>
-            <div class="navcap">Workspace</div>
-            @foreach (var (area, label) in links)
+            <div class="account"><avatar name="@account" /><div><b>@account</b><br /><small>@kind@(frame.RoleName is { } r && r != "Owner" ? " · " + r : "")</small></div></div>
+            @if (frame.Workspaces.Count > 1)
             {
-                <a class="nav @(controller == area ? "on" : "")" asp-controller="@area" asp-action="Index">@label</a>
+                <form class="switcher" method="post" asp-controller="Workspace" asp-action="Switch">
+                    <label for="switch-workspace" class="navcap">Switch workspace</label>
+                    <div class="row"><select id="switch-workspace" name="workspaceId" data-autosubmit>
+                        @foreach (var w in frame.Workspaces)
+                        {
+                            <option value="@w.WorkspaceId" selected="@(w.WorkspaceId == actor!.WorkspaceId)">@w.Name · @w.Type</option>
+                        }
+                    </select><button class="btn secondary" data-autosubmit-hide>Switch</button></div>
+                </form>
             }
-            <a class="nav" asp-controller="Records" asp-action="Calendar">Calendar</a>
-            <a class="nav" asp-controller="Records" asp-action="Finance">Finances</a>
-            <a class="nav" asp-controller="Access" asp-action="Index">Team &amp; agency access</a>
-            @if (actor?.Has(Permissions.TeamInvite) == true) { <a class="nav" asp-controller="Members" asp-action="Index">Team members</a> }
-            @if (actor?.IsModerator == true) { <a class="nav" asp-controller="Moderation" asp-action="Index">Directory moderation</a> }
-            <div class="navcap">Account</div>
-            <a class="nav" asp-controller="Workspace" asp-action="Notifications">Notifications</a>
-            @if (actor?.Has(Permissions.WorkspaceManage) == true) { <a class="nav" asp-controller="Workspace" asp-action="Profile">My profile</a> }
-            <a class="nav" asp-controller="Workspace" asp-action="Select">Switch workspace</a>
-            <form asp-controller="Account" asp-action="Logout" method="post"><button class="nav">Sign out</button></form>
+            else if (frame.Workspaces.Count == 0 && !actor!.IsModerator)
+            {
+                <a class="nav" asp-controller="Workspace" asp-action="Select">Choose a workspace</a>
+            }
+            @foreach (var group in groups)
+            {
+                <div class="navcap">@group.Label</div>
+                @foreach (var item in group.Items)
+                {
+                    var on = item.IsActive(controller, action, navKey);
+                    <a class="nav @(item.MobileOnly ? "rsp-only" : "") @(on ? "on" : "")" asp-controller="@item.Controller" asp-action="@item.Action"
+                       aria-current="@(on ? "page" : null)" data-nav="@item.Key"><icon name="@item.Icon" set="@(item.MobileOnly ? "rsp" : "nav")" />@item.Label</a>
+                }
+            }
+            <div class="footer">PARTNERLY STUDIO<br />V1</div>
         </aside>
-        <div class="workspace-content">
-            <header class="top"><button class="rsp-menu-toggle" type="button" data-toggle="workspace-menu" aria-expanded="false" aria-controls="workspace-menu" aria-label="Open navigation">☰</button><strong>partnerly. / @ViewData["Title"]</strong>
-                <a class="btn secondary" asp-controller="Workspace" asp-action="Notifications">Notifications</a></header>
-            <main class="main"><partial name="_Status" />@RenderBody()</main>
-        </div>
+        <section>
+            <div class="top">
+                <button class="rsp-menu-toggle" type="button" data-rsp="menu" aria-label="Open workspace menu" aria-controls="workspace-menu" aria-expanded="false"><icon name="menu" set="rsp" /></button>
+                <div class="rsp-only rsp-brand"><partial name="_Logo" /><small>@crumb</small></div>
+                <small>Workspace › <b>@crumb</b></small>
+                <div class="row">
+                    @if (actor!.Has(Permissions.DirectoryRead))
+                    {
+                        <a class="btn secondary" asp-controller="Discover" asp-action="Index" aria-label="Search">Search<span class="rsp-only"><icon name="search" set="rsp" /></span></a>
+                    }
+                    @if (actor.HasWorkspace)
+                    {
+                        <a class="btn secondary bell" asp-controller="Workspace" asp-action="Notifications"
+                           aria-label="@(frame.Unread > 0 ? $"Notifications, {frame.Unread} unread" : "Notifications")">Notifications<span class="rsp-only"><icon name="bell" set="rsp" /></span>@if (frame.Unread > 0) {<span class="count" aria-hidden="true">@(frame.Unread > 99 ? "99+" : frame.Unread.ToString())</span>}</a>
+                    }
+                    <details class="menu avatar-menu">
+                        <summary aria-label="Account menu"><avatar name="@account" /></summary>
+                        <div class="menu-list">
+                            <small>@User.Identity!.Name</small>
+                            @if (actor.Has(Permissions.WorkspaceManage))
+                            {
+                                <a asp-controller="Workspace" asp-action="Profile">Profile</a>
+                                <a asp-controller="Soon" asp-action="Settings">Settings</a>
+                            }
+                            @if (frame.Workspaces.Count > 1) { <a asp-controller="Workspace" asp-action="Select">All workspaces</a> }
+                            <form asp-controller="Account" asp-action="Logout" method="post"><button type="submit">Sign out</button></form>
+                        </div>
+                    </details>
+                </div>
+            </div>
+            <main class="main" id="content" tabindex="-1"><partial name="_Status" />@RenderBody()</main>
+        </section>
     </div>
-    <nav class="rsp-bottom rsp-count-4" aria-label="Quick navigation">
-        @foreach (var (area, label) in links)
-        {
-            <a asp-controller="@area" asp-action="Index" class="@(controller == area ? "on" : "")">@label</a>
-        }
-    </nav>
+    <button type="button" class="rsp-scrim" data-rsp="close" aria-label="Close navigation" tabindex="-1"></button>
+    @if (shortcuts.Count > 0)
+    {
+        <nav class="rsp-bottom rsp-count-@shortcuts.Count" aria-label="Quick navigation">
+            @foreach (var s in shortcuts)
+            {
+                var on = s.Item.IsActive(controller, action, navKey);
+                <a asp-controller="@s.Item.Controller" asp-action="@s.Item.Action" class="@(on ? "on" : "")" aria-current="@(on ? "page" : null)"><icon name="@s.Icon" set="rsp" /><span>@s.ShortLabel</span></a>
+            }
+        </nav>
+    }
 }
 else
 {
     <div class="public">
         <header class="publicnav">
             <partial name="_Logo" />
-            <nav class="row publiclinks" id="public-menu"><a class="btn text" asp-controller="Discover" asp-action="Index">Discover</a><a class="btn text" href="@Url.Action("Index", "Home")#journey">How it works</a></nav>
+            <nav class="row publiclinks" id="public-menu" aria-label="Site">
+                <a class="btn text" asp-controller="Home" asp-action="Index">Home</a>
+                <a class="btn text" asp-controller="Discover" asp-action="Index">Discover</a>
+                <a class="btn text" href="@Url.Action("Index", "Home")#journey">How it works</a>
+                <a class="btn text" href="@Url.Action("Index", "Home")#plans">Plans</a>
+            </nav>
             <div class="row">
-            @if (signedIn) { <a class="btn" asp-controller="Workspace" asp-action="Index">My workspace ↗</a> }
-            else { <a class="btn text" asp-controller="Account" asp-action="Login">Sign in</a><a class="btn" asp-controller="Account" asp-action="Register">Get started ↗</a> }
+            @if (actor != null)
+            {
+                <a class="btn" asp-controller="Workspace" asp-action="Index">My workspace ↗</a>
+            }
+            else
+            {
+                <a class="btn text" asp-controller="Account" asp-action="Login">Log in</a><a class="btn" asp-controller="Account" asp-action="Register">Join us ↗</a>
+            }
             </div>
-            <button class="rsp-public-toggle" type="button" data-toggle="public-menu" aria-controls="public-menu" aria-expanded="false" aria-label="Site navigation">☰</button>
+            <button class="rsp-public-toggle" type="button" data-rsp="public" aria-controls="public-menu" aria-expanded="false" aria-label="Open site navigation"><icon name="menu" set="rsp" /></button>
         </header>
-        <main><partial name="_Status" />@RenderBody()</main>
-        <footer class="publicfoot"><partial name="_Logo" /><a asp-controller="Discover" asp-action="Index">Partner directory</a></footer>
+        <main id="content" tabindex="-1"><partial name="_Status" />@RenderBody()</main>
+        <footer class="publicfooter"><div class="grid"><div><partial name="_Logo" /><p>The good business of creating.</p></div>
+            <div class="row"><a class="btn text" href="@Url.Action("Index", "Home")#journey">How it works</a><a class="btn text" href="@Url.Action("Index", "Home")#plans">Plans &amp; pricing</a><a class="btn text" asp-controller="Discover" asp-action="Index">Partner directory</a></div></div>
+            <small>© Partnerly 2026 · English / Français / العربية</small></footer>
     </div>
 }
 </div></body></html>

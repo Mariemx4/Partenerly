@@ -14,17 +14,18 @@ public sealed class RecordsController(RecordsService records) : PartnerlyControl
     public async Task<IActionResult> Finance() => Show(await records.FinanceAsync(Actor), View);
 
     [HttpPost, RequirePermission(Permissions.CalendarManage)]
-    public async Task<IActionResult> Meeting(Guid id, string subject, DateTime startsUtc) =>
-        After(await records.ScheduleMeetingAsync(Actor, id, new ScheduleMeetingRequest(subject ?? "", startsUtc)), () => Back(id));
+    public async Task<IActionResult> Meeting(Guid id, string subject, DateTime startsUtc, PartnershipsController.Origin from = PartnershipsController.Origin.Proposal) =>
+        After(await records.ScheduleMeetingAsync(Actor, id, new ScheduleMeetingRequest(subject ?? "", startsUtc)), () => Back(id, from));
 
     /// <summary>Requires finance.read here; the service requires payment.report (payer) or payment.confirm (payee).</summary>
     [HttpPost, RequirePermission(Permissions.FinanceRead)]
-    public async Task<IActionResult> Payment(Guid id, int revision) =>
-        After(await records.RecordPaymentAsync(Actor, id, revision), () => Back(id));
+    public async Task<IActionResult> Payment(Guid id, int revision, PartnershipsController.Origin from = PartnershipsController.Origin.Proposal) =>
+        After(await records.RecordPaymentAsync(Actor, id, revision), () => Back(id, from));
 
     [HttpPost, RequirePermission(Permissions.ReviewWrite)]
-    public async Task<IActionResult> Review(Guid id, int stars, string comment) =>
-        After(await records.ReviewAsync(Actor, id, new ReviewRequest(stars, comment ?? "")), () => Back(id));
+    public async Task<IActionResult> Review(Guid id, int stars, string comment, PartnershipsController.Origin from = PartnershipsController.Origin.Proposal) =>
+        After(await records.ReviewAsync(Actor, id, new ReviewRequest(stars, comment ?? "")), () => Back(id, from));
 
-    private IActionResult Back(Guid id) => RedirectToAction("Details", "Partnerships", new { id });
+    private IActionResult Back(Guid id, PartnershipsController.Origin from) =>
+        from == PartnershipsController.Origin.Collaboration ? RedirectToAction("Details", "Collaborations", new { id }) : RedirectToAction("Details", "Partnerships", new { id });
 }

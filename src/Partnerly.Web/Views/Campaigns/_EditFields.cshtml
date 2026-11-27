@@ -1,0 +1,6 @@
+@model CampaignEditForm
+<field asp-for="Title" />
+<field asp-for="Brief" type="textarea" rows="5" />
+<field asp-for="Budget" min="0.001" max="999999999" step="0.001" />
+<field asp-for="Deadline" />
+<button class="btn" type="submit">Save changes</button>

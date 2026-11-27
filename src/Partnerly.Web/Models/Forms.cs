@@ -45,7 +45,25 @@ public sealed class CampaignForm
     [Required, StringLength(120)] public string Title { get; set; } = "";
     [Required, StringLength(4000)] public string Brief { get; set; } = "";
     [Range(typeof(decimal), "0.001", "999999999"), Display(Name = "Budget (TND)")] public decimal Budget { get; set; }
-    [DataType(DataType.Date)] public DateOnly Deadline { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14);
+    [DataType(DataType.Date), Display(Name = "Deadline")] public DateOnly Deadline { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14);
+    /// <summary>"Publish campaign" (true) or "Save as draft" (false).</summary>
+    public bool Publish { get; set; } = true;
+}
+
+public sealed class CampaignEditForm
+{
+    [Required, StringLength(120)] public string Title { get; set; } = "";
+    [Required, StringLength(4000)] public string Brief { get; set; } = "";
+    [Range(typeof(decimal), "0.001", "999999999"), Display(Name = "Budget (TND)")] public decimal Budget { get; set; }
+    [DataType(DataType.Date)] public DateOnly Deadline { get; set; }
+}
+
+public sealed class ProposeForm
+{
+    [Required] public Guid CampaignId { get; set; }
+    [Required] public Guid CreatorId { get; set; }
+    [Required, StringLength(3000), Display(Name = "Scope and deliverables")] public string? Pitch { get; set; } = "";
+    [Range(typeof(decimal), "0.001", "999999999"), Display(Name = "Proposed fee (TND)")] public decimal Fee { get; set; }
 }
 
 public sealed class OfferForm

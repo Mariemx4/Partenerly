@@ -1,0 +1,24 @@
+@* The prototype's collabRows(): a table on desktop, cards under 800px (labels come from data-label). *@
+@model (IReadOnlyList<ProposalSummary> Rows, bool ShowMoney, string Controller)
+@if (Model.Rows.Count == 0)
+{
+    <empty-state text="Accepted proposals become collaborations and appear here." />
+}
+else
+{
+    <div class="table"><table>
+        <thead><tr><th>Collaboration</th><th>Partner</th><th>Status</th><th>Value</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+        <tbody>
+        @foreach (var c in Model.Rows)
+        {
+            <tr>
+                <td data-label="Collaboration"><b>@c.CampaignTitle</b><br /><small>@c.OwnerName × @c.CreatorName</small></td>
+                <td data-label="Partner">@c.PartnerName</td>
+                <td data-label="Status"><status-chip value="@Fmt.Stage(c.Stage)" /></td>
+                <td data-label="Value">@(Model.ShowMoney ? Fmt.Money(c.Fee, c.Currency) : "Restricted")</td>
+                <td data-label=""><a class="btn secondary" asp-controller="@Model.Controller" asp-action="Details" asp-route-id="@c.Id">Open</a></td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+}

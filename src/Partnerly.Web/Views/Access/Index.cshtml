@@ -1,20 +1,36 @@
 @model AccessPage
-@{ ViewData["Title"] = "Workspace access"; }
-<h1>Team & agency access</h1><p>Invite another workspace to publish campaign briefs for yours. You retain control of proposals, messages and payments.</p>
-@if (Model.CanInvite)
-{
-    <form class="panel fields" asp-action="Invite" method="post"><label>Account email<input name="email" type="email" maxlength="254" required /></label>
-    <label>Relationship<select name="kind"><option>Team</option><option>Agency</option></select></label><button class="btn">Invite to publish</button></form>
+@inject CurrentActor Current
+@{
+    var creator = Current.Actor?.WorkspaceType == WorkspaceType.Creator;
+    ViewData["Title"] = creator ? "Representation" : "Agency access";
+    ViewData["Nav"] = "access";
 }
+<page-head title="@(creator ? "Representation." : "Agency access.")" lead="Invite another workspace to publish campaign briefs for yours. You keep control of proposals, messages and payments.">
+    @if (Model.CanInvite)
+    {
+        <ui-dialog label="+ Invite workspace" title="Invite to publish" button="">
+            <form method="post" asp-action="Invite">
+                <label>Account email<input name="email" type="email" maxlength="254" required /></label>
+                <label>Relationship<select name="kind"><option>Team</option><option>Agency</option></select></label>
+                <button class="btn" type="submit">Invite to publish</button>
+            </form>
+        </ui-dialog>
+    }
+</page-head>
+@if (!Model.CanManage) { <div class="notice">Your role cannot manage publishing access.</div> }
+else if (Model.Grants.Count == 0) { <empty-state text="No outstanding invitations or active grants." /> }
 @foreach (var grant in Model.Grants)
 {
-    <div class="line between"><div><b>@grant.OwnerName → @grant.DelegateName</b><p>@grant.Kind · @(grant.Accepted ? "Active" : "Pending")</p></div>
+    <line-row name="@($"{grant.OwnerName} → {grant.DelegateName}")" detail="@grant.Kind.ToString()">
+        <status-chip value="@(grant.Accepted ? "Active" : "Pending")" />
         @if (!grant.Accepted && grant.IsDelegate)
-        { <form method="post" asp-action="Accept" asp-route-id="@grant.Id"><button class="btn">Accept invitation</button></form> }
+        {
+            <form method="post" asp-action="Accept" asp-route-id="@grant.Id"><button class="btn" type="submit">Accept invitation</button></form>
+        }
         @if (grant.Accepted && grant.IsDelegate)
-        { <a class="btn" asp-controller="Campaigns" asp-action="Create" asp-route-client="@grant.OwnerId">Publish a client brief</a> }
-        <form asp-action="Remove" asp-route-id="@grant.Id" method="post"><button class="btn secondary">Remove access</button></form>
-    </div>
+        {
+            <a class="btn" asp-controller="Campaigns" asp-action="Create" asp-route-client="@grant.OwnerId">Publish a client brief</a>
+        }
+        <form asp-action="Remove" asp-route-id="@grant.Id" method="post"><button class="btn secondary" type="submit">Remove access</button></form>
+    </line-row>
 }
-@if (!Model.CanManage) { <p class="soft">Your role cannot manage publishing access.</p> }
-else if (Model.Grants.Count == 0) { <p>No outstanding invitations or active grants.</p> }

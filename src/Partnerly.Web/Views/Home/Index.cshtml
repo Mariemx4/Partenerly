@@ -1,43 +1,139 @@
-@model DirectoryProfile?
-@{ ViewData["Title"] = "Good things grow together"; }
+@model Partnerly.Web.Controllers.LandingPage
+@{
+    ViewData["Title"] = "Good things grow together";
+    var f = Model.Featured;
+    var audiences = new[] { WorkspaceType.Brand, WorkspaceType.Creator, WorkspaceType.Agency };
+    var (headline, copy, priority) = Model.Audience switch
+    {
+        WorkspaceType.Creator => ("Create more. Coordinate less.", "Find meaningful opportunities, negotiate your value and manage your creative business.", "Your next brief is waiting."),
+        WorkspaceType.Agency => ("Many clients. One clear picture.", "Manage delegated campaigns, represented creators, team permissions and separate client budgets.", "Publish briefs for your clients."),
+        _ => ("Make your next campaign matter.", "Discover creators, bring your team together and run every partnership from one shared space.", "Find the right creator for your brief.")
+    };
+    var (m1, v1, m2, v2) = Model.Audience switch
+    {
+        WorkspaceType.Creator => ("Brands listed", Model.Stats.Brands, "Open briefs", Model.Stats.OpenBriefs),
+        WorkspaceType.Agency => ("Brands listed", Model.Stats.Brands, "Creators listed", Model.Stats.Creators),
+        _ => ("Creators listed", Model.Stats.Creators, "Open briefs", Model.Stats.OpenBriefs)
+    };
+    var demoAccount = Model.Audience switch { WorkspaceType.Creator => "Creator", WorkspaceType.Agency => "Agency", _ => "Brand" };
+    var steps = new[]
+    {
+        ("Discover", "Find the right connection.", "Explore professional profiles, discover creators by niche and location, or invite existing partners.", "Matched"),
+        ("Negotiate", "Agree on the good stuff.", "Negotiate the price, deliverables and dates before accepting the agreement.", "Agreement"),
+        ("Create", "Bring your ideas to life.", "Share creative briefs, schedule meetings, submit content and manage revisions.", "Approved"),
+        ("Complete", "Celebrate a job well done.", "Confirm payment and leave professional feedback.", "Completed"),
+    };
+    var step = steps[Model.Step];
+    var plans = Model.Plan switch
+    {
+        WorkspaceType.Creator => new[] { ("Creator", 0, "Professional profile · offers · collaboration"), ("Creator Plus", 15, "Media kit · earnings analytics · exports") },
+        WorkspaceType.Agency => new[] { ("Agency", 179, "5 client workspaces · 10 team members"), ("Agency Scale", 299, "15 client workspaces · 20 team members") },
+        _ => new[] { ("Discover", 0, "1 active collaboration · profile & messaging"), ("Studio", 39, "10 collaborations · campaigns & approvals"), ("Business", 89, "50 collaborations · 5 team members") }
+    };
+    string Link(WorkspaceType? audience = null, int? s = null, WorkspaceType? plan = null, bool? annual = null, string anchor = "") =>
+        Url.Action("Index", new { audience = audience ?? Model.Audience, step = s ?? Model.Step, plan = plan ?? Model.Plan, billing = (annual ?? Model.Annual) ? "year" : "month" }) + anchor;
+}
 <div class="landinghero premium-hero">
-    <div class="hero-copy"><div class="eyebrow">● The good business of creating</div>
+    <div class="hero-copy"><div class="eyebrow">● THE GOOD BUSINESS OF CREATING</div>
         <h1 class="editorial">Good things<br />grow <em>together.</em></h1>
         <p>The home for meaningful partnerships between brands, creators and the people behind them.</p>
         <div class="row"><a class="btn green" asp-controller="Discover" asp-action="Index">Find your people ↗</a><a class="btn secondary" href="#journey">See how it works</a></div>
         <div class="gap"></div><small>✳ From the first hello to the final deliverable.</small>
     </div>
-    <div class="premium-stage"><div class="ring"></div>
-        <div class="float-profile"><img class="cover" src="@(Model?.Photo ?? "/images/camera.jpg")" alt="" />
-            <div class="profilebody"><div class="row"><div class="avatar">✳</div><div><b>@(Model?.Name ?? "Creator portfolio")</b><br /><small>@(Model?.Specialty ?? "Editorial photography")</small></div></div>
-            @if (Model != null) { <div class="line between"><small>Based in</small><b>@Model.City</b></div> }</div>
+    <div class="premium-stage" aria-hidden="true"><div class="ring"></div>
+        <div class="float-profile"><partial name="_Cover" model="(f?.Id ?? Guid.Empty, 0)" />
+            <div class="profilebody"><div class="row"><avatar name="@(f?.Name ?? "Creator")" /><div><b>@(f?.Name ?? "Creator portfolio")</b><br /><small>@(f?.Specialty ?? "Editorial photography")</small></div></div>
+                @if (f != null) { <div class="line between"><small>Based in</small><b>@f.City</b></div> }</div>
         </div>
-        <div class="float-deal"><div class="row between"><small>SHARED WORKSPACE</small><span class="status">Workflow</span></div><h3>The creative brief.</h3><p>Scope, delivery and approval.</p><div class="gap"></div><div class="progress"><span class="progress-75"></span></div><div class="line">Brief → Proposal → Delivery</div></div>
+        <div class="float-deal"><div class="row between"><small>SHARED WORKSPACE</small><status-chip value="In progress" /></div><h3>The creative brief.</h3><small>Brand × Creator</small>
+            <div class="gap"></div><div class="progress"><span class="w-75"></span></div><div class="line between"><small>Creative progress</small><b>75%</b></div>
+            <line-row name="Draft approved" detail="Ready for publication" /></div>
         <div class="float-note">✳ &nbsp; <b>It's a partnership.</b></div>
     </div>
 </div>
 <div class="brandstrip premium-strip"><span>MADE FOR</span> Ambitious brands ✳ Independent creators ✳ Creative agencies</div>
-<section class="premium-section">
-    <div class="eyebrow">01 — Your space</div><h2 class="editorial">Different people.<br /><em>One shared vision.</em></h2>
-    <div class="premium-show"><div><h3>Find your next creative partner.</h3><p>Browse workspaces by specialty and city, then publish a brief for the people you want to work with.</p><a class="btn" asp-controller="Discover" asp-action="Index">Explore the directory ↗</a></div>
-    <div class="panel"><img class="editorial-photo" src="~/images/ceramics.jpg" alt="Artisan ceramics in the studio" /></div></div>
-</section>
-<section id="journey" class="premium-section premium-flow"><div class="eyebrow">02 — The partnership journey</div><h2 class="editorial">Less chaos.<br /><em>More chemistry.</em></h2>
-    <div class="premium-bento">
-        <article class="panel"><small>01 / Discover</small><h3>Find your people.</h3><p>Explore public profiles and open campaign briefs.</p></article>
-        <article class="panel"><small>02 / Agree</small><h3>Set the terms.</h3><p>Send a pitch and a fee. The campaign owner reviews each offer.</p></article>
-        <article class="panel"><small>03 / Create</small><h3>Make it together.</h3><p>Share feedback in your private partnership thread.</p></article>
-        <article class="panel"><small>04 / Deliver</small><h3>Close the loop.</h3><p>Submit your work for review and receive a decision in your workspace.</p></article>
+
+<section class="premium-section" id="space" aria-labelledby="space-title"><div class="eyebrow">01 — YOUR SPACE</div>
+    <h2 class="editorial" id="space-title">Different people.<br /><em>One shared vision.</em></h2>
+    <nav class="premium-role-tabs" aria-label="Audience">
+        @foreach (var a in audiences)
+        {
+            <a class="btn @(a == Model.Audience ? "selected" : "secondary")" href="@Link(audience: a, anchor: "#space")" aria-current="@(a == Model.Audience ? "true" : null)">@(a)s ↗</a>
+        }
+    </nav>
+    <div class="premium-show @(Model.Audience == WorkspaceType.Creator ? "audience-creator" : Model.Audience == WorkspaceType.Agency ? "audience-agency" : "")">
+        <div><div class="eyebrow">BUILT FOR @(Model.Audience.ToString().ToUpperInvariant())S</div><h3>@headline</h3><p>@copy</p><div class="gap"></div>
+            <a class="btn green" asp-controller="Account" asp-action="Register" asp-route-kind="@Model.Audience">Get started ↗</a></div>
+        <div class="panel"><small>partnerly. / YOUR WORKSPACE</small><h3>Good morning.</h3>
+            <div class="metrics"><stat-tile label="@m1" value="@v1.ToString("00")" /><stat-tile label="@m2" value="@v2.ToString("00")" /><stat-tile label="Workspace" value="Live" /></div>
+            <div class="spot"><div class="eyebrow">NEXT PRIORITY</div><h2>@priority</h2>
+                @if (Model.Demo)
+                {
+                    <form method="post" asp-controller="Account" asp-action="Demo"><input type="hidden" name="account" value="@demoAccount" /><button class="btn green" type="submit">Explore demo ↗</button></form>
+                }
+                else
+                {
+                    <a class="btn green" asp-controller="Account" asp-action="Register" asp-route-kind="@Model.Audience">Create a workspace ↗</a>
+                }
+            </div>
+            <line-row name="Everything in its place." detail="One connected workspace" />
+        </div>
     </div>
 </section>
-<section class="premium-section"><div class="eyebrow">03 — In the details</div>
-    <h2 class="editorial">Everything you need.<br /><em>Nothing in your way.</em></h2>
-    <div class="premium-bento">
-        <article class="panel"><small>COLLABORATION</small><h3>From hello to done.</h3><p>One shared record for terms, deliverables and approvals.</p></article>
-        <article class="panel"><small>PEOPLE</small><h3>Better together.</h3><p>Invite a teammate or agency to publish briefs on your behalf.</p></article>
-        <article class="panel"><small>PLANNING</small><h3>Make time for good work.</h3><p>Find each partnership meeting in your calendar.</p></article>
-        <article class="panel"><small>MONEY</small><h3>Clarity in every deal.</h3><p>Track the agreed fee and confirm receipt with your partner.</p></article>
-        <article class="panel"><small>CONVERSATION</small><h3>Keep the conversation going.</h3><p>Read feedback alongside the work it belongs to.</p></article>
+
+<section id="journey" class="premium-section premium-flow" aria-labelledby="journey-title"><div class="eyebrow">02 — THE PARTNERSHIP JOURNEY</div>
+    <h2 class="editorial" id="journey-title">Less chaos.<br /><em>More chemistry.</em></h2>
+    <nav class="premium-role-tabs" aria-label="Journey step">
+        @for (var i = 0; i < steps.Length; i++)
+        {
+            <a class="btn @(i == Model.Step ? "selected" : "secondary")" href="@Link(s: i, anchor: "#journey")" aria-current="@(i == Model.Step ? "step" : null)">0@(i + 1) @steps[i].Item1</a>
+        }
+    </nav>
+    <div class="premium-show">
+        <div><div class="eyebrow">0@(Model.Step + 1) / 04</div><h3>@step.Item2</h3><p>@step.Item3</p><div class="gap"></div>
+            <a class="btn secondary" href="@Link(s: (Model.Step + 1) % 4, anchor: "#journey")">@(Model.Step == 3 ? "Start again ↻" : "Next step →")</a></div>
+        <div class="panel"><line-row name="Brand" detail="Campaign owner"><status-chip value="Connected" /></line-row>
+            <line-row name="Creator" detail="Independent creator"><status-chip value="@step.Item4" /></line-row>
+            <div class="progress"><span class="w-@((Model.Step + 1) * 25)"></span></div></div>
     </div>
 </section>
-<section class="premium-close"><h2 class="editorial">Make good things<br /><em>happen.</em></h2><a class="btn green" asp-controller="Account" asp-action="Register">Create a workspace ↗</a></section>
+
+<section class="premium-section" aria-labelledby="details-title"><div class="eyebrow">03 — IN THE DETAILS</div>
+    <h2 class="editorial" id="details-title">Everything you need.<br /><em>Nothing in your way.</em></h2>
+    <div class="premium-bento">
+        <article class="panel"><small>COLLABORATION</small><h3>From hello to done.</h3><p>Proposals, deliverables, approvals and payments.</p></article>
+        <article class="panel"><small>PEOPLE</small><h3>Better together.</h3><p>Teams, roles and client permissions.</p></article>
+        <article class="panel"><small>PLANNING</small><h3>Make time for good work.</h3><p>Meetings, deadlines and launches.</p></article>
+        <article class="panel"><small>MONEY</small><h3>Clarity in every deal.</h3><p>Agreed budgets and payment records.</p></article>
+        <article class="panel"><small>CONVERSATION</small><h3>Keep the conversation going.</h3><p>Every message, in context.</p></article>
+    </div>
+</section>
+
+<section class="premium-section premium-prices" id="plans" aria-labelledby="plans-title"><div class="eyebrow">04 — MADE TO GROW</div>
+    <h2 class="editorial" id="plans-title">Good work.<br /><em>Fair plans.</em></h2>
+    <div class="row between">
+        <nav class="row" aria-label="Plans for">
+            @foreach (var a in audiences)
+            {
+                <a class="btn @(a == Model.Plan ? "green" : "secondary")" href="@Link(plan: a, anchor: "#plans")" aria-current="@(a == Model.Plan ? "true" : null)">@(a)s</a>
+            }
+        </nav>
+        <nav class="row" aria-label="Billing">
+            <a class="btn @(!Model.Annual ? "green" : "secondary")" href="@Link(annual: false, anchor: "#plans")" aria-current="@(!Model.Annual ? "true" : null)">Monthly</a>
+            <a class="btn @(Model.Annual ? "green" : "secondary")" href="@Link(annual: true, anchor: "#plans")" aria-current="@(Model.Annual ? "true" : null)">Yearly</a>
+        </nav>
+    </div>
+    <div class="gap"></div>
+    <div class="three">
+        @foreach (var (name, price, detail) in plans)
+        {
+            <div class="panel"><small>@name</small><h2>@(price * (Model.Annual ? 10 : 1)) DT / @(Model.Annual ? "year" : "month")</h2><p>@detail</p><div class="gap"></div>
+                <a class="btn green" asp-controller="Account" asp-action="Register" asp-route-kind="@Model.Plan">Get started ↗</a></div>
+        }
+    </div>
+    <p><small>Proposed pricing in TND · No collaboration commission at launch.</small></p>
+</section>
+
+<section class="premium-close"><div class="eyebrow">THE NEXT CHAPTER IS YOURS.</div><h2 class="editorial">Make good things<br /><em>happen.</em></h2>
+    <p>Your people. Your partnerships. Your possibilities.</p><div class="gap"></div>
+    <a class="btn green" asp-controller="Account" asp-action="Register">Get started ↗</a></section>

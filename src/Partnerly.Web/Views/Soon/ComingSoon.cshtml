@@ -1,0 +1,15 @@
+@model Partnerly.Web.Controllers.ComingSoon
+@inject CurrentActor Current
+<page-head title="@Model.Title" lead="@Model.Lead" />
+@if (Model.Items is { Count: > 0 } items)
+{
+    @foreach (var (name, detail) in items)
+    {
+        <line-row name="@name" detail="@detail"><status-chip value="Planned" /></line-row>
+    }
+    <div class="gap"></div>
+}
+<empty-state text="Coming in @Model.Version. This page is reserved in the approved design; nothing here is active yet.">
+    @if (Current.Actor?.HasWorkspace == true) { <a class="btn secondary" asp-controller="Workspace" asp-action="Index">Back to overview</a> }
+    else { <a class="btn secondary" asp-controller="Moderation" asp-action="Index">Back to moderation</a> }
+</empty-state>

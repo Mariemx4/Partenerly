@@ -1,6 +1,6 @@
 namespace Partnerly.Domain;
 
-public enum DealStage { Proposed, Accepted, Submitted, Completed, Declined }
+public enum DealStage { Proposed, Accepted, Submitted, Completed, Declined, Withdrawn }
 
 public sealed class Proposal
 {
@@ -19,6 +19,20 @@ public sealed class Proposal
 
     public TransferState Transfer { get; private set; }
     public bool OwnerMadeLatestOffer { get; private set; }
+
+    /// <summary>A campaign owner's offer to a creator: the creator decides first.</summary>
+    public static Proposal OfferFromOwner(Guid id, Campaign campaign, Guid creatorId, string scope, decimal fee, DateTime nowUtc)
+    {
+        if (creatorId == campaign.OwnerId) throw new WorkflowException("A workspace cannot send a proposal to itself.");
+        return new Proposal
+        {
+            Id = id, CampaignId = campaign.Id, Campaign = campaign, CreatorId = creatorId, Pitch = scope, Fee = fee, Currency = campaign.Currency,
+            CreatedUtc = nowUtc, OwnerMadeLatestOffer = true
+        };
+    }
+
+    /// <summary>The party who made the latest offer waits; the other party decides.</summary>
+    public bool MadeLatestOffer(Guid actor) => OwnerMadeLatestOffer ? actor == Campaign.OwnerId : actor == CreatorId;
 
     public bool MayDecide(Guid actor) =>
         OwnerMadeLatestOffer ? actor == CreatorId : actor == Campaign.OwnerId;
@@ -54,6 +68,8 @@ public sealed class Proposal
         bool allowed = (Stage, next) switch
         {
             (DealStage.Proposed, DealStage.Accepted or DealStage.Declined) => MayDecide(actor),
+            // Only the author of the latest offer can take it back, and only while it is still open.
+            (DealStage.Proposed, DealStage.Withdrawn) => MadeLatestOffer(actor),
             (DealStage.Accepted, DealStage.Submitted) => creator,
             (DealStage.Submitted, DealStage.Completed or DealStage.Accepted) => owner,
             _ => false

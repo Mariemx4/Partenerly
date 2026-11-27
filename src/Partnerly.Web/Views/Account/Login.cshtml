@@ -1,12 +1,24 @@
 @model SignInForm
-@{ ViewData["Title"] = "Welcome back."; }
-<section class="form-page"><div class="eyebrow">Partnerly account</div><h1 class="editorial">@ViewData["Title"]</h1>
-<form method="post" asp-action="Login" class="fields">
+@inject Microsoft.Extensions.Options.IOptions<DemoOptions> Demo
+@{ ViewData["Title"] = "Welcome back."; Layout = "_AuthLayout"; ViewData["Eyebrow"] = "PARTNERLY ACCOUNT"; }
+<form method="post" asp-action="Login">
     <partial name="_Errors" />
     <input type="hidden" asp-for="ReturnUrl" />
-    <label asp-for="Email"></label><input asp-for="Email" required autocomplete="email" />
-    <label asp-for="Password"></label><input asp-for="Password" required autocomplete="current-password" />
-    <button class="btn">Sign in</button>
+    <field asp-for="Email" label="Email address" autocomplete="email" />
+    <field asp-for="Password" autocomplete="current-password" />
+    <button class="btn" type="submit">Sign in</button>
 </form>
-<div class="line"><a asp-action="Forgot">Forgot password?</a> · <a asp-action="Resend">Resend confirmation</a></div>
-</section>
+<p><a class="btn text" asp-action="Forgot">Forgot password</a> · <a class="btn text" asp-action="Resend">Resend confirmation</a></p>
+<p><a class="btn text" asp-action="Register">Create an account</a></p>
+@if (Demo.Value.Enabled)
+{
+    <section class="demo" aria-labelledby="demo-title">
+        <div class="eyebrow" id="demo-title">Try a demo account</div>
+        <div class="demo-grid">
+            @foreach (var account in Enum.GetValues<DemoAccount>())
+            {
+                <form method="post" asp-action="Demo"><input type="hidden" name="account" value="@account" /><button class="btn secondary" type="submit">@account</button></form>
+            }
+        </div>
+    </section>
+}

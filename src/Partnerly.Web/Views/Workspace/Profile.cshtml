@@ -1,12 +1,12 @@
 @model ProfileForm
-@{ ViewData["Title"] = "My profile"; }
-<h1>My profile</h1>
-<form method="post" asp-action="Profile" class="panel fields">
+@{ ViewData["Title"] = "My profile"; ViewData["Nav"] = "profile"; }
+<page-head title="My profile." lead="What other workspaces see in the directory." />
+<form method="post" asp-action="Profile" class="panel">
     <partial name="_Errors" />
-    <label asp-for="Name"></label><input asp-for="Name"  required />
-    <label asp-for="City"></label><input asp-for="City"  required />
-    <label asp-for="Specialty"></label><input asp-for="Specialty"  required />
-    <label asp-for="Bio"></label><textarea asp-for="Bio" rows="5" required></textarea>
-    <label><input asp-for="Listed" /> Show in the public directory</label>
-    <button class="btn">Save profile</button>
+    <field asp-for="Name" />
+    <field asp-for="City" />
+    <field asp-for="Specialty" />
+    <field asp-for="Bio" type="textarea" rows="5" />
+    <label class="check"><input asp-for="Listed" /> Show in the public directory</label>
+    <button class="btn" type="submit">Save profile</button>
 </form>

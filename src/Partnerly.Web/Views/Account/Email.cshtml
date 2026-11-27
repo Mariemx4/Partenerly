@@ -1,11 +1,12 @@
 @model EmailForm
-@{ ViewData["Title"] = ViewContext.RouteData.Values["action"]?.ToString() == "Resend" ? "Resend confirmation" : "Reset your password"; }
-<section class="form-page"><div class="eyebrow">Partnerly account</div><h1 class="editorial">@ViewData["Title"]</h1>
-<form method="post" asp-action="@ViewContext.RouteData.Values["action"]" class="fields">
+@{
+    var resend = ViewContext.RouteData.Values["action"]?.ToString() == "Resend";
+    ViewData["Title"] = resend ? "Resend confirmation." : "Reset your password.";
+    Layout = "_AuthLayout";
+}
+<form method="post" asp-action="@(resend ? "Resend" : "Forgot")">
     <partial name="_Errors" />
-    <label asp-for="Email"></label><input asp-for="Email" required autocomplete="email" />
-    
-    <button class="btn">Send link</button>
+    <field asp-for="Email" label="Email address" autocomplete="email" />
+    <button class="btn" type="submit">Send link</button>
 </form>
-
-</section>
+<a class="btn text" asp-action="Login">Back to login</a>

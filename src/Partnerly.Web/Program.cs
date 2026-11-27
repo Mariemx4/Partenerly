@@ -116,6 +116,9 @@ services.Configure<DemoOptions>(configuration.GetSection("Demo"));
 services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 services.AddScoped<IAccountMail, AccountMail>();
 services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+// Razor still encodes every HTML-significant character; this only stops non-Latin text (·, é, Arabic) becoming numeric entities.
+services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(options =>
+    options.TextEncoderSettings = new System.Text.Encodings.Web.TextEncoderSettings(System.Text.Unicode.UnicodeRanges.All));
 
 var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())

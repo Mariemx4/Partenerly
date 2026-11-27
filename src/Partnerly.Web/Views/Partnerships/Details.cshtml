@@ -1,64 +1,91 @@
 @model PartnershipDetails
 @{
-    var deal = Model;
-    ViewData["Title"] = deal.CampaignTitle;
+    var d = Model;
+    ViewData["Title"] = d.CampaignTitle;
+    ViewData["Nav"] = "proposals";
+    var status = ProposalLabels.Status(d.Stage, d.CanDecide || d.CanCounter, d.AwaitingPartner);
+    if (d.Stage == DealStage.Completed) status = "Completed";
 }
-<a asp-action="Index">← Partnerships</a>
-<div class="head"><div><div class="eyebrow">@deal.CreatorName × @deal.OwnerName</div><h1>@deal.CampaignTitle</h1></div><span class="status">@deal.Stage</span></div>
-<div class="split"><div>
-    <article class="panel"><h2>Proposal</h2><p class="preserve">@deal.Pitch</p><div class="line"><strong>@deal.Fee.ToString("N3") @deal.Currency</strong></div>
-    @if (deal.Delivery != null) { <a href="@deal.Delivery" target="_blank" rel="noopener noreferrer">Open submitted work ↗</a> }
-    </article>
-    <div class="gap"></div><h2>Conversation</h2>
-    @foreach (var m in deal.Messages) { <article class="line"><div><b>@m.SenderName</b> <small>@m.SentUtc.ToString("dd MMM · HH:mm") UTC</small><p class="preserve">@m.Body</p></div></article> }
-    @if (deal.CanMessage)
+<a class="btn text" asp-action="Index">← Proposals</a>
+<div class="gap"></div>
+<page-head title="@($"{d.CampaignTitle}.")" lead="@($"Commercial proposal · Version {Math.Max(1, d.Versions.Count)}")"><status-chip value="@status" /></page-head>
+<div class="soft"><small>PROPOSED TOTAL FEE</small><h1>@Fmt.Money(d.Fee, d.Currency)</h1>
+    <p>@d.OwnerName × @d.CreatorName</p>
+    <div class="row">
+    @if (d.CanDecide)
     {
-        <form class="fields" method="post" asp-action="Message" asp-route-id="@deal.Id"><label for="message">Message your partner</label><textarea id="message" name="body" rows="3" required maxlength="2000"></textarea><button class="btn secondary">Send message</button></form>
+        <ui-dialog label="Accept terms" title="Confirm commercial agreement" button="">
+            <kv label="Agreed price" value="@Fmt.Money(d.Fee, d.Currency)" />
+            <kv label="Partner" value="@d.PartnerName" />
+            <p class="preserve">@d.Pitch</p>
+            <form method="post" asp-action="Change" asp-route-id="@d.Id">
+                <input type="hidden" name="revision" value="@d.Revision" />
+                <button class="btn" type="submit" name="next" value="Accepted">Accept agreement</button>
+            </form>
+        </ui-dialog>
     }
-</div><aside class="rail"><h2>Next action</h2>
-    <form class="fields" asp-action="Change" asp-route-id="@deal.Id" method="post">
-        <input type="hidden" name="revision" value="@deal.Revision" />
-        @if (deal.CanDecide)
-        { <button class="btn" name="next" value="Accepted">Accept proposal</button><button class="btn secondary" name="next" value="Declined">Decline</button> }
-        else if (deal.CanSubmit)
-        { <label for="delivery">Deliverable link (HTTPS)</label><input type="url" name="url" id="delivery" required maxlength="1800" placeholder="https://" /><button class="btn" name="next" value="Submitted">Submit for review</button> }
-        else if (deal.CanComplete || deal.CanRequestChanges)
+    @if (d.CanCounter)
+    {
+        <ui-dialog label="Counteroffer" title="Make a counteroffer">
+            <form method="post" asp-action="Counter" asp-route-id="@d.Id">
+                <input type="hidden" name="revision" value="@d.Revision" />
+                <label>Revised scope and deliverables<textarea name="Pitch" rows="4" maxlength="3000" required>@d.Pitch</textarea></label>
+                <label>Revised fee (@d.Currency)<input name="Fee" type="number" min="0.001" max="999999999" step="0.001" required /></label>
+                <button class="btn" type="submit">Send counteroffer</button>
+            </form>
+        </ui-dialog>
+    }
+    @if (d.CanDecide)
+    {
+        <form method="post" asp-action="Change" asp-route-id="@d.Id"><input type="hidden" name="revision" value="@d.Revision" />
+            <button class="btn danger" name="next" value="Declined">Decline</button></form>
+    }
+    @if (d.AwaitingPartner)
+    {
+        <status-chip value="Awaiting partner response" />
+        @if (d.CanWithdraw)
         {
-            if (deal.CanComplete) { <button class="btn" name="next" value="Completed">Approve and complete</button> }
-            if (deal.CanRequestChanges) { <button class="btn secondary" name="next" value="Accepted">Request changes</button> }
+            <form method="post" asp-action="Change" asp-route-id="@d.Id"><input type="hidden" name="revision" value="@d.Revision" />
+                <button class="btn secondary" name="next" value="Withdrawn">Withdraw offer</button></form>
         }
-        else { <p>@(deal.IsClosed ? "This partnership is closed." : "Waiting for your partner.")</p> }
-    </form>
-    @if (deal.CanCounter)
-    {
-        <details><summary>Suggest different terms</summary><form class="fields" method="post" asp-action="Counter" asp-route-id="@deal.Id">
-            <input type="hidden" name="revision" value="@deal.Revision" /><label>Revised scope<textarea name="Pitch" maxlength="3000" required></textarea></label>
-            <label>New fee (@deal.Currency)<input name="Fee" type="number" min=".001" step=".001" required /></label><button class="btn secondary">Send counteroffer</button>
-        </form></details>
     }
-    <details><summary>Offer history</summary>
-        @foreach (var v in deal.Versions) { <article class="line"><div><b>@v.Fee.ToString("N3") @v.Currency · @v.AuthorName</b><p>@v.Scope</p></div></article> }
-    </details>
-    @if (deal.CanSchedule)
+    @if (d.IsCollaboration)
     {
-        <details><summary>Schedule a meeting</summary><form class="fields" method="post" asp-controller="Records" asp-action="Meeting" asp-route-id="@deal.Id">
-            <label>Meeting title<input name="subject" maxlength="120" required /></label><label>Starts (UTC)<input type="datetime-local" name="startsUtc" required /></label>
-            <button class="btn secondary">Schedule meeting</button>
-        </form></details>
+        <status-chip value="Agreement accepted" />
+        <a class="btn secondary" asp-controller="Collaborations" asp-action="Details" asp-route-id="@d.Id">Open collaboration</a>
     }
-    @if (deal.ShowTransfer)
-    {
-        <div class="line"><div><small>External transfer</small><p>@deal.Transfer · @deal.Fee.ToString("N3") @deal.Currency</p>
-        @if (deal.CanReportPayment || deal.CanConfirmPayment)
+    @if (d.Stage is DealStage.Declined or DealStage.Withdrawn) { <p>This proposal is closed.</p> }
+    </div>
+</div>
+<div class="gap"></div>
+<div class="split">
+    <div>
+        <h2>Commercial terms</h2>
+        <kv label="Brand" value="@d.OwnerName" />
+        <kv label="Creator" value="@d.CreatorName" />
+        <kv label="Campaign" value="@d.CampaignTitle" />
+        <kv label="Fee" value="@Fmt.Money(d.Fee, d.Currency)" />
+        <kv label="Stage" value="@Fmt.Stage(d.Stage)" />
+        @if (d.ShowTransfer) { <kv label="External transfer" value="@($"{d.Transfer} · {Fmt.Money(d.Fee, d.Currency)}")" /> }
+        <h3>Scope and deliverables</h3><p class="preserve">@d.Pitch</p>
+        <small>Accepted terms are locked. Changes require a new agreement.</small>
+    </div>
+    <div class="rail">
+        <h2>Negotiation history</h2>
+        @foreach (var v in d.Versions.Reverse())
         {
-            <form method="post" asp-controller="Records" asp-action="Payment" asp-route-id="@deal.Id"><input type="hidden" name="revision" value="@deal.Revision" /><button class="btn secondary">@(deal.CanReportPayment ? "Report payment sent" : "Confirm receipt")</button></form>
-        }</div></div>
-    }
-    @if (deal.CanReview)
-    {
-        <details><summary>Review your partner</summary><form class="fields" method="post" asp-controller="Records" asp-action="Review" asp-route-id="@deal.Id">
-            <label>Rating (1–5)<input name="stars" type="number" min="1" max="5" required /></label>
-            <label>Public feedback<textarea name="comment" maxlength="800" required></textarea></label><button class="btn secondary">Publish review</button>
-        </form></details>
-    }
-</aside></div>
+            <line-row name="@v.AuthorName" detail="@($"{Fmt.Money(v.Fee, v.Currency)}{(v.CreatedUtc == default ? "" : " · " + Fmt.Date(v.CreatedUtc))}")" />
+        }
+        @if (d.CanReadMessages)
+        {
+            <div class="gap"></div>
+            <h3>Recent conversation</h3>
+            @if (d.Messages.Count == 0) { <p><small>No messages yet.</small></p> }
+            @foreach (var m in d.Messages.TakeLast(3))
+            {
+                <div class="line"><div class="grow"><b>@m.SenderName</b> <small>@Fmt.DateTime(m.SentUtc)</small><p class="preserve">@m.Body</p></div></div>
+            }
+            <a class="btn secondary" asp-controller="Messages" asp-action="Thread" asp-route-id="@d.Id">Open conversation</a>
+        }
+    </div>
+</div>

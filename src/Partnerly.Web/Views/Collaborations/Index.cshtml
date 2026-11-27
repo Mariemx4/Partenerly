@@ -1,0 +1,26 @@
+@model IReadOnlyList<ProposalSummary>
+@inject CurrentActor Current
+@{
+    ViewData["Title"] = "Collaborations";
+    var filter = (CollaborationFilter)ViewData["Filter"]!;
+    var actor = Current.Actor!;
+    var money = actor.Has(Permissions.FinanceRead) || actor.Has(Permissions.ProposalRead);
+    string Label(CollaborationFilter f) => f switch { CollaborationFilter.InProgress => "In progress", _ => f.ToString() };
+}
+<page-head title="Collaborations." lead="Every agreement, deadline and deliverable in one place." />
+<div class="row">
+@foreach (var f in Enum.GetValues<CollaborationFilter>())
+{
+    <a class="btn @(f == filter ? "green" : "secondary")" asp-action="Index" asp-route-filter="@(f == CollaborationFilter.All ? null : f)" aria-current="@(f == filter ? "true" : null)">@Label(f)</a>
+}
+</div>
+<div class="gap"></div>
+<partial name="_CollabTable" model='(Model, money, "Collaborations")' />
+<div class="gap"></div>
+<div class="soft"><h2>Collaboration pipeline</h2>
+    <div class="metrics">
+        <stat-tile label="In progress" value="@Model.Count(c => c.Stage == DealStage.Accepted).ToString()" />
+        <stat-tile label="In review" value="@Model.Count(c => c.Stage == DealStage.Submitted).ToString()" />
+        <stat-tile label="Completed" value="@Model.Count(c => c.Stage == DealStage.Completed).ToString()" />
+    </div>
+</div>

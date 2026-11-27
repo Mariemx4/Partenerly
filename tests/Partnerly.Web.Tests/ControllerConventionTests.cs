@@ -74,7 +74,9 @@ public sealed class ControllerConventionTests
     {
         // Every action that is not a plain page read must be [HttpPost]; reads are GET (explicit or default).
         var readNames = new HashSet<string> { "Index", "Details", "Create", "Profile", "Register", "Login", "Reset", "Forgot", "Resend",
-            "Confirm", "AccessDenied", "Select", "Notifications", "Calendar", "Finance", "Error", "Status", "Accept", "Me" };
+            "Confirm", "AccessDenied", "Select", "Notifications", "Calendar", "Finance", "Error", "Status", "Accept", "Me",
+            // V1 read-only pages: campaign edit form, a message thread, and the "coming in a later version" placeholders.
+            "Edit", "Thread", "Relationships", "Settings", "Future", "Clients", "Creators", "Reports", "Users", "Disputes", "Agencies" };
         foreach (var controller in Controllers)
         foreach (var action in Actions(controller))
         {
