@@ -1,0 +1,16 @@
+# Acceptance walkthrough
+
+Use the normal sign-in screen in separate browser profiles. The shared local password and account list are in the root README.
+
+1. Register a fresh account, open its confirmation message in Mailpit and sign in. Update the profile, select public visibility and find it by city in Discover. Use password recovery to set a new password.
+2. Sign in as **Atelier Sable**, create a campaign and copy its URL. Sign in as **Ons Visuals**, open the campaign, propose a scope and fee. The publisher receives a database notification.
+3. As the publisher, counter with a revised fee. As the creator, inspect **Offer history** and accept the new terms. A third, unrelated workspace should receive HTTP 404 at the partnership URL.
+4. Send a message and schedule a UTC meeting. Both participants can find it under **Calendar**. Submit a deliverable link, request changes, resubmit and approve. Review the other workspace after completion.
+5. Report an external transfer as the publisher and confirm receipt as the creator. Check **Finances** and the receipt status. No money moves through Partnerly.
+6. As a brand, invite **grain@partnerly.example** under **Team & agency access**. Accept in the agency account, publish a brief under the client’s name and revoke the grant. Reopening the publication form after revocation should deny access.
+7. Check a narrow mobile viewport. The menu opens from the header, quick links sit at the bottom, and the final form button remains reachable. Reload a detail page to verify its route is durable.
+8. Restart the application with the same PostgreSQL volume. Accounts, accepted terms, messages, grants and read notifications should persist.
+
+## Package verification
+
+The Release web application was published and exercised against PostgreSQL 16 and Mailpit. Browser checks covered registration, email confirmation, password reset, campaign publication, two-sided negotiation, messages, submission, approval, payment reporting and confirmation, reviews, notification navigation and agency delegation. An unrelated account received 404 for a private partnership. Desktop and mobile layout checks covered 1280 px and 390 px widths. Docker Compose configuration was validated separately. The verification environment ran the services as local processes.

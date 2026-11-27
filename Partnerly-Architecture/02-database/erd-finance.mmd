@@ -1,0 +1,76 @@
+erDiagram
+  ACTOR_CONTEXTS {
+    uuid id "external entity; see other module"
+  }
+  AGENCY_MANDATES {
+    uuid id "external entity; see other module"
+  }
+  AGREEMENTS {
+    uuid id "external entity; see other module"
+  }
+  CLIENT_BUDGET_RECORDS {
+    uuid id PK
+    uuid mandate_id FK
+    date period_start
+    date period_end
+    numeric amount
+    char currency
+    uuid created_actor_id FK
+  }
+  COLLABORATIONS {
+    uuid id "external entity; see other module"
+  }
+  FILES {
+    uuid id "external entity; see other module"
+  }
+  INVOICE_RECORDS {
+    uuid id PK
+    uuid obligation_id FK
+    text reference
+    text kind
+    uuid file_id FK
+    timestamptz created_at
+  }
+  PAYMENT_OBLIGATIONS {
+    uuid id PK
+    text kind
+    uuid collaboration_id FK
+    uuid agreement_id FK
+    uuid mandate_id FK
+    uuid payer_workspace_id FK
+    uuid payee_workspace_id FK
+    text label
+    numeric amount
+    char currency
+    date due_on
+    text status
+    timestamptz created_at
+  }
+  PAYMENT_REPORTS {
+    uuid id PK
+    uuid obligation_id FK
+    uuid reported_actor_id FK
+    text method
+    text reference
+    uuid proof_file_id FK
+    timestamptz reported_at
+    uuid confirmed_actor_id FK
+    timestamptz resolved_at
+    text status
+  }
+  WORKSPACES {
+    uuid id "external entity; see other module"
+  }
+  COLLABORATIONS o|--o{ PAYMENT_OBLIGATIONS : "collaboration_id"
+  AGENCY_MANDATES o|--o{ PAYMENT_OBLIGATIONS : "mandate_id"
+  WORKSPACES ||--o{ PAYMENT_OBLIGATIONS : "payer_workspace_id"
+  WORKSPACES ||--o{ PAYMENT_OBLIGATIONS : "payee_workspace_id"
+  AGREEMENTS o|--o{ PAYMENT_OBLIGATIONS : "agreement_id, collaboration_id"
+  PAYMENT_OBLIGATIONS ||--o{ PAYMENT_REPORTS : "obligation_id"
+  ACTOR_CONTEXTS ||--o{ PAYMENT_REPORTS : "reported_actor_id"
+  FILES o|--o{ PAYMENT_REPORTS : "proof_file_id"
+  ACTOR_CONTEXTS o|--o{ PAYMENT_REPORTS : "confirmed_actor_id"
+  PAYMENT_OBLIGATIONS ||--o{ INVOICE_RECORDS : "obligation_id"
+  FILES o|--o{ INVOICE_RECORDS : "file_id"
+  AGENCY_MANDATES ||--o{ CLIENT_BUDGET_RECORDS : "mandate_id"
+  ACTOR_CONTEXTS ||--o{ CLIENT_BUDGET_RECORDS : "created_actor_id"

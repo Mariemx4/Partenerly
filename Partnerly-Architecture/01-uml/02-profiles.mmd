@@ -1,0 +1,24 @@
+classDiagram
+class Workspace
+class Creator
+class Category
+class Language
+class SocialAccount
+class AudienceSnapshot {
+  +Integer followers
+  +Decimal engagementPct
+  +DateTime measuredAt
+}
+class PortfolioItem
+class RateCardEntry
+class SavedProfile
+class Membership
+Workspace "0..*" -- "0..*" Category
+Workspace "0..*" -- "0..*" Language
+Workspace "1" *-- "0..*" SocialAccount
+SocialAccount "1" *-- "0..*" AudienceSnapshot
+Workspace "1" *-- "0..*" PortfolioItem
+Creator "1" *-- "0..*" RateCardEntry
+Workspace "1" -- "0..*" SavedProfile : saves
+Workspace "1" -- "0..*" SavedProfile : target
+Membership "1" -- "0..*" SavedProfile : actor

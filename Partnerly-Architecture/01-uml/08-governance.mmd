@@ -1,0 +1,27 @@
+classDiagram
+class User
+class Workspace
+class PlatformAdmin
+class ActorContext
+class Collaboration
+class CancellationRequest
+class FileAsset
+class Notification
+class ModerationCase {
+  +CaseStatus status
+  +resolve()
+}
+class ModerationDecision
+class ActivityLog
+User "1" -- "0..*" Notification : recipient
+Workspace "0..1" -- "0..*" Notification : context
+User "1" -- "0..*" ModerationCase : reporter
+Workspace "0..1" -- "0..*" ModerationCase : subject
+Collaboration "0..1" -- "0..*" ModerationCase
+CancellationRequest "0..1" -- "0..*" ModerationCase
+ModerationCase "0..*" -- "0..*" FileAsset : evidence
+ModerationCase "1" *-- "0..*" ModerationDecision
+PlatformAdmin "1" -- "0..*" ModerationDecision
+User "1" -- "0..*" ActivityLog
+ActorContext "0..1" -- "0..*" ActivityLog
+Workspace "0..1" -- "0..*" ActivityLog

@@ -1,0 +1,96 @@
+erDiagram
+  ACTOR_CONTEXTS {
+    uuid id PK
+    uuid membership_id FK
+    uuid acting_workspace_id FK
+    uuid represented_workspace_id FK
+    uuid mandate_id FK
+    uuid mandate_version_id FK
+    timestamptz created_at
+  }
+  AGENCY_MANDATES {
+    uuid id PK
+    uuid agency_workspace_id FK
+    uuid represented_workspace_id FK
+    text represented_type FK
+    text status
+    uuid created_by_membership_id FK
+    timestamptz created_at
+  }
+  AGENCY_PROFILES {
+    uuid id "external entity; see other module"
+  }
+  CLIENT_ASSIGNMENTS {
+    uuid membership_id PK, FK
+    uuid mandate_id PK, FK
+    uuid agency_workspace_id FK
+    uuid assigned_by_membership_id FK
+    text status
+    timestamptz assigned_at
+  }
+  CREATOR_NETWORK {
+    uuid agency_workspace_id PK, FK
+    uuid creator_workspace_id PK, FK
+    uuid added_by_membership_id FK
+    timestamptz created_at
+  }
+  CREATOR_PROFILES {
+    uuid id "external entity; see other module"
+  }
+  INVITATION_MANDATES {
+    uuid invitation_id PK, FK
+    uuid mandate_id PK, FK
+  }
+  INVITATIONS {
+    uuid id "external entity; see other module"
+  }
+  MANDATE_PERMISSIONS {
+    uuid mandate_version_id PK, FK
+    text permission_code PK, FK
+  }
+  MANDATE_VERSIONS {
+    uuid id PK
+    uuid mandate_id FK
+    integer version_no
+    boolean requires_approval
+    numeric commission_pct
+    numeric service_fee
+    timestamptz starts_at
+    timestamptz ends_at
+    text status
+    uuid proposed_by_membership_id FK
+    uuid accepted_by_membership_id FK
+    timestamptz accepted_at
+    timestamptz created_at
+  }
+  MEMBERSHIPS {
+    uuid id "external entity; see other module"
+  }
+  PERMISSIONS {
+    uuid id "external entity; see other module"
+  }
+  WORKSPACES {
+    uuid id "external entity; see other module"
+  }
+  AGENCY_PROFILES ||--o{ AGENCY_MANDATES : "agency_workspace_id"
+  WORKSPACES ||--o{ AGENCY_MANDATES : "represented_workspace_id"
+  WORKSPACES ||--o{ AGENCY_MANDATES : "represented_workspace_id, represented_type"
+  MEMBERSHIPS ||--o{ AGENCY_MANDATES : "created_by_membership_id, agency_workspace_id"
+  AGENCY_MANDATES ||--o{ MANDATE_VERSIONS : "mandate_id"
+  MEMBERSHIPS ||--o{ MANDATE_VERSIONS : "proposed_by_membership_id"
+  MEMBERSHIPS o|--o{ MANDATE_VERSIONS : "accepted_by_membership_id"
+  MANDATE_VERSIONS ||--o{ MANDATE_PERMISSIONS : "mandate_version_id"
+  PERMISSIONS ||--o{ MANDATE_PERMISSIONS : "permission_code"
+  MEMBERSHIPS ||--o{ CLIENT_ASSIGNMENTS : "membership_id, agency_workspace_id"
+  AGENCY_MANDATES ||--o{ CLIENT_ASSIGNMENTS : "mandate_id, agency_workspace_id"
+  MEMBERSHIPS ||--o{ CLIENT_ASSIGNMENTS : "assigned_by_membership_id, agency_workspace_id"
+  INVITATIONS ||--o{ INVITATION_MANDATES : "invitation_id"
+  AGENCY_MANDATES ||--o{ INVITATION_MANDATES : "mandate_id"
+  AGENCY_PROFILES ||--o{ CREATOR_NETWORK : "agency_workspace_id"
+  CREATOR_PROFILES ||--o{ CREATOR_NETWORK : "creator_workspace_id"
+  MEMBERSHIPS ||--o{ CREATOR_NETWORK : "added_by_membership_id, agency_workspace_id"
+  WORKSPACES ||--o{ ACTOR_CONTEXTS : "represented_workspace_id"
+  MEMBERSHIPS ||--o{ ACTOR_CONTEXTS : "membership_id, acting_workspace_id"
+  AGENCY_MANDATES o|--o{ ACTOR_CONTEXTS : "mandate_id, acting_workspace_id"
+  AGENCY_MANDATES o|--o{ ACTOR_CONTEXTS : "mandate_id, represented_workspace_id"
+  MANDATE_VERSIONS o|--o{ ACTOR_CONTEXTS : "mandate_version_id, mandate_id"

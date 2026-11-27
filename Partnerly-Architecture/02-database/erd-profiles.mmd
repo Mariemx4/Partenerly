@@ -1,0 +1,104 @@
+erDiagram
+  AGENCY_PROFILES {
+    uuid workspace_id PK, FK
+    text workspace_type FK
+    text agency_type
+    text registration_number
+    text business_address
+    text contact_email
+    text phone
+  }
+  AUDIENCE_SNAPSHOTS {
+    uuid id PK
+    uuid social_account_id FK
+    bigint followers
+    numeric engagement_pct
+    jsonb demographics
+    text source
+    timestamptz measured_at
+    timestamptz created_at
+  }
+  BRAND_PROFILES {
+    uuid workspace_id PK, FK
+    text workspace_type FK
+    text industry
+    text contact_name
+    text registration_number
+    text business_address
+    text contact_email
+    text target_audience
+  }
+  CATEGORIES {
+    uuid id PK
+    text name
+    text slug
+  }
+  CREATOR_PROFILES {
+    uuid workspace_id PK, FK
+    text workspace_type FK
+    numeric starting_rate
+    text availability
+    boolean show_rates
+    text portfolio_url
+  }
+  MEMBERSHIPS {
+    uuid id "external entity; see other module"
+  }
+  PORTFOLIO_ITEMS {
+    uuid id PK
+    uuid workspace_id FK
+    text title
+    text description
+    text media_url
+    text external_url
+    integer sort_order
+    boolean is_public
+    timestamptz created_at
+  }
+  RATE_CARDS {
+    uuid id PK
+    uuid creator_workspace_id FK
+    text service
+    numeric amount
+    char currency
+    boolean active
+    timestamptz created_at
+  }
+  SAVED_PROFILES {
+    uuid workspace_id PK, FK
+    uuid saved_workspace_id PK, FK
+    uuid saved_by_membership_id FK
+    timestamptz saved_at
+  }
+  SOCIAL_ACCOUNTS {
+    uuid id PK
+    uuid workspace_id FK
+    text platform
+    text handle
+    text url
+    timestamptz created_at
+  }
+  WORKSPACE_CATEGORIES {
+    uuid workspace_id PK, FK
+    uuid category_id PK, FK
+  }
+  WORKSPACE_LANGUAGES {
+    uuid workspace_id PK, FK
+    text language_code PK
+  }
+  WORKSPACES {
+    uuid id "external entity; see other module"
+  }
+  WORKSPACES ||--o{ BRAND_PROFILES : "workspace_id, workspace_type"
+  WORKSPACES ||--o{ CREATOR_PROFILES : "workspace_id, workspace_type"
+  WORKSPACES ||--o{ AGENCY_PROFILES : "workspace_id, workspace_type"
+  WORKSPACES ||--o{ WORKSPACE_CATEGORIES : "workspace_id"
+  CATEGORIES ||--o{ WORKSPACE_CATEGORIES : "category_id"
+  WORKSPACES ||--o{ WORKSPACE_LANGUAGES : "workspace_id"
+  WORKSPACES ||--o{ SOCIAL_ACCOUNTS : "workspace_id"
+  SOCIAL_ACCOUNTS ||--o{ AUDIENCE_SNAPSHOTS : "social_account_id"
+  WORKSPACES ||--o{ PORTFOLIO_ITEMS : "workspace_id"
+  CREATOR_PROFILES ||--o{ RATE_CARDS : "creator_workspace_id"
+  WORKSPACES ||--o{ SAVED_PROFILES : "workspace_id"
+  WORKSPACES ||--o{ SAVED_PROFILES : "saved_workspace_id"
+  MEMBERSHIPS ||--o{ SAVED_PROFILES : "saved_by_membership_id, workspace_id"

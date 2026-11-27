@@ -1,0 +1,49 @@
+classDiagram
+class User {
+  +UUID id
+  +String email
+  +UserStatus status
+  +verifyEmail()
+}
+class AuthIdentity
+class AuthToken
+class Session
+class UserPreferences
+class TermsAcceptance
+class Workspace {
+  <<abstract>>
+  +UUID id
+  +String name
+  +WorkspaceStatus status
+  +switchContext()
+}
+class Brand
+class Creator
+class Agency
+class Membership {
+  +MembershipStatus status
+  +revoke()
+}
+class Role
+class Permission
+class Invitation {
+  +DateTime expiresAt
+  +accept()
+  +revoke()
+}
+class PlatformAdmin
+Workspace <|-- Brand
+Workspace <|-- Creator
+Workspace <|-- Agency
+User "1" -- "0..*" Membership
+Workspace "1" -- "1..*" Membership
+Role "1" -- "0..*" Membership
+Role "0..*" -- "0..*" Permission : grants
+Workspace "1" -- "0..*" Invitation
+Role "1" -- "0..*" Invitation
+User "1" -- "0..*" AuthIdentity
+User "1" -- "0..*" AuthToken
+User "1" -- "0..*" Session
+User "1" -- "0..1" UserPreferences
+User "1" -- "0..*" TermsAcceptance
+User "1" -- "0..1" PlatformAdmin

@@ -1,0 +1,14 @@
+@model RegisterForm
+@{ ViewData["Title"] = "Create your workspace"; }
+<section class="form-page"><div class="eyebrow">Partnerly account</div><h1 class="editorial">@ViewData["Title"]</h1>
+<form method="post" asp-action="Register" class="fields">
+    <div asp-validation-summary="All" role="alert"></div>
+    <label asp-for="Name"></label><input asp-for="Name" required  />
+    <label asp-for="Kind"></label><select asp-for="Kind" asp-items="Html.GetEnumSelectList<WorkspaceKind>()"></select>
+    <label asp-for="Email"></label><input asp-for="Email" required autocomplete="email" />
+    <label asp-for="Password"></label><input asp-for="Password" required autocomplete="new-password" />
+    <small>Use 10 or more characters with uppercase, lowercase, a number and a symbol.</small>
+    <button class="btn">Create account</button>
+</form>
+
+</section>

@@ -1,0 +1,193 @@
+erDiagram
+  ACTOR_CONTEXTS {
+    uuid id "external entity; see other module"
+  }
+  AGREEMENTS {
+    uuid id PK
+    uuid collaboration_id FK
+    uuid proposal_id FK
+    uuid proposal_version_id FK
+    integer revision_no
+    timestamptz accepted_at
+  }
+  AMENDMENT_REQUESTS {
+    uuid proposal_id PK, FK
+    uuid collaboration_id FK
+    uuid brand_workspace_id FK
+    uuid creator_workspace_id FK
+  }
+  BRAND_PROFILES {
+    uuid id "external entity; see other module"
+  }
+  CANCELLATION_REQUESTS {
+    uuid id PK
+    uuid collaboration_id FK
+    uuid requested_actor_id FK
+    text reason
+    text detail
+    text status
+    timestamptz created_at
+  }
+  COLLABORATION_FILES {
+    uuid collaboration_id PK, FK
+    uuid file_id PK, FK
+    text category
+    uuid shared_actor_id FK
+    timestamptz shared_at
+  }
+  COLLABORATIONS {
+    uuid id PK
+    uuid brand_workspace_id FK
+    uuid creator_workspace_id FK
+    uuid initial_proposal_id FK
+    text status
+    timestamptz created_at
+    timestamptz completed_at
+  }
+  COMPLETION_DECISIONS {
+    uuid collaboration_id PK, FK
+    uuid party_workspace_id PK, FK
+    uuid actor_id FK
+    timestamptz confirmed_at
+  }
+  CONTENT_REVIEWS {
+    uuid id PK
+    uuid submission_id FK
+    uuid reviewed_actor_id FK
+    text decision
+    text feedback
+    timestamptz created_at
+  }
+  CREATOR_PROFILES {
+    uuid id "external entity; see other module"
+  }
+  DELIVERABLE_ASSIGNMENTS {
+    uuid deliverable_id PK, FK
+    uuid membership_id PK, FK
+    uuid assigned_actor_id FK
+    timestamptz assigned_at
+    text status
+  }
+  DELIVERABLES {
+    uuid id PK
+    uuid collaboration_id FK
+    uuid agreement_id FK
+    uuid source_spec_id FK
+    uuid created_actor_id FK
+    text title
+    text description
+    date due_on
+    integer quantity
+    text status
+    timestamptz created_at
+  }
+  FILES {
+    uuid id PK
+    uuid owner_workspace_id FK
+    uuid uploaded_actor_id FK
+    text storage_key
+    text external_url
+    text filename
+    text mime_type
+    bigint size_bytes
+    text scan_status
+    timestamptz created_at
+  }
+  MEMBERSHIPS {
+    uuid id "external entity; see other module"
+  }
+  PERFORMANCE_REPORTS {
+    uuid id PK
+    uuid collaboration_id FK
+    uuid reported_actor_id FK
+    integer version_no
+    bigint views
+    numeric engagement_pct
+    bigint clicks
+    text source_url
+    text note
+    timestamptz measured_at
+    timestamptz created_at
+  }
+  PROPOSAL_DELIVERABLES {
+    uuid id "external entity; see other module"
+  }
+  PROPOSAL_VERSIONS {
+    uuid id "external entity; see other module"
+  }
+  PROPOSALS {
+    uuid id "external entity; see other module"
+  }
+  PUBLICATIONS {
+    uuid id PK
+    uuid submission_id FK
+    uuid actor_id FK
+    text platform
+    text url
+    timestamptz published_at
+    timestamptz created_at
+  }
+  REVIEWS {
+    uuid id PK
+    uuid collaboration_id FK
+    uuid reviewer_workspace_id FK
+    uuid reviewee_workspace_id FK
+    uuid actor_id FK
+    smallint rating
+    text body
+    text status
+    timestamptz created_at
+  }
+  SUBMISSION_FILES {
+    uuid submission_id PK, FK
+    uuid file_id PK, FK
+  }
+  SUBMISSIONS {
+    uuid id PK
+    uuid deliverable_id FK
+    integer version_no
+    uuid submitted_actor_id FK
+    text note
+    timestamptz created_at
+  }
+  WORKSPACES {
+    uuid id "external entity; see other module"
+  }
+  BRAND_PROFILES ||--o{ COLLABORATIONS : "brand_workspace_id"
+  CREATOR_PROFILES ||--o{ COLLABORATIONS : "creator_workspace_id"
+  PROPOSALS ||--o{ COLLABORATIONS : "initial_proposal_id, brand_workspace_id, creator_workspace_id"
+  PROPOSALS ||--o{ AMENDMENT_REQUESTS : "proposal_id, brand_workspace_id, creator_workspace_id"
+  COLLABORATIONS ||--o{ AMENDMENT_REQUESTS : "collaboration_id, brand_workspace_id, creator_workspace_id"
+  COLLABORATIONS ||--o{ AGREEMENTS : "collaboration_id"
+  PROPOSAL_VERSIONS ||--o{ AGREEMENTS : "proposal_version_id, proposal_id"
+  COLLABORATIONS ||--o{ DELIVERABLES : "collaboration_id"
+  PROPOSAL_DELIVERABLES o|--o{ DELIVERABLES : "source_spec_id"
+  ACTOR_CONTEXTS ||--o{ DELIVERABLES : "created_actor_id"
+  AGREEMENTS ||--o{ DELIVERABLES : "agreement_id, collaboration_id"
+  DELIVERABLES ||--o{ DELIVERABLE_ASSIGNMENTS : "deliverable_id"
+  MEMBERSHIPS ||--o{ DELIVERABLE_ASSIGNMENTS : "membership_id"
+  ACTOR_CONTEXTS ||--o{ DELIVERABLE_ASSIGNMENTS : "assigned_actor_id"
+  WORKSPACES ||--o{ FILES : "owner_workspace_id"
+  ACTOR_CONTEXTS ||--o{ FILES : "uploaded_actor_id, owner_workspace_id"
+  COLLABORATIONS ||--o{ COLLABORATION_FILES : "collaboration_id"
+  FILES ||--o{ COLLABORATION_FILES : "file_id"
+  ACTOR_CONTEXTS ||--o{ COLLABORATION_FILES : "shared_actor_id"
+  DELIVERABLES ||--o{ SUBMISSIONS : "deliverable_id"
+  ACTOR_CONTEXTS ||--o{ SUBMISSIONS : "submitted_actor_id"
+  SUBMISSIONS ||--o{ SUBMISSION_FILES : "submission_id"
+  FILES ||--o{ SUBMISSION_FILES : "file_id"
+  SUBMISSIONS ||--o| CONTENT_REVIEWS : "submission_id"
+  ACTOR_CONTEXTS ||--o{ CONTENT_REVIEWS : "reviewed_actor_id"
+  SUBMISSIONS ||--o{ PUBLICATIONS : "submission_id"
+  ACTOR_CONTEXTS ||--o{ PUBLICATIONS : "actor_id"
+  COLLABORATIONS ||--o{ PERFORMANCE_REPORTS : "collaboration_id"
+  ACTOR_CONTEXTS ||--o{ PERFORMANCE_REPORTS : "reported_actor_id"
+  COLLABORATIONS ||--o{ COMPLETION_DECISIONS : "collaboration_id"
+  WORKSPACES ||--o{ COMPLETION_DECISIONS : "party_workspace_id"
+  ACTOR_CONTEXTS ||--o{ COMPLETION_DECISIONS : "actor_id, party_workspace_id"
+  COLLABORATIONS ||--o{ CANCELLATION_REQUESTS : "collaboration_id"
+  ACTOR_CONTEXTS ||--o{ CANCELLATION_REQUESTS : "requested_actor_id"
+  COLLABORATIONS ||--o{ REVIEWS : "collaboration_id"
+  WORKSPACES ||--o{ REVIEWS : "reviewer_workspace_id"
+  WORKSPACES ||--o{ REVIEWS : "reviewee_workspace_id"
+  ACTOR_CONTEXTS ||--o{ REVIEWS : "actor_id, reviewer_workspace_id"

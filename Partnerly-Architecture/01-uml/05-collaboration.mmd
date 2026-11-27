@@ -1,0 +1,57 @@
+classDiagram
+class Brand
+class Creator
+class Proposal
+class OfferVersion
+class Collaboration {
+  +CollaborationStatus status
+  +requestCompletion()
+  +requestCancellation()
+}
+class AmendmentRequest
+class Agreement {
+  +int revisionNo
+  +DateTime acceptedAt
+}
+class Deliverable {
+  +Date dueOn
+  +DeliverableStatus status
+}
+class DeliverableAssignment
+class Membership
+class Submission {
+  +int versionNo
+  +String note
+}
+class ContentReview {
+  +ReviewDecision decision
+  +String feedback
+}
+class Publication
+class FileAsset
+class CollaborationFile
+class PerformanceReport
+class CompletionDecision
+class CancellationRequest
+class Review
+Brand "1" -- "0..*" Collaboration
+Creator "1" -- "0..*" Collaboration
+Proposal "1" -- "0..1" Collaboration : initial
+Collaboration "1" *-- "1..*" Agreement
+OfferVersion "1" -- "0..1" Agreement : accepted terms
+Collaboration "1" -- "0..*" AmendmentRequest
+Proposal "1" -- "0..1" AmendmentRequest
+Agreement "1" -- "0..*" Deliverable
+Collaboration "1" *-- "0..*" Deliverable
+Deliverable "1" -- "0..*" DeliverableAssignment
+Membership "1" -- "0..*" DeliverableAssignment
+Deliverable "1" *-- "0..*" Submission
+Submission "1" *-- "0..1" ContentReview
+Submission "1" -- "0..*" Publication
+Submission "0..*" -- "0..*" FileAsset
+Collaboration "1" -- "0..*" CollaborationFile
+FileAsset "1" -- "0..*" CollaborationFile
+Collaboration "1" -- "0..*" PerformanceReport
+Collaboration "1" -- "0..2" CompletionDecision
+Collaboration "1" -- "0..*" CancellationRequest
+Collaboration "1" -- "0..2" Review

@@ -1,0 +1,104 @@
+{
+  "tables": 76,
+  "foreign_keys": 166,
+  "indexes": 175,
+  "modules": {
+    "identity": [
+      "users",
+      "auth_identities",
+      "auth_tokens",
+      "sessions",
+      "workspaces",
+      "roles",
+      "permissions",
+      "role_permissions",
+      "memberships",
+      "invitations",
+      "user_preferences",
+      "terms_acceptances",
+      "platform_admins"
+    ],
+    "profiles": [
+      "brand_profiles",
+      "creator_profiles",
+      "agency_profiles",
+      "categories",
+      "workspace_categories",
+      "workspace_languages",
+      "social_accounts",
+      "audience_snapshots",
+      "portfolio_items",
+      "rate_cards",
+      "saved_profiles"
+    ],
+    "agency": [
+      "agency_mandates",
+      "mandate_versions",
+      "mandate_permissions",
+      "client_assignments",
+      "invitation_mandates",
+      "creator_network",
+      "actor_contexts"
+    ],
+    "campaigns": [
+      "campaigns",
+      "campaign_assignments",
+      "campaign_platforms",
+      "campaign_requirements",
+      "campaign_invites",
+      "campaign_applications"
+    ],
+    "negotiation": [
+      "proposals",
+      "proposal_versions",
+      "proposal_deliverables",
+      "proposal_decisions"
+    ],
+    "collaboration": [
+      "collaborations",
+      "amendment_requests",
+      "agreements",
+      "deliverables",
+      "deliverable_assignments",
+      "files",
+      "collaboration_files",
+      "submissions",
+      "submission_files",
+      "content_reviews",
+      "publications",
+      "performance_reports",
+      "completion_decisions",
+      "cancellation_requests",
+      "reviews"
+    ],
+    "communication": [
+      "conversations",
+      "conversation_participants",
+      "messages",
+      "message_attachments",
+      "conversation_read_states",
+      "calendar_events",
+      "event_participants",
+      "workspace_availability"
+    ],
+    "finance": [
+      "payment_obligations",
+      "payment_reports",
+      "invoice_records",
+      "client_budget_records"
+    ],
+    "governance": [
+      "notifications",
+      "moderation_cases",
+      "moderation_evidence",
+      "moderation_decisions",
+      "activity_logs"
+    ],
+    "subscriptions": [
+      "plans",
+      "plan_entitlements",
+      "subscriptions"
+    ]
+  },
+  "checks": "Static FK target/column and dependency order validation, referenced primary/unique key validation, index-name uniqueness after 63-character PostgreSQL truncation. No database execution."
+}

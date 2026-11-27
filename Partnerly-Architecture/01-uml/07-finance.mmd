@@ -1,0 +1,35 @@
+classDiagram
+class Workspace
+class Collaboration
+class Agreement
+class Mandate
+class PaymentObligation {
+  +Money amount
+  +Date dueOn
+  +PaymentStatus status
+  +reportPayment()
+}
+class PaymentReport {
+  +String reference
+  +confirmReceipt()
+  +reject()
+}
+class InvoiceRecord
+class ClientBudget
+class Plan {
+  +Money monthlyPrice
+  +Money annualPrice
+}
+class Entitlement
+class Subscription
+Workspace "1" -- "0..*" PaymentObligation : payer
+Workspace "1" -- "0..*" PaymentObligation : payee
+Collaboration "0..1" -- "0..*" PaymentObligation
+Agreement "0..1" -- "0..*" PaymentObligation
+Mandate "0..1" -- "0..*" PaymentObligation
+PaymentObligation "1" *-- "0..*" PaymentReport
+PaymentObligation "1" -- "0..*" InvoiceRecord
+Mandate "1" -- "0..*" ClientBudget
+Workspace "1" -- "0..*" Subscription
+Plan "1" -- "0..*" Subscription
+Plan "1" *-- "0..*" Entitlement

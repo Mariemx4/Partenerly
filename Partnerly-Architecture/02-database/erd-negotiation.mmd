@@ -1,0 +1,78 @@
+erDiagram
+  ACTOR_CONTEXTS {
+    uuid id "external entity; see other module"
+  }
+  BRAND_PROFILES {
+    uuid id "external entity; see other module"
+  }
+  CAMPAIGN_APPLICATIONS {
+    uuid id "external entity; see other module"
+  }
+  CAMPAIGNS {
+    uuid id "external entity; see other module"
+  }
+  CREATOR_PROFILES {
+    uuid id "external entity; see other module"
+  }
+  PROPOSAL_DECISIONS {
+    uuid id PK
+    uuid proposal_version_id FK
+    uuid party_workspace_id FK
+    uuid actor_id FK
+    text kind
+    text note
+    timestamptz created_at
+  }
+  PROPOSAL_DELIVERABLES {
+    uuid id PK
+    uuid proposal_version_id FK
+    text title
+    text description
+    integer quantity
+    date due_on
+  }
+  PROPOSAL_VERSIONS {
+    uuid id PK
+    uuid proposal_id FK
+    integer version_no
+    uuid author_actor_id FK
+    text title
+    text objective
+    text brief
+    numeric total_fee
+    char currency
+    numeric deposit_pct
+    date starts_on
+    date ends_on
+    text usage_rights
+    integer revision_limit
+    text exclusivity
+    text note
+    timestamptz expires_at
+    timestamptz created_at
+  }
+  PROPOSALS {
+    uuid id PK
+    uuid brand_workspace_id FK
+    uuid creator_workspace_id FK
+    uuid campaign_id FK
+    uuid application_id FK
+    text kind
+    text status
+    uuid created_actor_id FK
+    timestamptz created_at
+  }
+  WORKSPACES {
+    uuid id "external entity; see other module"
+  }
+  BRAND_PROFILES ||--o{ PROPOSALS : "brand_workspace_id"
+  CREATOR_PROFILES ||--o{ PROPOSALS : "creator_workspace_id"
+  ACTOR_CONTEXTS ||--o{ PROPOSALS : "created_actor_id"
+  CAMPAIGNS o|--o{ PROPOSALS : "campaign_id, brand_workspace_id"
+  CAMPAIGN_APPLICATIONS o|--o{ PROPOSALS : "application_id, campaign_id, creator_workspace_id"
+  PROPOSALS ||--o{ PROPOSAL_VERSIONS : "proposal_id"
+  ACTOR_CONTEXTS ||--o{ PROPOSAL_VERSIONS : "author_actor_id"
+  PROPOSAL_VERSIONS ||--o{ PROPOSAL_DELIVERABLES : "proposal_version_id"
+  PROPOSAL_VERSIONS ||--o{ PROPOSAL_DECISIONS : "proposal_version_id"
+  WORKSPACES ||--o{ PROPOSAL_DECISIONS : "party_workspace_id"
+  ACTOR_CONTEXTS ||--o{ PROPOSAL_DECISIONS : "actor_id, party_workspace_id"

@@ -1,0 +1,110 @@
+{
+  "People": [
+    {
+      "Id": "10370000-0000-4000-8000-000000000001",
+      "Email": "maison@partnerly.example",
+      "Name": "Maison Bloom",
+      "Kind": "Brand",
+      "City": "Tunis",
+      "Specialty": "Botanical skincare",
+      "Bio": "We make small batches of botanical skincare and commission stories about everyday rituals.",
+      "Photo": "/images/skincare.jpg"
+    },
+    {
+      "Id": "10370000-0000-4000-8000-000000000002",
+      "Email": "lina@partnerly.example",
+      "Name": "Lina Studio",
+      "Kind": "Creator",
+      "City": "La Marsa",
+      "Specialty": "Beauty & lifestyle",
+      "Bio": "I photograph quiet morning routines, natural light and the people behind independent beauty labels.",
+      "Photo": "/images/skincare.jpg"
+    },
+    {
+      "Id": "10370000-0000-4000-8000-000000000003",
+      "Email": "kiln@partnerly.example",
+      "Name": "Atelier Sable",
+      "Kind": "Brand",
+      "City": "Nabeul",
+      "Specialty": "Ceramics",
+      "Bio": "A family ceramics studio pairing hand-thrown tableware with contemporary glazes.",
+      "Photo": "/images/ceramics.jpg"
+    },
+    {
+      "Id": "10370000-0000-4000-8000-000000000004",
+      "Email": "grain@partnerly.example",
+      "Name": "Grain Collective",
+      "Kind": "Agency",
+      "City": "Tunis",
+      "Specialty": "Food & hospitality",
+      "Bio": "A small creative team producing location photography and editorial campaigns for cafés.",
+      "Photo": "/images/coffee.jpg"
+    },
+    {
+      "Id": "10370000-0000-4000-8000-000000000005",
+      "Email": "ons@partnerly.example",
+      "Name": "Ons Visuals",
+      "Kind": "Creator",
+      "City": "Sfax",
+      "Specialty": "Editorial photography",
+      "Bio": "I document makers at work, from the first sketch to a finished collection.",
+      "Photo": "/images/camera.jpg"
+    }
+  ],
+  "Campaigns": [
+    {
+      "Id": "10370000-0000-4000-8000-000000000006",
+      "OwnerId": "10370000-0000-4000-8000-000000000001",
+      "Title": "Winter skincare diary",
+      "BriefText": "Photograph a seven-day skincare ritual in natural light. Deliver one vertical reel and six stills, with one round of editorial review.",
+      "Budget": 1450,
+      "DaysOpen": 28
+    },
+    {
+      "Id": "10370000-0000-4000-8000-000000000007",
+      "OwnerId": "10370000-0000-4000-8000-000000000003",
+      "Title": "From wheel to table",
+      "BriefText": "Spend a morning in our Nabeul studio. Capture the throwing, glazing and final table setting for our spring lookbook.",
+      "Budget": 900,
+      "DaysOpen": 21
+    },
+    {
+      "Id": "10370000-0000-4000-8000-000000000008",
+      "OwnerId": "10370000-0000-4000-8000-000000000004",
+      "Title": "A morning at the roastery",
+      "BriefText": "Create a photo essay following a coffee delivery through roasting, cupping and service. Include ten edited images for the launch.",
+      "Budget": 1100,
+      "DaysOpen": 35
+    }
+  ],
+  "Proposals": [
+    {
+      "Id": "10370000-0000-4000-8000-000000000009",
+      "CampaignId": "10370000-0000-4000-8000-000000000006",
+      "CreatorId": "10370000-0000-4000-8000-000000000002",
+      "Pitch": "I’ll follow the routine across seven mornings, with consistent framing and a warm, natural palette. Includes six edited stills and one vertical cut.",
+      "Fee": 1350
+    }
+  ],
+  "Messages": [
+    {
+      "ProposalId": "10370000-0000-4000-8000-000000000009",
+      "SenderId": "10370000-0000-4000-8000-000000000001",
+      "Body": "For the opening frame, could we show the bottle beside a window? We want the texture to read clearly.",
+      "HoursAgo": 20
+    },
+    {
+      "ProposalId": "10370000-0000-4000-8000-000000000009",
+      "SenderId": "10370000-0000-4000-8000-000000000002",
+      "Body": "Yes. I have a north-facing window in the studio. I’ll bring two background options to our creative review.",
+      "HoursAgo": 18
+    }
+  ],
+  "Meetings": [
+    {
+      "ProposalId": "10370000-0000-4000-8000-000000000009",
+      "Subject": "Winter skincare · first creative review",
+      "DaysAhead": 4
+    }
+  ]
+}

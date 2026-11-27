@@ -1,0 +1,165 @@
+/* MVC shell additions to the approved responsive editorial design. */
+:root {
+  --preview-height: 0px;
+}
+a {
+  color: inherit;
+}
+a.logo,
+a.btn,
+a.panel,
+a.line,
+a.nav,
+a.profilecard,
+.rsp-bottom a {
+  text-decoration: none;
+}
+.btn {
+  display: inline-block;
+}
+.workspace-content {
+  min-width: 0;
+}
+.account {
+  overflow-wrap: anywhere;
+}
+aside .account,
+aside .nav {
+  color: #f5f3ee;
+}
+aside .nav.on,
+aside .nav:hover {
+  color: #21342c;
+}
+.fields {
+  display: grid;
+  gap: 0.55rem;
+  max-width: 42rem;
+  margin-block: 1.2rem;
+}
+.fields label,
+.filters label {
+  font-weight: 600;
+}
+.fields input:not([type="checkbox"]),
+.fields select,
+.fields textarea,
+.filters input,
+.filters select {
+  width: 100%;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid #aab4a3;
+  background: white;
+}
+.fields textarea {
+  resize: vertical;
+}
+.fields .btn {
+  justify-self: start;
+  margin-top: 0.4rem;
+}
+.form-page {
+  width: min(100% - 2rem, 32rem);
+  margin: clamp(2rem, 6vw, 5rem) auto;
+}
+.form-page .editorial,
+.directory .editorial {
+  font-size: clamp(2.3rem, 5vw, 4rem);
+}
+.form-page .validation-summary-errors {
+  color: #892e23;
+}
+.public .directory {
+  padding: clamp(1.3rem, 5vw, 5rem);
+}
+.directory .profilecard {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 12px;
+  overflow: hidden;
+  display: block;
+}
+.editorial-photo {
+  width: 100%;
+  height: clamp(10rem, 20vw, 17rem);
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+.float-profile img.cover {
+  width: 100%;
+  object-fit: cover;
+  display: block;
+}
+.filters {
+  margin-block: 1rem 2rem;
+  align-items: end;
+}
+.filters label {
+  display: grid;
+  gap: 4px;
+}
+.preserve {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.main,
+.directory,
+.rail,
+.panel {
+  overflow-wrap: anywhere;
+}
+.publicfoot {
+  padding: 1.5rem 5%;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.publicfoot .logo {
+  margin: 0;
+}
+.premium-show .btn,
+.premium-close .btn {
+  margin-top: 1rem;
+}
+.rsp-bottom a {
+  min-height: 45px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.78rem;
+}
+.rsp-bottom a.on {
+  background: var(--matcha);
+}
+a:focus-visible {
+  outline: 3px solid #a56232;
+  outline-offset: 2px;
+}
+@media (max-width: 800px) {
+  .workspace-content {
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+  .top > strong {
+    flex: 1;
+  }
+  .filters label {
+    flex: 1 1 9rem;
+  }
+}
+
+.premium-stage .float-deal p,
+.premium-stage .float-deal .eyebrow {
+  color: #435347;
+}
+.rail details {
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.rail summary {
+  cursor: pointer;
+  font-weight: 600;
+}

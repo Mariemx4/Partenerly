@@ -1,0 +1,42 @@
+name: partnerly
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: partnerly
+      POSTGRES_PASSWORD: local-partnerly
+      POSTGRES_DB: partnerly
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U partnerly -d partnerly"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mail:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+  web:
+    build: .
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Partnerly: Host=db;Database=partnerly;Username=partnerly;Password=local-partnerly
+      Mail__Host: mail
+      Seed__Enabled: "${PARTNERLY_SEED_ENABLED:-true}"
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    ports:
+      - "127.0.0.1:5080:8080"
+    volumes:
+      - keys:/home/app/.aspnet/DataProtection-Keys
+volumes:
+  pgdata:
+  keys:

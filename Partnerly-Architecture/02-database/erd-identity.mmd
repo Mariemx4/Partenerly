@@ -1,0 +1,135 @@
+erDiagram
+  AUTH_IDENTITIES {
+    uuid id PK
+    uuid user_id FK
+    text provider
+    text provider_subject
+    text password_hash
+    timestamptz created_at
+  }
+  AUTH_TOKENS {
+    uuid id PK
+    uuid user_id FK
+    text purpose
+    text token_hash
+    timestamptz expires_at
+    timestamptz consumed_at
+    timestamptz created_at
+  }
+  INVITATIONS {
+    uuid id PK
+    uuid workspace_id FK
+    text workspace_type FK
+    uuid role_id FK
+    text email
+    uuid invited_by_membership_id FK
+    uuid accepted_by FK
+    text token_hash
+    text status
+    timestamptz expires_at
+    timestamptz accepted_at
+    timestamptz created_at
+  }
+  MEMBERSHIPS {
+    uuid id PK
+    uuid user_id FK
+    uuid workspace_id FK
+    text workspace_type FK
+    uuid role_id FK
+    text status
+    uuid invited_by FK
+    timestamptz joined_at
+    timestamptz revoked_at
+  }
+  PERMISSIONS {
+    text code PK
+    text description
+  }
+  PLATFORM_ADMINS {
+    uuid user_id PK, FK
+    text role
+    uuid granted_by FK
+    boolean active
+    timestamptz granted_at
+  }
+  ROLE_PERMISSIONS {
+    uuid role_id PK, FK
+    text permission_code PK, FK
+  }
+  ROLES {
+    uuid id PK
+    text workspace_type
+    text code
+    text name
+  }
+  SESSIONS {
+    uuid id PK
+    uuid user_id FK
+    text refresh_token_hash
+    timestamptz expires_at
+    timestamptz revoked_at
+    timestamptz created_at
+  }
+  TERMS_ACCEPTANCES {
+    uuid user_id PK, FK
+    text document_type PK
+    text document_version PK
+    timestamptz accepted_at
+  }
+  USER_PREFERENCES {
+    uuid user_id PK, FK
+    text locale
+    text timezone
+    boolean email_notifications
+    uuid last_workspace_id FK
+  }
+  USERS {
+    uuid id PK
+    text email
+    text first_name
+    text last_name
+    text avatar_url
+    text phone
+    timestamptz email_verified_at
+    text status
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  WORKSPACES {
+    uuid id PK
+    text type
+    text name
+    text slug
+    text logo_url
+    text cover_url
+    text bio
+    text city
+    char country_code
+    text website_url
+    text visibility
+    boolean discoverable
+    text status
+    text verification_status
+    uuid created_by FK
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  USERS ||--o{ AUTH_IDENTITIES : "user_id"
+  USERS ||--o{ AUTH_TOKENS : "user_id"
+  USERS ||--o{ SESSIONS : "user_id"
+  USERS ||--o{ WORKSPACES : "created_by"
+  ROLES ||--o{ ROLE_PERMISSIONS : "role_id"
+  PERMISSIONS ||--o{ ROLE_PERMISSIONS : "permission_code"
+  USERS ||--o{ MEMBERSHIPS : "user_id"
+  USERS o|--o{ MEMBERSHIPS : "invited_by"
+  WORKSPACES ||--o{ MEMBERSHIPS : "workspace_id, workspace_type"
+  ROLES ||--o{ MEMBERSHIPS : "role_id, workspace_type"
+  USERS o|--o{ INVITATIONS : "accepted_by"
+  WORKSPACES ||--o{ INVITATIONS : "workspace_id, workspace_type"
+  ROLES ||--o{ INVITATIONS : "role_id, workspace_type"
+  MEMBERSHIPS ||--o{ INVITATIONS : "invited_by_membership_id, workspace_id"
+  USERS ||--o| USER_PREFERENCES : "user_id"
+  WORKSPACES o|--o{ USER_PREFERENCES : "last_workspace_id"
+  USERS ||--o{ TERMS_ACCEPTANCES : "user_id"
+  USERS ||--o| PLATFORM_ADMINS : "user_id"
+  USERS o|--o{ PLATFORM_ADMINS : "granted_by"

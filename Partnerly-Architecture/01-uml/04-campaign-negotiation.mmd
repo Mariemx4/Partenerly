@@ -1,0 +1,56 @@
+classDiagram
+class Brand
+class Creator
+class Membership
+class ActorContext
+class Campaign {
+  +Money budget
+  +Date startsOn
+  +Date endsOn
+  +publish()
+  +close()
+}
+class CampaignRequirement
+class CampaignPlatform
+class CampaignAssignment
+class CampaignInvite
+class Application {
+  +Money proposedFee
+  +shortlist()
+  +decline()
+}
+class Proposal {
+  +ProposalStatus status
+  +send()
+  +counteroffer()
+  +withdraw()
+}
+class OfferVersion {
+  +int versionNo
+  +Money totalFee
+  +Decimal depositPct
+  +Date startsOn
+  +Date endsOn
+  +String usageRights
+  +int revisionLimit
+}
+class OfferDeliverable
+class ProposalDecision
+Brand "1" -- "0..*" Campaign
+Campaign "1" *-- "0..*" CampaignRequirement
+Campaign "1" *-- "0..*" CampaignPlatform
+Campaign "1" -- "0..*" CampaignAssignment
+Membership "1" -- "0..*" CampaignAssignment
+Campaign "1" -- "0..*" CampaignInvite
+Creator "1" -- "0..*" CampaignInvite
+Campaign "1" -- "0..*" Application
+Creator "1" -- "0..*" Application
+Brand "1" -- "0..*" Proposal
+Creator "1" -- "0..*" Proposal
+Campaign "0..1" -- "0..*" Proposal
+Application "0..1" -- "0..*" Proposal
+Proposal "1" *-- "1..*" OfferVersion
+OfferVersion "1" *-- "1..*" OfferDeliverable
+OfferVersion "1" *-- "0..*" ProposalDecision
+ActorContext "1" -- "0..*" OfferVersion : authors
+ActorContext "1" -- "0..*" ProposalDecision : decides

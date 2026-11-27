@@ -1,0 +1,12 @@
+@model CampaignForm
+@{ ViewData["Title"] = "Publish a campaign"; }
+<h1>Publish a campaign</h1>
+<form method="post" asp-action="Create" class="panel fields">
+    <input asp-for="Client" type="hidden" />
+    <div asp-validation-summary="All" role="alert"></div>
+    <label asp-for="Title"></label><input asp-for="Title"  required />
+    <label asp-for="Brief"></label><textarea asp-for="Brief" rows="5" required></textarea>
+    <label asp-for="Budget"></label><input asp-for="Budget" type="number" min="0.001" step="0.001" required />
+    <label asp-for="Deadline"></label><input asp-for="Deadline"  required />
+    <button class="btn">Publish brief</button>
+</form>

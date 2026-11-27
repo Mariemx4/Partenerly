@@ -1,0 +1,40 @@
+classDiagram
+class Workspace
+class Agency
+class Creator
+class Membership
+class Invitation
+class Mandate {
+  +MandateStatus status
+  +revoke()
+}
+class MandateVersion {
+  +int versionNo
+  +boolean requiresApproval
+  +Decimal commissionPct
+  +accept()
+}
+class Permission
+class ClientAssignment
+class InvitationMandate
+class CreatorNetworkEntry
+class ActorContext {
+  +UUID membershipId
+  +UUID actingWorkspaceId
+  +UUID representedWorkspaceId
+  +UUID mandateVersionId
+}
+Agency "1" -- "0..*" Mandate : representative
+Workspace "1" -- "0..*" Mandate : represented brand or creator
+Mandate "1" *-- "1..*" MandateVersion
+MandateVersion "0..*" -- "0..*" Permission
+Membership "1" -- "0..*" ClientAssignment
+Mandate "1" -- "0..*" ClientAssignment
+Invitation "1" -- "0..*" InvitationMandate
+Mandate "1" -- "0..*" InvitationMandate
+Agency "1" -- "0..*" CreatorNetworkEntry
+Creator "1" -- "0..*" CreatorNetworkEntry
+Membership "1" -- "0..*" ActorContext
+Workspace "1" -- "0..*" ActorContext : acting
+Workspace "1" -- "0..*" ActorContext : represented
+MandateVersion "0..1" -- "0..*" ActorContext

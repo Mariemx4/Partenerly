@@ -1,0 +1,70 @@
+namespace Partnerly.Domain;
+
+public enum DealStage { Proposed, Accepted, Submitted, Completed, Declined }
+
+public sealed class Proposal
+{
+    public Guid Id { get; set; }
+    public Guid CampaignId { get; set; }
+    public Campaign Campaign { get; set; } = null!;
+    public Guid CreatorId { get; set; }
+    public Profile Creator { get; set; } = null!;
+    public string Pitch { get; set; } = "";
+    public decimal Fee { get; set; }
+    public DealStage Stage { get; private set; } = DealStage.Proposed;
+    public string? Delivery { get; private set; }
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    public int Revision { get; private set; }
+
+    public TransferState Transfer { get; private set; }
+    public bool OwnerMadeLatestOffer { get; private set; }
+
+    public bool MayDecide(Guid actor) =>
+        OwnerMadeLatestOffer ? actor == CreatorId : actor == Campaign.OwnerId;
+
+    public void Counter(Guid actor, string scope, decimal fee)
+    {
+        if (Stage != DealStage.Proposed || !MayDecide(actor))
+            throw new WorkflowException("Wait for your partner to respond to the latest offer.");
+        OwnerMadeLatestOffer = actor == Campaign.OwnerId;
+        Pitch = scope;
+        Fee = fee;
+        Revision++;
+    }
+
+    public void RecordTransfer(Guid actor)
+    {
+        if (Stage is DealStage.Proposed or DealStage.Declined)
+            throw new WorkflowException("Accept the agreement before recording a transfer.");
+        Transfer = Transfer switch
+        {
+            TransferState.Pending when actor == Campaign.OwnerId => TransferState.Reported,
+            TransferState.Reported when actor == CreatorId => TransferState.Confirmed,
+            _ => throw new WorkflowException("Only the responsible partner can update this transfer.")
+        };
+        Revision++;
+    }
+
+    // The same rules govern form submissions and any future API client.
+    public void Transition(Guid actor, DealStage next, string? link)
+    {
+        bool owner = actor == Campaign.OwnerId;
+        bool creator = actor == CreatorId;
+        bool allowed = (Stage, next) switch
+        {
+            (DealStage.Proposed, DealStage.Accepted or DealStage.Declined) => MayDecide(actor),
+            (DealStage.Accepted, DealStage.Submitted) => creator,
+            (DealStage.Submitted, DealStage.Completed or DealStage.Accepted) => owner,
+            _ => false
+        };
+        if (!allowed) throw new WorkflowException("This action is unavailable at the current stage.");
+        if (next == DealStage.Submitted)
+        {
+            if (link?.Length > 1800 || !Uri.TryCreate(link, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+                throw new WorkflowException("Enter a valid HTTPS link to the deliverable.");
+            Delivery = uri.AbsoluteUri;
+        }
+        Stage = next;
+        Revision++;
+    }
+}

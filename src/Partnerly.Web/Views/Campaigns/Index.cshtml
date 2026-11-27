@@ -1,0 +1,8 @@
+@model IReadOnlyList<Campaign>
+@{ ViewData["Title"] = "Campaigns"; }
+<div class="head"><h1>Campaign briefs</h1>@if (ViewBag.CanPublish) { <a class="btn" asp-action="Create">Publish a brief ↗</a> }</div>
+<div class="grid">@foreach (var c in Model)
+{
+    <a class="panel" asp-action="Details" asp-route-id="@c.Id"><div class="eyebrow">@c.Owner.Name</div><h2>@c.Title</h2><p>@c.Brief</p><div class="line between"><strong>@c.Budget.ToString("N3") TND</strong><small>Due @c.Deadline.ToString("dd MMM yyyy")</small></div></a>
+}</div>
+@if (Model.Count == 0) { <p class="soft">There are no open briefs yet.</p> }

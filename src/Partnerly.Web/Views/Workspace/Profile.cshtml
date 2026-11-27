@@ -1,0 +1,12 @@
+@model ProfileForm
+@{ ViewData["Title"] = "My profile"; }
+<h1>My profile</h1>
+<form method="post" asp-action="Profile" class="panel fields">
+    <div asp-validation-summary="All" role="alert"></div>
+    <label asp-for="Name"></label><input asp-for="Name"  required />
+    <label asp-for="City"></label><input asp-for="City"  required />
+    <label asp-for="Specialty"></label><input asp-for="Specialty"  required />
+    <label asp-for="Bio"></label><textarea asp-for="Bio" rows="5" required></textarea>
+    <label><input asp-for="Listed" /> Show in the public directory</label>
+    <button class="btn">Save profile</button>
+</form>

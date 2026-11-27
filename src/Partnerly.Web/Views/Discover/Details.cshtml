@@ -1,0 +1,8 @@
+@model Profile
+@{ ViewData["Title"] = Model.Name; }
+<section class="directory split"><img class="editorial-photo" src="@(Model.Photo ?? "/images/camera.jpg")" alt="" /><div><div class="eyebrow">@Model.Kind · @Model.City</div><h1 class="editorial">@Model.Name</h1><h2>@Model.Specialty</h2><p>@Model.Bio</p><a asp-action="Index">← Back to directory</a></div></section>
+<section class="directory"><h2>Partnership reviews</h2>
+@foreach (var review in (IReadOnlyList<PartnershipReview>)ViewBag.Reviews)
+{ <article class="line"><div><b>@review.Stars / 5 · @review.Author.Name</b><p>@review.Comment</p></div></article> }
+@if (((IReadOnlyList<PartnershipReview>)ViewBag.Reviews).Count == 0) { <p>No reviews yet.</p> }
+</section>

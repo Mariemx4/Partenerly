@@ -1,0 +1,19 @@
+@model IReadOnlyList<CampaignGrant>
+@{ ViewData["Title"] = "Workspace access"; }
+<h1>Team & agency access</h1><p>Invite a confirmed account to publish campaign briefs for your workspace. You retain control of proposals, messages and payments.</p>
+@if (ViewBag.CanInvite)
+{
+    <form class="panel fields" asp-action="Invite" method="post"><label>Account email<input name="email" type="email" required /></label>
+    <label>Relationship<select name="kind"><option>Team</option><option>Agency</option></select></label><button class="btn">Invite to publish</button></form>
+}
+@foreach (var grant in Model)
+{
+    <div class="line between"><div><b>@grant.Owner.Name → @grant.Delegate.Name</b><p>@grant.Kind · @(grant.Accepted ? "Active" : "Pending")</p></div>
+        @if (!grant.Accepted && grant.DelegateId == (Guid)ViewBag.Actor)
+        { <form method="post" asp-action="Accept" asp-route-id="@grant.Id"><button class="btn">Accept invitation</button></form> }
+        @if (grant.Accepted && grant.DelegateId == (Guid)ViewBag.Actor)
+        { <a class="btn" asp-controller="Campaigns" asp-action="Create" asp-route-client="@grant.OwnerId">Publish a client brief</a> }
+        <form asp-action="Remove" asp-route-id="@grant.Id" method="post"><button class="btn secondary">Remove access</button></form>
+    </div>
+}
+@if (Model.Count == 0) { <p>No outstanding invitations or active grants.</p> }

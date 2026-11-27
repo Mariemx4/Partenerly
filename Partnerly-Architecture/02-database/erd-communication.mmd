@@ -1,0 +1,105 @@
+erDiagram
+  ACTOR_CONTEXTS {
+    uuid id "external entity; see other module"
+  }
+  CALENDAR_EVENTS {
+    uuid id PK
+    uuid owner_workspace_id FK
+    uuid created_actor_id FK
+    uuid collaboration_id FK
+    uuid campaign_id FK
+    text kind
+    text title
+    text agenda
+    text meeting_url
+    timestamptz starts_at
+    timestamptz ends_at
+    text timezone
+    text status
+    integer version_no
+    timestamptz created_at
+  }
+  CAMPAIGNS {
+    uuid id "external entity; see other module"
+  }
+  COLLABORATIONS {
+    uuid id "external entity; see other module"
+  }
+  CONVERSATION_PARTICIPANTS {
+    uuid conversation_id PK, FK
+    uuid workspace_id PK, FK
+    timestamptz joined_at
+    timestamptz left_at
+  }
+  CONVERSATION_READ_STATES {
+    uuid conversation_id PK, FK
+    uuid membership_id PK, FK
+    timestamptz last_read_at
+  }
+  CONVERSATIONS {
+    uuid id PK
+    uuid collaboration_id FK
+    uuid proposal_id FK
+    uuid created_actor_id FK
+    text subject
+    timestamptz created_at
+  }
+  EVENT_PARTICIPANTS {
+    uuid event_id PK, FK
+    uuid workspace_id PK, FK
+    integer event_version PK
+    text status
+    uuid responded_actor_id FK
+    timestamptz responded_at
+  }
+  FILES {
+    uuid id "external entity; see other module"
+  }
+  MEMBERSHIPS {
+    uuid id "external entity; see other module"
+  }
+  MESSAGE_ATTACHMENTS {
+    uuid message_id PK, FK
+    uuid file_id PK, FK
+  }
+  MESSAGES {
+    uuid id PK
+    uuid conversation_id FK
+    uuid sender_workspace_id FK
+    uuid sender_actor_id FK
+    text body
+    timestamptz created_at
+  }
+  PROPOSALS {
+    uuid id "external entity; see other module"
+  }
+  WORKSPACE_AVAILABILITY {
+    uuid id PK
+    uuid workspace_id FK
+    smallint weekday
+    time start_time
+    time end_time
+    text timezone
+  }
+  WORKSPACES {
+    uuid id "external entity; see other module"
+  }
+  COLLABORATIONS o|--o{ CONVERSATIONS : "collaboration_id"
+  PROPOSALS o|--o{ CONVERSATIONS : "proposal_id"
+  ACTOR_CONTEXTS ||--o{ CONVERSATIONS : "created_actor_id"
+  CONVERSATIONS ||--o{ CONVERSATION_PARTICIPANTS : "conversation_id"
+  WORKSPACES ||--o{ CONVERSATION_PARTICIPANTS : "workspace_id"
+  CONVERSATION_PARTICIPANTS ||--o{ MESSAGES : "conversation_id, sender_workspace_id"
+  ACTOR_CONTEXTS ||--o{ MESSAGES : "sender_actor_id, sender_workspace_id"
+  MESSAGES ||--o{ MESSAGE_ATTACHMENTS : "message_id"
+  FILES ||--o{ MESSAGE_ATTACHMENTS : "file_id"
+  CONVERSATIONS ||--o{ CONVERSATION_READ_STATES : "conversation_id"
+  MEMBERSHIPS ||--o{ CONVERSATION_READ_STATES : "membership_id"
+  WORKSPACES ||--o{ CALENDAR_EVENTS : "owner_workspace_id"
+  COLLABORATIONS o|--o{ CALENDAR_EVENTS : "collaboration_id"
+  CAMPAIGNS o|--o{ CALENDAR_EVENTS : "campaign_id"
+  ACTOR_CONTEXTS ||--o{ CALENDAR_EVENTS : "created_actor_id, owner_workspace_id"
+  CALENDAR_EVENTS ||--o{ EVENT_PARTICIPANTS : "event_id"
+  WORKSPACES ||--o{ EVENT_PARTICIPANTS : "workspace_id"
+  ACTOR_CONTEXTS o|--o{ EVENT_PARTICIPANTS : "responded_actor_id"
+  WORKSPACES ||--o{ WORKSPACE_AVAILABILITY : "workspace_id"

@@ -1,0 +1,35 @@
+erDiagram
+  PLAN_ENTITLEMENTS {
+    uuid plan_id PK, FK
+    text feature_code PK
+    boolean enabled
+    integer limit_value
+  }
+  PLANS {
+    uuid id PK
+    text workspace_type
+    text code
+    integer version_no
+    text name
+    numeric monthly_price
+    numeric annual_price
+    char currency
+    boolean is_published
+  }
+  SUBSCRIPTIONS {
+    uuid id PK
+    uuid workspace_id FK
+    text workspace_type FK
+    uuid plan_id FK
+    text billing_cycle
+    text status
+    timestamptz starts_at
+    timestamptz ends_at
+    timestamptz created_at
+  }
+  WORKSPACES {
+    uuid id "external entity; see other module"
+  }
+  PLANS ||--o{ PLAN_ENTITLEMENTS : "plan_id"
+  WORKSPACES ||--o{ SUBSCRIPTIONS : "workspace_id, workspace_type"
+  PLANS ||--o{ SUBSCRIPTIONS : "plan_id, workspace_type"

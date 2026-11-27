@@ -1,0 +1,41 @@
+classDiagram
+class Workspace
+class Membership
+class ActorContext
+class Collaboration
+class Proposal
+class Campaign
+class Conversation
+class ConversationParticipant
+class Message {
+  +String body
+  +DateTime createdAt
+}
+class FileAsset
+class ReadState
+class CalendarEvent {
+  +DateTime startsAt
+  +DateTime endsAt
+  +reschedule()
+  +cancel()
+}
+class EventParticipant {
+  +RSVP status
+  +int eventVersion
+}
+class AvailabilityWindow
+Conversation "1" *-- "2..*" ConversationParticipant
+Workspace "1" -- "0..*" ConversationParticipant
+Conversation "1" *-- "0..*" Message
+ActorContext "1" -- "0..*" Message
+Message "0..*" -- "0..*" FileAsset
+Conversation "1" -- "0..*" ReadState
+Membership "1" -- "0..*" ReadState
+Collaboration "0..1" -- "0..*" Conversation
+Proposal "0..1" -- "0..*" Conversation
+Workspace "1" -- "0..*" CalendarEvent
+Collaboration "0..1" -- "0..*" CalendarEvent
+Campaign "0..1" -- "0..*" CalendarEvent
+CalendarEvent "1" *-- "0..*" EventParticipant
+Workspace "1" -- "0..*" EventParticipant
+Workspace "1" -- "0..*" AvailabilityWindow

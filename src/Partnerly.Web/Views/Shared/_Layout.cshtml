@@ -1,0 +1,68 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var workspace = signedIn && controller != "Home" && controller != "Account";
+    var links = new[] { ("Workspace", "Overview"), ("Discover", "Discover"), ("Campaigns", "Campaigns"), ("Partnerships", "Partnerships") };
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · Partnerly</title>
+    <link rel="stylesheet" href="~/css/editorial.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <script src="~/js/navigation.js" defer asp-append-version="true"></script>
+</head>
+<body><div id="app">
+@if (workspace)
+{
+    <div class="layout">
+        <aside id="workspace-menu">
+            <button type="button" class="rsp-only btn" data-toggle="workspace-menu" aria-label="Close navigation">Close ×</button>
+            <partial name="_Logo" />
+            <div class="account">@User.Identity!.Name</div>
+            <div class="navcap">Workspace</div>
+            @foreach (var (area, label) in links)
+            {
+                <a class="nav @(controller == area ? "on" : "")" asp-controller="@area" asp-action="Index">@label</a>
+            }
+            <a class="nav" asp-controller="Records" asp-action="Calendar">Calendar</a>
+            <a class="nav" asp-controller="Records" asp-action="Finance">Finances</a>
+            <a class="nav" asp-controller="Access" asp-action="Index">Team &amp; agency access</a>
+            @if (User.IsInRole("Moderator")) { <a class="nav" asp-controller="Moderation" asp-action="Index">Directory moderation</a> }
+            <div class="navcap">Account</div>
+            <a class="nav" asp-controller="Workspace" asp-action="Notifications">Notifications</a>
+            <a class="nav" asp-controller="Workspace" asp-action="Profile">My profile</a>
+            <form asp-controller="Account" asp-action="Logout" method="post"><button class="nav">Sign out</button></form>
+        </aside>
+        <div class="workspace-content">
+            <header class="top"><button class="rsp-menu-toggle" type="button" data-toggle="workspace-menu" aria-expanded="false" aria-controls="workspace-menu" aria-label="Open navigation">☰</button><strong>partnerly. / @ViewData["Title"]</strong>
+                <a class="btn secondary" asp-controller="Workspace" asp-action="Notifications">Notifications</a></header>
+            <main class="main"><partial name="_Status" />@RenderBody()</main>
+        </div>
+    </div>
+    <nav class="rsp-bottom" aria-label="Quick navigation" style="--rsp-count:4">
+        @foreach (var (area, label) in links)
+        {
+            <a asp-controller="@area" asp-action="Index" class="@(controller == area ? "on" : "")">@label</a>
+        }
+    </nav>
+}
+else
+{
+    <div class="public">
+        <header class="publicnav">
+            <partial name="_Logo" />
+            <nav class="row publiclinks" id="public-menu"><a class="btn text" asp-controller="Discover" asp-action="Index">Discover</a><a class="btn text" href="@Url.Action("Index", "Home")#journey">How it works</a></nav>
+            <div class="row">
+            @if (signedIn) { <a class="btn" asp-controller="Workspace" asp-action="Index">My workspace ↗</a> }
+            else { <a class="btn text" asp-controller="Account" asp-action="Login">Sign in</a><a class="btn" asp-controller="Account" asp-action="Register">Get started ↗</a> }
+            </div>
+            <button class="rsp-public-toggle" type="button" data-toggle="public-menu" aria-controls="public-menu" aria-expanded="false" aria-label="Site navigation">☰</button>
+        </header>
+        <main><partial name="_Status" />@RenderBody()</main>
+        <footer class="publicfoot"><partial name="_Logo" /><a asp-controller="Discover" asp-action="Index">Partner directory</a></footer>
+    </div>
+}
+</div></body></html>

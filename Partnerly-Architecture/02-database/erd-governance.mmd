@@ -1,0 +1,85 @@
+erDiagram
+  ACTIVITY_LOGS {
+    uuid id PK
+    uuid actor_user_id FK
+    uuid actor_context_id FK
+    uuid resource_workspace_id FK
+    text action
+    text resource_type
+    uuid resource_id
+    jsonb previous_values
+    jsonb new_values
+    timestamptz created_at
+  }
+  ACTOR_CONTEXTS {
+    uuid id "external entity; see other module"
+  }
+  CANCELLATION_REQUESTS {
+    uuid id "external entity; see other module"
+  }
+  COLLABORATIONS {
+    uuid id "external entity; see other module"
+  }
+  FILES {
+    uuid id "external entity; see other module"
+  }
+  MODERATION_CASES {
+    uuid id PK
+    text kind
+    uuid subject_workspace_id FK
+    uuid subject_user_id FK
+    uuid collaboration_id FK
+    uuid cancellation_request_id FK
+    uuid reported_by_user_id FK
+    uuid reported_actor_id FK
+    text detail
+    text status
+    timestamptz created_at
+  }
+  MODERATION_DECISIONS {
+    uuid id PK
+    uuid case_id FK
+    uuid admin_user_id FK
+    text decision
+    text note
+    timestamptz created_at
+  }
+  MODERATION_EVIDENCE {
+    uuid case_id PK, FK
+    uuid file_id PK, FK
+  }
+  NOTIFICATIONS {
+    uuid id PK
+    uuid recipient_user_id FK
+    uuid workspace_id FK
+    text kind
+    text resource_type
+    uuid resource_id
+    text message
+    timestamptz read_at
+    timestamptz created_at
+  }
+  PLATFORM_ADMINS {
+    uuid id "external entity; see other module"
+  }
+  USERS {
+    uuid id "external entity; see other module"
+  }
+  WORKSPACES {
+    uuid id "external entity; see other module"
+  }
+  USERS ||--o{ NOTIFICATIONS : "recipient_user_id"
+  WORKSPACES o|--o{ NOTIFICATIONS : "workspace_id"
+  WORKSPACES o|--o{ MODERATION_CASES : "subject_workspace_id"
+  USERS o|--o{ MODERATION_CASES : "subject_user_id"
+  COLLABORATIONS o|--o{ MODERATION_CASES : "collaboration_id"
+  CANCELLATION_REQUESTS o|--o{ MODERATION_CASES : "cancellation_request_id"
+  USERS ||--o{ MODERATION_CASES : "reported_by_user_id"
+  ACTOR_CONTEXTS o|--o{ MODERATION_CASES : "reported_actor_id"
+  MODERATION_CASES ||--o{ MODERATION_EVIDENCE : "case_id"
+  FILES ||--o{ MODERATION_EVIDENCE : "file_id"
+  MODERATION_CASES ||--o{ MODERATION_DECISIONS : "case_id"
+  PLATFORM_ADMINS ||--o{ MODERATION_DECISIONS : "admin_user_id"
+  USERS ||--o{ ACTIVITY_LOGS : "actor_user_id"
+  ACTOR_CONTEXTS o|--o{ ACTIVITY_LOGS : "actor_context_id"
+  WORKSPACES o|--o{ ACTIVITY_LOGS : "resource_workspace_id"

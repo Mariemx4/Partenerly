@@ -1,0 +1,80 @@
+erDiagram
+  ACTOR_CONTEXTS {
+    uuid id "external entity; see other module"
+  }
+  BRAND_PROFILES {
+    uuid id "external entity; see other module"
+  }
+  CAMPAIGN_APPLICATIONS {
+    uuid id PK
+    uuid campaign_id FK
+    uuid creator_workspace_id FK
+    uuid submitted_actor_id FK
+    numeric proposed_fee
+    text approach
+    text portfolio_url
+    boolean availability_confirmed
+    text status
+    timestamptz created_at
+  }
+  CAMPAIGN_ASSIGNMENTS {
+    uuid campaign_id PK, FK
+    uuid membership_id PK, FK
+    uuid assigned_actor_id FK
+    text responsibility PK
+    text status
+    timestamptz assigned_at
+  }
+  CAMPAIGN_INVITES {
+    uuid campaign_id PK, FK
+    uuid creator_workspace_id PK, FK
+    text status
+    uuid created_actor_id FK
+    timestamptz created_at
+  }
+  CAMPAIGN_PLATFORMS {
+    uuid campaign_id PK, FK
+    text platform PK
+  }
+  CAMPAIGN_REQUIREMENTS {
+    uuid id PK
+    uuid campaign_id FK
+    text title
+    text description
+    integer quantity
+    date due_on
+  }
+  CAMPAIGNS {
+    uuid id PK
+    uuid brand_workspace_id FK
+    uuid created_actor_id FK
+    text title
+    text objective
+    text brief
+    numeric budget
+    char currency
+    date starts_on
+    date ends_on
+    text status
+    text visibility
+    timestamptz created_at
+  }
+  CREATOR_PROFILES {
+    uuid id "external entity; see other module"
+  }
+  MEMBERSHIPS {
+    uuid id "external entity; see other module"
+  }
+  BRAND_PROFILES ||--o{ CAMPAIGNS : "brand_workspace_id"
+  ACTOR_CONTEXTS ||--o{ CAMPAIGNS : "created_actor_id, brand_workspace_id"
+  CAMPAIGNS ||--o{ CAMPAIGN_ASSIGNMENTS : "campaign_id"
+  MEMBERSHIPS ||--o{ CAMPAIGN_ASSIGNMENTS : "membership_id"
+  ACTOR_CONTEXTS ||--o{ CAMPAIGN_ASSIGNMENTS : "assigned_actor_id"
+  CAMPAIGNS ||--o{ CAMPAIGN_PLATFORMS : "campaign_id"
+  CAMPAIGNS ||--o{ CAMPAIGN_REQUIREMENTS : "campaign_id"
+  CAMPAIGNS ||--o{ CAMPAIGN_INVITES : "campaign_id"
+  CREATOR_PROFILES ||--o{ CAMPAIGN_INVITES : "creator_workspace_id"
+  ACTOR_CONTEXTS ||--o{ CAMPAIGN_INVITES : "created_actor_id"
+  CAMPAIGNS ||--o{ CAMPAIGN_APPLICATIONS : "campaign_id"
+  CREATOR_PROFILES ||--o{ CAMPAIGN_APPLICATIONS : "creator_workspace_id"
+  ACTOR_CONTEXTS ||--o{ CAMPAIGN_APPLICATIONS : "submitted_actor_id, creator_workspace_id"

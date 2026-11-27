@@ -1,0 +1,6 @@
+@model Overview
+@{ ViewData["Title"] = "Overview"; }
+<div class="head"><div><div class="eyebrow">@Model.Profile.Kind workspace</div><h1>Welcome back, @Model.Profile.Name.</h1></div></div>
+<div class="metrics"><div class="metric"><small>My campaigns</small><strong>@Model.Briefs</strong></div><div class="metric"><small>Proposals & partnerships</small><strong>@Model.Deals</strong></div><div class="metric"><small>Unread notifications</small><strong>@Model.Unread</strong></div></div>
+<div class="spot"><div class="eyebrow">Your next partnership</div><h2>@(Model.Profile.Kind == WorkspaceKind.Creator ? "Find your next brief." : "Bring your next brief to life.")</h2><a class="btn green" asp-controller="Campaigns" asp-action="Index">Open campaigns ↗</a></div>
+<h2>Recent partnerships</h2><partial name="_Deals" model="Model.Recent" />
