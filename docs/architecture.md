@@ -68,13 +68,51 @@ Controllers bind the form, call **one** service method with the `ActorContext` a
 | `Forbidden` (visible, permission missing) | 403 page | 403 |
 | `ValidationFailed`, `Conflict` | message on the next page | 400 / 409 |
 
-Services: `DirectoryService`, `WorkspaceService`, `CampaignService`, `PartnershipService`, `RecordsService`,
+Services: `DirectoryService`, `WorkspaceService`, `CampaignService`, `PartnershipService` (negotiation, messages),
+`CollaborationService` (workspace read model, payment obligations), `ContentService` (submissions, review, publication, results),
+`FileService` (uploads/downloads), `CompletionService` (completion, cancellation, reviews), `RecordsService` (calendar, finance list),
 `AccessService`, `TeamService`, `ModerationService`, `OnboardingService`, `PlatformAdminService`, `ActorResolver`.
 They take request records, return DTO records and never expose EF entities. `IPartnerlyData` (the DbSets) is
 `internal` to Application/Infrastructure, so the web layer cannot query tables. A test also checks that no controller takes a `DbContext`.
 
-Concurrency: `Proposals.Revision` is an EF concurrency token. Terms, stage and transfer state are all edited by two parties on that row.
-Stale form revisions and concurrent writes both return `Conflict`.
+Concurrency: `Revision` is an EF concurrency token on `Proposals`, `Collaborations`, `Deliverables` and `PaymentObligations`
+(every row two parties or two team members decide on). Stale form revisions and concurrent writes both return `Conflict`; unique
+indexes (one agreement per version, one review per submission, numbered submissions/versions) make the loser of a race fail too.
+
+## Partnership model (V2a)
+
+```
+Proposal ──< OfferVersion (immutable, numbered) ──< OfferDeliverable (spec)
+   │ accept exact latest version (one transaction)
+   ▼
+Collaboration (id = proposal id) ──< Agreement (→ exact OfferVersion, immutable)
+   ├──< Deliverable ──< Submission (immutable) ── ContentReview (immutable, one per submission)
+   │                 ├──< Publication (HTTPS link)      └──< SubmissionFile ── File
+   │                 └──< PerformanceReport (self-reported, versioned)
+   ├──< PaymentObligation (deposit/balance, payer → payee)
+   ├──< CollaborationFile ── File (stored outside wwwroot under a random key)
+   ├──< CompletionDecision (one per party)
+   └──< CancellationRequest ── CancellationDecision
+```
+
+- **Negotiation.** Every offer and counteroffer is a new `OfferVersion` with deliverable specs (type, platform, quantity, due
+  date), dates, usage rights + duration, deposit %, included revisions, fee, message and optional expiry. The author of a version
+  can never accept it; accepting names the version number (stale → 409); expired offers cannot be accepted or countered.
+- **Accept** writes, in one `SaveChanges`: proposal stage, `Agreement` linked to the exact version, `Collaboration` (sharing the
+  proposal id, so the conversation and links carry over), `Deliverable`s copied from the specs and `PaymentObligation`s
+  (deposit = round(total × pct / 100, 3), balance = total − deposit, no zero rows).
+- **Content.** Creator side submits (link and/or files) → brand side approves or requests changes (feedback required) → creator
+  resubmits, within 1 + the agreement's included revisions. Only the latest unreviewed submission can be decided. Publication
+  links (HTTPS) only for approved content; results are self-reported per published deliverable.
+- **Ending.** Each party confirms completion once every deliverable is approved/published and every obligation is paid; both
+  confirmations complete it. Either party may request cancellation; only the other answers. One review per side afterwards.
+- **Side checks.** On top of the permission (`content.submit`, `content.approve`, `report.submit`, `collaboration.complete`,
+  `collaboration.cancel`, `review.write`, `payment.report`, `payment.confirm`) the service checks that the actor's workspace is the
+  right party; the wrong side is 403, a non-party is 404.
+- **Append-only history.** A `partnerly_append_only` trigger rejects UPDATE/DELETE on versions, specs, agreements, submissions,
+  reviews, publications, results, files, completion and cancellation decisions, and reviews.
+- **Payments (interim).** V2a tracks obligations with a simple report (payer) / confirm (payee) step. Full payment reports
+  (method, reference, proof, rejection, disputes) are V2b.
 
 ## API
 
@@ -111,8 +149,8 @@ See [security.md](security.md) for the threat model, controls and the pre-launch
 | Project | Scope |
 | --- | --- |
 | `tests/Partnerly.Domain.Tests` | Proposal stage machine, invitation and role rules (no database) |
-| `tests/Partnerly.Application.Tests` | Services against a throwaway PostgreSQL database: allowed/denied case per permission, security fixes, audit, legacy-data migration, role seed |
-| `tests/Partnerly.Web.Tests` | The real app on an in-memory server: controller conventions, HTTP auth behaviour, web/API parity, headers, HTTPS/HSTS, rate limits, lockout, Production fail-fast, seed accounts, full proposal flow |
+| `tests/Partnerly.Application.Tests` | Services against a throwaway PostgreSQL database: allowed/denied case per permission, side checks, races (simultaneous accepts/reviews/answers), append-only triggers, file validation, security fixes, audit, legacy-data migrations (Up → Down → Up), role seed |
+| `tests/Partnerly.Web.Tests` | The real app on an in-memory server: controller conventions, HTTP auth behaviour, web/API parity, headers, HTTPS/HSTS, rate limits (incl. uploads), lockout, Production fail-fast, seed accounts, sessions, file upload/download headers, the V2a end-to-end partnership flow with the demo accounts |
 
 The database tests need the compose PostgreSQL (`docker compose up -d db`). Point them elsewhere with
 `PARTNERLY_TEST_POSTGRES`. Each test class creates and drops its own database.
@@ -120,6 +158,9 @@ The database tests need the compose PostgreSQL (`docker compose up -d db`). Poin
 ## Planned vs built
 
 `docs/architecture/` is the 76-table planned model. Implemented so far: the identity part (workspaces, memberships, roles,
-permissions, invitations, platform admins), the audit log, and the existing campaign/proposal/collaboration records.
-Mandates, finance documents, moderation cases, subscriptions, content review and the calendar/notification UIs are later
-versions (V1–V4). `docs/design/Partnerly-Responsive.html` is the approved visual design for V1.
+permissions, invitations, platform admins), the audit log, campaigns, and (V2a) proposal versions and specifications,
+collaborations, agreements, deliverables, submissions, content reviews, publications, performance reports, files, payment
+obligations, completion/cancellation decisions and reviews. Differences from the draft DDL: amounts are `numeric(12,3)`;
+the collaboration id equals the initial proposal id; reviews of submissions are separate rows instead of a status column;
+payment reports, invoice records, meetings with RSVP, notifications UI, mandates, moderation cases and subscriptions are later
+versions (V2b–V4). `docs/design/Partnerly-Responsive.html` is the approved visual design.

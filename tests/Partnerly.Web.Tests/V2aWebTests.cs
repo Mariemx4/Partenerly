@@ -126,4 +126,15 @@ public sealed class V2aWebTests(SeededApp app) : IClassFixture<SeededApp>
         var review = await WebApp.PostForm(brand, Page("overview"), $"/Collaborations/WriteReview/{Seeded}", new Dictionary<string, string> { ["stars"] = "5", ["comment"] = "Early" });
         Assert.Contains("Reviews open once the collaboration is completed.", await brand.GetStringAsync(review.Headers.Location!.ToString()));
     }
+
+    [Fact]
+    public async Task Proposal_dialog_shows_four_deliverable_rows_and_a_counter_adds_one_after_existing_specs()
+    {
+        var brand = await Pages.DemoAsync(app, "Brand");
+        var html = await brand.GetStringAsync("/Discover/Details/10370000-0000-4000-8000-000000000005");
+        Assert.Equal(4, Regex.Matches(html, """name="Deliverables\[\d+\]\.Type" """.TrimEnd()).Count);
+        var form = Partnerly.Web.Models.OfferTermsForm.From(new Partnerly.Application.OfferVersionDto(1, "x", false, 1, "TND", default, default, "u", 1, 0, 0, "", null, default,
+            [.. Enumerable.Range(0, 4).Select(i => new Partnerly.Application.DeliverableSpecDto("Reel", "Instagram", 1, default, null))]));
+        Assert.Equal(5, form.Deliverables.Count);
+    }
 }

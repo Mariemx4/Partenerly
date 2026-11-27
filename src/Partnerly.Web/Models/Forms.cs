@@ -105,7 +105,9 @@ public class OfferTermsForm
 
     public OfferTermsForm Padded()
     {
-        while (Deliverables.Count < Math.Min(OfferTerms.MaxDeliverables, Math.Max(Rows, Deliverables.Count + 1))) Deliverables.Add(new DeliverableRowForm());
+        // At least Rows lines, plus one empty line after existing specifications, never more than the maximum.
+        var target = Math.Min(OfferTerms.MaxDeliverables, Math.Max(Rows, Deliverables.Count + 1));
+        while (Deliverables.Count < target) Deliverables.Add(new DeliverableRowForm());
         return this;
     }
 }

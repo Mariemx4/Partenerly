@@ -81,10 +81,23 @@
   `Demo:Enabled` is true, `Mail:Origin` is not HTTPS, or `AllowedHosts` is `*`.
 - The container runs as the non-root `app` user with a `HEALTHCHECK`. In `compose.prod.yaml` the database is not published.
 
+**Partnership authorization (V2a)**
+- Collaborations, deliverables, submissions, files, meetings, payments and results are reachable only through a collaboration
+  whose brand or creator workspace is the actor's; anything else is 404. Each action also requires its own permission and the
+  right side (creator submits/publishes/reports results; brand reviews; payer reports, payee confirms; the other party answers a
+  cancellation): the wrong side is 403.
+- Brand content managers review content with `content.approve` and see no fees (no `finance.read`/`proposal.read`).
+- Links entered by users (submissions, publications) must be absolute HTTPS URLs without credentials; they are rendered with
+  `rel="noopener noreferrer nofollow"` and never fetched by the server (no SSRF).
+- The activity timeline is built from records the viewer may read (amounts only with money access, payments only with
+  `finance.read`), never from raw audit details.
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
-  moderation visibility changes, platform admin granted.
+  moderation visibility changes, platform admin granted. V2a adds: agreement created (with deposit/balance), payment reported /
+  confirmed, content submitted / reviewed / published, results reported, file uploaded / downloaded, completion confirmed,
+  cancellation requested / answered, review written.
 - Write-only from the app: `IAuditLog` has only `Record*` methods, and a database trigger rejects UPDATE, DELETE and TRUNCATE.
 
 ## Production deployment (compose.prod.yaml)
