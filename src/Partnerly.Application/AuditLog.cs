@@ -16,7 +16,10 @@ public static class AuditActions
     public const string GrantRemoved = "grant.removed";
     public const string ProposalCountered = "proposal.countered";
     public const string ProposalStageChanged = "proposal.stage_changed";
-    public const string PaymentRecorded = "payment.recorded";
+    public const string AgreementCreated = "agreement.created";
+    public const string PaymentReported = "payment.reported";
+    public const string PaymentConfirmed = "payment.confirmed";
+    public const string ReviewWritten = "review.written";
     public const string ModerationVisibility = "moderation.visibility_changed";
     public const string PlatformAdminGranted = "platform_admin.granted";
     public const string DemoSignIn = "demo.sign_in";

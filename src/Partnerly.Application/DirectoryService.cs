@@ -70,7 +70,7 @@ public sealed class DirectoryService
         if (profile == null) return Result.NotFound();
         var reviews = await data.Reviews.AsNoTracking().Where(r => r.SubjectId == id).OrderByDescending(r => r.Id)
             .Select(r => new PublicReview(r.Stars, r.Comment, r.Author.Name)).ToListAsync();
-        var completed = await data.Proposals.CountAsync(p => p.Stage == DealStage.Completed && (p.CreatorId == id || p.Campaign.OwnerId == id));
+        var completed = await data.Collaborations.CountAsync(c => c.Status == CollaborationStatus.Completed && (c.CreatorId == id || c.OwnerId == id));
         return new DirectoryProfileDetails(profile.Card, profile.Bio, reviews, completed);
     }
 }

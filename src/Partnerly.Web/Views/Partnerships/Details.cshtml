@@ -1,41 +1,47 @@
 @model PartnershipDetails
 @{
     var d = Model;
+    var v = d.Latest;
     ViewData["Title"] = d.CampaignTitle;
     ViewData["Nav"] = "proposals";
-    var status = ProposalLabels.Status(d.Stage, d.CanDecide || d.CanCounter, d.AwaitingPartner);
-    if (d.Stage == DealStage.Completed) status = "Completed";
+    var status = ProposalLabels.Status(d.Stage, d.CanAccept || d.CanCounter, d.AwaitingPartner, d.Expired);
+    var counter = ViewData["Counter"] as OfferTermsForm ?? OfferTermsForm.From(v);
 }
 <a class="btn text" asp-action="Index">← Proposals</a>
 <div class="gap"></div>
-<page-head title="@($"{d.CampaignTitle}.")" lead="@($"Commercial proposal · Version {Math.Max(1, d.Versions.Count)}")"><status-chip value="@status" /></page-head>
-<div class="soft"><small>PROPOSED TOTAL FEE</small><h1>@Fmt.Money(d.Fee, d.Currency)</h1>
-    <p>@d.OwnerName × @d.CreatorName</p>
+<page-head title="@($"{d.CampaignTitle}.")" lead="@($"Commercial proposal · Version {d.VersionNo}")"><status-chip value="@status" /></page-head>
+<div class="soft"><small>PROPOSED TOTAL FEE</small><h1>@Fmt.Money(v.Fee, v.Currency)</h1>
+    <p>@d.OwnerName × @d.CreatorName · latest terms from @v.AuthorName</p>
     <div class="row">
-    @if (d.CanDecide)
+    @if (d.CanAccept)
     {
         <ui-dialog label="Accept terms" title="Confirm commercial agreement" button="">
-            <kv label="Agreed price" value="@Fmt.Money(d.Fee, d.Currency)" />
+            <p>You accept <b>version @d.VersionNo</b> exactly as shown. It becomes a locked agreement and opens the collaboration.</p>
+            <kv label="Agreed price" value="@Fmt.Money(v.Fee, v.Currency)" />
+            <kv label="Deposit" value="@($"{v.DepositPct:0.##} % · {Fmt.Money(v.Deposit, v.Currency)}")" />
+            <kv label="Balance" value="@Fmt.Money(v.Balance, v.Currency)" />
+            <kv label="Dates" value="@($"{Fmt.Date(v.StartsOn)} → {Fmt.Date(v.EndsOn)}")" />
+            <kv label="Deliverables" value="@string.Join(" · ", v.Deliverables.Select(x => x.Title))" />
             <kv label="Partner" value="@d.PartnerName" />
-            <p class="preserve">@d.Pitch</p>
-            <form method="post" asp-action="Change" asp-route-id="@d.Id">
+            <form method="post" asp-action="Accept" asp-route-id="@d.Id">
                 <input type="hidden" name="revision" value="@d.Revision" />
-                <button class="btn" type="submit" name="next" value="Accepted">Accept agreement</button>
+                <input type="hidden" name="version" value="@d.VersionNo" />
+                <button class="btn" type="submit">Accept agreement</button>
             </form>
         </ui-dialog>
     }
     @if (d.CanCounter)
     {
-        <ui-dialog label="Counteroffer" title="Make a counteroffer">
+        <ui-dialog label="Counteroffer" title="Make a counteroffer" open="@(ViewData["Counter"] != null)">
             <form method="post" asp-action="Counter" asp-route-id="@d.Id">
                 <input type="hidden" name="revision" value="@d.Revision" />
-                <label>Revised scope and deliverables<textarea name="Pitch" rows="4" maxlength="3000" required>@d.Pitch</textarea></label>
-                <label>Revised fee (@d.Currency)<input name="Fee" type="number" min="0.001" max="999999999" step="0.001" required /></label>
+                <input type="hidden" name="version" value="@d.VersionNo" />
+                <partial name="_OfferTerms" model="counter" />
                 <button class="btn" type="submit">Send counteroffer</button>
             </form>
         </ui-dialog>
     }
-    @if (d.CanDecide)
+    @if (d.CanDecline)
     {
         <form method="post" asp-action="Change" asp-route-id="@d.Id"><input type="hidden" name="revision" value="@d.Revision" />
             <button class="btn danger" name="next" value="Declined">Decline</button></form>
@@ -52,29 +58,38 @@
     @if (d.IsCollaboration)
     {
         <status-chip value="Agreement accepted" />
-        <a class="btn secondary" asp-controller="Collaborations" asp-action="Details" asp-route-id="@d.Id">Open collaboration</a>
+        @if (d.CanOpenCollaboration) { <a class="btn secondary" asp-controller="Collaborations" asp-action="Details" asp-route-id="@d.Id">Open collaboration</a> }
     }
-    @if (d.Stage is DealStage.Declined or DealStage.Withdrawn) { <p>This proposal is closed.</p> }
+    @if (d.Expired) { <p>This offer expired on @Fmt.Date(v.ExpiresUtc!.Value.AddDays(-1)). It can no longer be accepted or countered.</p> }
+    else if (d.Stage is DealStage.Declined or DealStage.Withdrawn) { <p>This proposal is closed.</p> }
     </div>
 </div>
 <div class="gap"></div>
 <div class="split">
     <div>
-        <h2>Commercial terms</h2>
+        <h2>Commercial terms · v@(v.VersionNo)</h2>
         <kv label="Brand" value="@d.OwnerName" />
         <kv label="Creator" value="@d.CreatorName" />
         <kv label="Campaign" value="@d.CampaignTitle" />
-        <kv label="Fee" value="@Fmt.Money(d.Fee, d.Currency)" />
-        <kv label="Stage" value="@Fmt.Stage(d.Stage)" />
-        @if (d.ShowTransfer) { <kv label="External transfer" value="@($"{d.Transfer} · {Fmt.Money(d.Fee, d.Currency)}")" /> }
-        <h3>Scope and deliverables</h3><p class="preserve">@d.Pitch</p>
-        <small>Accepted terms are locked. Changes require a new agreement.</small>
+        <kv label="Total fee" value="@Fmt.Money(v.Fee, v.Currency)" />
+        <kv label="Deposit" value="@($"{v.DepositPct:0.##} % · {Fmt.Money(v.Deposit, v.Currency)}")" />
+        <kv label="Balance" value="@Fmt.Money(v.Balance, v.Currency)" />
+        <kv label="Start → end" value="@($"{Fmt.Date(v.StartsOn)} → {Fmt.Date(v.EndsOn)}")" />
+        <kv label="Content usage" value="@Fmt.Usage(v.UsageRights, v.UsageDays)" />
+        <kv label="Included revisions" value="@v.RevisionLimit.ToString()" />
+        <kv label="Offer expires" value="@(v.ExpiresUtc is { } e ? Fmt.Date(e.AddDays(-1)) : "No expiry")" />
+        <h3>Deliverables</h3>
+        @foreach (var x in v.Deliverables) { <line-row name="@x.Title" detail="@($"Due {Fmt.Date(x.DueOn)}")" avatar="false" /> }
+        @if (v.Message.Length > 0) { <h3>Message</h3><p class="preserve">@v.Message</p> }
+        <small>Every version is kept as sent. Accepted terms are locked; changes require a new agreement.</small>
     </div>
     <div class="rail">
         <h2>Negotiation history</h2>
-        @foreach (var v in d.Versions.Reverse())
+        @foreach (var h in d.Versions.Reverse())
         {
-            <line-row name="@v.AuthorName" detail="@($"{Fmt.Money(v.Fee, v.Currency)}{(v.CreatedUtc == default ? "" : " · " + Fmt.Date(v.CreatedUtc))}")" />
+            <line-row name="@($"v{h.VersionNo} · {h.AuthorName}")" detail="@($"{Fmt.Money(h.Fee, h.Currency)} · {h.Deliverables.Sum(x => x.Quantity)} deliverable(s) · {Fmt.Date(h.CreatedUtc)}")">
+                @if (h.VersionNo == d.VersionNo) { <status-chip value="Latest" /> }
+            </line-row>
         }
         @if (d.CanReadMessages)
         {

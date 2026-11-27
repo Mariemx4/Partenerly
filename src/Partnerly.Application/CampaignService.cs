@@ -77,7 +77,7 @@ public sealed class CampaignService
         if (!isOwner && (campaign.IsDraft || (!campaign.AcceptsOffers(today) && ownProposal == null))) return Result.NotFound();
         var summary = await Summaries(data.Campaigns.AsNoTracking().Where(c => c.Id == id), ws, today).SingleAsync();
         var applications = isOwner && actor.Has(Permissions.ProposalRead)
-            ? await PartnershipQueries.Summaries(data.Proposals.Where(p => p.CampaignId == id).OrderByDescending(p => p.CreatedUtc), ws).ToListAsync()
+            ? await PartnershipQueries.Summaries(data.Proposals.Where(p => p.CampaignId == id).OrderByDescending(p => p.CreatedUtc), ws, clock.GetUtcNow().UtcDateTime).ToListAsync()
             : [];
         var canUpdate = isOwner && actor.Has(Permissions.CampaignUpdate);
         return new CampaignDetails(summary, isOwner, ownProposal, applications,

@@ -58,18 +58,63 @@ public sealed class CampaignEditForm
     [DataType(DataType.Date)] public DateOnly Deadline { get; set; }
 }
 
-public sealed class ProposeForm
+/// <summary>One row of the deliverables grid. Rows left without a type are ignored.</summary>
+public sealed class DeliverableRowForm
+{
+    [StringLength(32)] public string? Type { get; set; }
+    [StringLength(32)] public string? Platform { get; set; }
+    [Range(1, OfferTerms.MaxQuantity)] public int Quantity { get; set; } = 1;
+    [DataType(DataType.Date)] public DateOnly? DueOn { get; set; }
+    [StringLength(OfferTerms.DescriptionMax)] public string? Description { get; set; }
+}
+
+/// <summary>The prototype's proposal dialog: the full commercial terms of one version.</summary>
+public class OfferTermsForm
+{
+    public const int Rows = 4;
+
+    [Range(typeof(decimal), "0", "999999999"), Display(Name = "Total fee (TND)")] public decimal Fee { get; set; }
+    [DataType(DataType.Date), Display(Name = "Start date")] public DateOnly StartsOn { get; set; }
+    [DataType(DataType.Date), Display(Name = "End date")] public DateOnly EndsOn { get; set; }
+    [Required, StringLength(OfferTerms.UsageMax), Display(Name = "Content usage rights")] public string UsageRights { get; set; } = "";
+    [Range(1, OfferTerms.MaxUsageDays), Display(Name = "Usage duration (days)")] public int UsageDays { get; set; } = 90;
+    [Range(typeof(decimal), "0", "100"), Display(Name = "Deposit (%)")] public decimal DepositPct { get; set; } = 50;
+    [Range(0, OfferTerms.MaxRevisions), Display(Name = "Included revision rounds")] public int RevisionLimit { get; set; } = 2;
+    [StringLength(OfferTerms.MessageMax), Display(Name = "Message to partner")] public string? Message { get; set; }
+    [DataType(DataType.Date), Display(Name = "Offer expires on (optional)")] public DateOnly? ExpiresOn { get; set; }
+    public List<DeliverableRowForm> Deliverables { get; set; } = [];
+
+    public OfferTerms ToTerms() => new(Fee, StartsOn, EndsOn, UsageRights ?? "", UsageDays, DepositPct, RevisionLimit, Message, ExpiresOn,
+        Deliverables.Select(d => new DeliverableSpec(d.Type ?? "", d.Platform ?? "", d.Quantity, d.DueOn ?? default, d.Description)).ToList());
+
+    /// <summary>A blank offer with sensible dates; the rows grid always shows at least <see cref="Rows"/> lines.</summary>
+    public static T Blank<T>(DateOnly today) where T : OfferTermsForm, new()
+    {
+        var form = new T { StartsOn = today.AddDays(7), EndsOn = today.AddDays(21), UsageRights = "Organic social on the brand's own accounts" };
+        form.Padded();
+        return form;
+    }
+
+    /// <summary>Prefills a counteroffer from the version it answers.</summary>
+    public static OfferTermsForm From(Partnerly.Application.OfferVersionDto v) => new OfferTermsForm
+    {
+        Fee = v.Fee, StartsOn = v.StartsOn, EndsOn = v.EndsOn, UsageRights = v.UsageRights, UsageDays = Math.Max(1, v.UsageDays),
+        DepositPct = v.DepositPct, RevisionLimit = v.RevisionLimit,
+        Deliverables = v.Deliverables.Select(d => new DeliverableRowForm { Type = d.Type, Platform = d.Platform, Quantity = d.Quantity, DueOn = d.DueOn, Description = d.Description }).ToList()
+    }.Padded();
+
+    public OfferTermsForm Padded()
+    {
+        while (Deliverables.Count < Math.Min(OfferTerms.MaxDeliverables, Math.Max(Rows, Deliverables.Count + 1))) Deliverables.Add(new DeliverableRowForm());
+        return this;
+    }
+}
+
+/// <summary>A campaign owner's first offer to a creator (from the creator's directory profile).</summary>
+public sealed class ProposeForm : OfferTermsForm
 {
     [Required] public Guid CampaignId { get; set; }
     [Required] public Guid CreatorId { get; set; }
-    [Required, StringLength(3000), Display(Name = "Scope and deliverables")] public string? Pitch { get; set; } = "";
-    [Range(typeof(decimal), "0.001", "999999999"), Display(Name = "Proposed fee (TND)")] public decimal Fee { get; set; }
-}
-
-public sealed class OfferForm
-{
-    [Required, StringLength(3000)] public string? Pitch { get; set; } = "";
-    [Range(typeof(decimal), "0.001", "999999999"), Display(Name = "Your fee (TND)")] public decimal Fee { get; set; }
 }
 
 public sealed class InviteMemberForm

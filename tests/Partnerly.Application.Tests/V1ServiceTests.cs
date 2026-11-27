@@ -10,6 +10,7 @@ public sealed class V1ServiceTests(World w) : IClassFixture<World>
 
     private Task<T> Campaigns<T>(Func<CampaignService, Task<T>> f) => w.Call(f);
     private Task<T> Deals<T>(Func<PartnershipService, Task<T>> f) => w.Call(f);
+    private Task<T> Collabs<T>(Func<CollaborationService, Task<T>> f) => w.Call(f);
     private DateOnly Today => DateOnly.FromDateTime(w.Db.Clock.GetUtcNow().UtcDateTime);
 
     private async Task<Guid> Draft(ActorContext? owner = null)
@@ -30,7 +31,7 @@ public sealed class V1ServiceTests(World w) : IClassFixture<World>
         Assert.Equal(ResultStatus.NotFound, (await Campaigns(s => s.GetAsync(w.Creator, draft))).Status);
         Assert.DoesNotContain((await Campaigns(s => s.ListAsync(w.Creator, CampaignScope.Open))).Value!.Campaigns, c => c.Id == draft);
         Assert.Contains((await Campaigns(s => s.ListAsync(w.Brand, CampaignScope.Mine, CampaignStatus.Draft))).Value!.Campaigns, c => c.Id == draft);
-        Assert.Equal(ResultStatus.NotFound, (await Deals(s => s.ApplyAsync(w.Creator, draft, new ProposalTerms("Hello", 10m)))).Status);
+        Assert.Equal(ResultStatus.NotFound, (await Deals(s => s.ApplyAsync(w.Creator, draft, w.Terms(10m)))).Status);
     }
 
     [Fact]
@@ -65,7 +66,7 @@ public sealed class V1ServiceTests(World w) : IClassFixture<World>
     public async Task Owner_can_propose_to_a_creator_and_only_the_creator_decides()
     {
         var campaign = await w.NewCampaignAsync();
-        var request = new ProposeRequest(campaign, w.Creator.Workspace, "Two reels and stills.", 1200m);
+        var request = new ProposeRequest(campaign, w.Creator.Workspace, w.Terms(1200m));
         Assert.Equal(ResultStatus.Forbidden, (await Deals(s => s.ProposeAsync(w.BrandViewer, request))).Status);
         Assert.Equal(ResultStatus.NotFound, (await Deals(s => s.ProposeAsync(w.Outsider, request))).Status);
         // Not a creator: an id that is not a public creator workspace is not found.
@@ -85,11 +86,11 @@ public sealed class V1ServiceTests(World w) : IClassFixture<World>
         // The sender cannot accept its own latest terms.
         Assert.Equal(ResultStatus.ValidationFailed, (await w.Change(id, w.Brand, DealStage.Accepted)).Status);
         var creatorView = (await Deals(s => s.GetAsync(w.Creator, id))).Value!;
-        Assert.True(creatorView.CanDecide);
+        Assert.True(creatorView.CanAccept);
         Assert.False(creatorView.CanWithdraw);
-        await w.Move(id, w.Creator, DealStage.Accepted);
-        Assert.Contains((await Deals(s => s.CollaborationsAsync(w.Brand))).Value!, c => c.Id == id);
-        Assert.Contains((await Deals(s => s.CollaborationsAsync(w.Creator))).Value!, c => c.Id == id);
+        Assert.True((await w.Accept(id, w.Creator)).Succeeded);
+        Assert.Contains((await Collabs(s => s.ListAsync(w.Brand))).Value!, c => c.Id == id);
+        Assert.Contains((await Collabs(s => s.ListAsync(w.Creator))).Value!, c => c.Id == id);
     }
 
     [Fact]
@@ -100,7 +101,7 @@ public sealed class V1ServiceTests(World w) : IClassFixture<World>
         Assert.Equal(ResultStatus.ValidationFailed, (await w.Change(id, w.Brand, DealStage.Withdrawn)).Status);
         Assert.Equal(ResultStatus.Forbidden, (await w.Change(id, Without(w.Creator, Permissions.ProposalSend), DealStage.Withdrawn)).Status);
         Assert.Equal(ResultStatus.NotFound, (await w.Change(id, w.Outsider, DealStage.Withdrawn)).Status);
-        await w.Move(id, w.Creator, DealStage.Withdrawn);
+        Assert.True((await w.Change(id, w.Creator, DealStage.Withdrawn)).Succeeded);
         Assert.Contains((await Deals(s => s.ListAsync(w.Brand, ProposalFilter.Declined))).Value!, p => p.Id == id && p.Stage == DealStage.Withdrawn);
         // A withdrawn offer can no longer be accepted.
         Assert.Equal(ResultStatus.ValidationFailed, (await w.Change(id, w.Brand, DealStage.Accepted)).Status);
@@ -110,10 +111,10 @@ public sealed class V1ServiceTests(World w) : IClassFixture<World>
     public async Task Accept_and_counter_with_a_stale_revision_conflict()
     {
         var id = await w.NewDealAsync();
-        var stale = await w.Revision(id);
-        Assert.True((await Deals(s => s.CounterAsync(w.Brand, id, stale, new ProposalTerms("Five stills.", 700m)))).Succeeded);
-        Assert.Equal(ResultStatus.Conflict, (await Deals(s => s.ChangeStageAsync(w.Creator, id, DealStage.Accepted, null, stale))).Status);
-        Assert.Equal(ResultStatus.Conflict, (await Deals(s => s.CounterAsync(w.Creator, id, stale, new ProposalTerms("Six.", 800m)))).Status);
+        var stale = await w.Details(id);
+        Assert.True((await Deals(s => s.CounterAsync(w.Brand, id, stale.VersionNo, stale.Revision, w.Terms(700m)))).Succeeded);
+        Assert.Equal(ResultStatus.Conflict, (await Deals(s => s.AcceptAsync(w.Creator, id, stale.VersionNo, stale.Revision))).Status);
+        Assert.Equal(ResultStatus.Conflict, (await Deals(s => s.CounterAsync(w.Creator, id, stale.VersionNo, stale.Revision, w.Terms(800m)))).Status);
         var versions = (await Deals(s => s.GetAsync(w.Creator, id))).Value!.Versions;
         Assert.Equal(2, versions.Count);
         Assert.Equal(700m, versions[^1].Fee);
@@ -139,17 +140,16 @@ public sealed class V1ServiceTests(World w) : IClassFixture<World>
     {
         var open = await w.NewDealAsync();
         var running = await w.NewDealAsync(DealStage.Accepted);
-        Assert.Equal(ResultStatus.NotFound, (await Deals(s => s.CollaborationAsync(w.Brand, open))).Status);
-        Assert.Equal(ResultStatus.NotFound, (await Deals(s => s.CollaborationAsync(w.Outsider, running))).Status);
-        Assert.Equal(ResultStatus.Forbidden, (await Deals(s => s.CollaborationsAsync(w.BrandFinance))).Status);
-        Assert.Equal(900m, (await Deals(s => s.CollaborationAsync(w.BrandViewer, running))).Value!.Fee);
+        Assert.Equal(ResultStatus.NotFound, (await Collabs(s => s.GetAsync(w.Brand, open))).Status);
+        Assert.Equal(ResultStatus.NotFound, (await Collabs(s => s.GetAsync(w.Outsider, running))).Status);
+        Assert.Equal(ResultStatus.Forbidden, (await Collabs(s => s.ListAsync(w.BrandFinance))).Status);
+        Assert.Equal(900m, (await Collabs(s => s.GetAsync(w.BrandViewer, running))).Value!.Agreement.Terms.Fee);
         // A role with collaboration.read but neither finance.read nor proposal.read never receives the fee.
-        var contentOnly = Without(Without(w.BrandViewer, Permissions.ProposalRead), Permissions.FinanceRead);
-        var masked = (await Deals(s => s.CollaborationAsync(contentOnly, running))).Value!;
-        Assert.Equal(0m, masked.Fee);
-        Assert.False(masked.CanSeeFee);
-        Assert.Empty(masked.Versions);
-        Assert.All((await Deals(s => s.CollaborationsAsync(contentOnly))).Value!, c => Assert.Equal(0m, c.Fee));
+        var masked = (await Collabs(s => s.GetAsync(w.BrandContent, running))).Value!;
+        Assert.Equal(0m, masked.Agreement.Terms.Fee);
+        Assert.False(masked.CanSeeMoney);
+        Assert.Empty(masked.Obligations);
+        Assert.All((await Collabs(s => s.ListAsync(w.BrandContent))).Value!, c => Assert.Equal(0m, c.Fee));
     }
 
     [Fact]

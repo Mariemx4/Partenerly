@@ -1,5 +1,7 @@
 @model Partnerly.Web.Controllers.ProfilePage
+@inject TimeProvider Clock
 @{
+    OfferTermsForm blankTerms = OfferTermsForm.Blank<ProposeForm>(DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime));
     var d = Model.Details;
     var p = d.Profile;
     ViewData["Title"] = p.Name;
@@ -26,8 +28,7 @@
                     <label>Campaign<select name="CampaignId" required>
                         @foreach (var c in Model.Proposable) { <option value="@c.Id">@c.Title</option> }
                     </select></label>
-                    <label>Scope and deliverables<textarea name="Pitch" rows="4" maxlength="3000" required></textarea></label>
-                    <label>Proposed fee (TND)<input name="Fee" type="number" min="0.001" max="999999999" step="0.001" required /></label>
+                    <partial name="_OfferTerms" model="blankTerms" />
                     <button class="btn" type="submit">Send proposal</button>
                 </form>
             </ui-dialog>

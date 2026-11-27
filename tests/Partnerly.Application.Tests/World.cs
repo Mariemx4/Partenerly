@@ -60,34 +60,55 @@ public sealed class World : IAsyncLifetime
         return result.Value;
     }
 
-    /// <summary>A proposal from the creator, moved forward to <paramref name="stage"/> by the right parties.</summary>
-    public async Task<Guid> NewDealAsync(DealStage stage = DealStage.Proposed)
+    public DateOnly Today => DateOnly.FromDateTime(Db.Clock.GetUtcNow().UtcDateTime);
+
+    /// <summary>Full terms: two deliverables, a deposit and an optional expiry, relative to the test clock.</summary>
+    public OfferTerms Terms(decimal fee = 900m, decimal deposit = 50m, int revisions = 2, DateOnly? expires = null, string message = "Six stills and a reel.") =>
+        new(fee, Today.AddDays(2), Today.AddDays(20), "Organic social", 90, deposit, revisions, message, expires,
+            [new DeliverableSpec("Reel", "Instagram", 1, Today.AddDays(10)), new DeliverableSpec("Photo set", "Instagram", 6, Today.AddDays(12))]);
+
+    /// <summary>An application from the creator (version 1); with <see cref="DealStage.Accepted"/> the brand accepts it.</summary>
+    public async Task<Guid> NewDealAsync(DealStage stage = DealStage.Proposed, OfferTerms? terms = null)
     {
         var campaign = await NewCampaignAsync();
-        var applied = await Call<PartnershipService, Result<Guid>>(s => s.ApplyAsync(Creator, campaign, new ProposalTerms("Six stills and a reel.", 900m)));
+        var applied = await Call<PartnershipService, Result<Guid>>(s => s.ApplyAsync(Creator, campaign, terms ?? Terms()));
         Assert.True(applied.Succeeded, applied.Message);
         var id = applied.Value;
-        if (stage == DealStage.Proposed) return id;
-        await Move(id, Brand, DealStage.Accepted);
-        if (stage == DealStage.Accepted) return id;
-        await Move(id, Creator, DealStage.Submitted, "https://example.test/work");
-        if (stage == DealStage.Submitted) return id;
-        await Move(id, Brand, DealStage.Completed);
+        if (stage == DealStage.Accepted) Assert.True((await Accept(id, Brand)).Succeeded);
         return id;
     }
 
-    public async Task Move(Guid id, ActorContext actor, DealStage next, string? url = null)
+    public Task<PartnershipDetails> Details(Guid id) =>
+        Call<PartnershipService, PartnershipDetails>(async s => (await s.GetAsync(Brand, id)).Value!);
+
+    /// <summary>Accepts the latest version as <paramref name="actor"/>.</summary>
+    public async Task<Result> Accept(Guid id, ActorContext actor)
     {
-        var result = await Change(id, actor, next, url);
-        Assert.True(result.Succeeded, result.Message);
+        var d = await Details(id);
+        return await Call<PartnershipService, Result>(s => s.AcceptAsync(actor, id, d.VersionNo, d.Revision));
     }
 
-    public async Task<Result> Change(Guid id, ActorContext actor, DealStage next, string? url = null)
+    /// <summary>Accepted → <see cref="Accept"/>; Declined/Withdrawn → ChangeStageAsync.</summary>
+    public async Task<Result> Change(Guid id, ActorContext actor, DealStage next)
     {
-        var details = await Call<PartnershipService, Result<PartnershipDetails>>(s => s.GetAsync(Brand, id));
-        return await Call<PartnershipService, Result>(s => s.ChangeStageAsync(actor, id, next, url, details.Value!.Revision));
+        if (next == DealStage.Accepted) return await Accept(id, actor);
+        var d = await Details(id);
+        return await Call<PartnershipService, Result>(s => s.ChangeStageAsync(actor, id, next, d.Revision));
     }
 
-    public async Task<int> Revision(Guid id) =>
-        (await Call<PartnershipService, Result<PartnershipDetails>>(s => s.GetAsync(Brand, id))).Value!.Revision;
+    public async Task<Result> Counter(Guid id, ActorContext actor, OfferTerms? terms = null)
+    {
+        var d = await Details(id);
+        return await Call<PartnershipService, Result>(s => s.CounterAsync(actor, id, d.VersionNo, d.Revision, terms ?? Terms(800m)));
+    }
+
+    public async Task<int> Revision(Guid id) => (await Details(id)).Revision;
+
+    public Task<CollaborationDetails> Collaboration(Guid id, ActorContext? actor = null) =>
+        Call<CollaborationService, CollaborationDetails>(async s =>
+        {
+            var r = await s.GetAsync(actor ?? Brand, id);
+            Assert.True(r.Succeeded, r.Status.ToString());
+            return r.Value!;
+        });
 }

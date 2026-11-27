@@ -35,7 +35,7 @@
         <a class="btn green" asp-controller="Partnerships" asp-action="Details" asp-route-id="@n.ProposalId">Review offer →</a>
         break;
     case NextStepKind.SubmitWork:
-        <h2>Your work for @n.PartnerName is due.</h2><p>@n.CampaignTitle · Submit the deliverable link for review.</p>
+        <h2>Your work for @n.PartnerName is due.</h2><p>@n.CampaignTitle · Submit the next deliverable for review.</p>
         <a class="btn green" asp-controller="Collaborations" asp-action="Details" asp-route-id="@n.ProposalId">Open workspace →</a>
         break;
     case NextStepKind.PublishCampaign:
@@ -54,7 +54,7 @@
         <h2>Your action center</h2>
         @if (Model.CanSeeCollaborations)
         {
-            <line-row name="@(creator ? "Submit your work" : "Review content")" detail="@(creator ? $"{Model.ToSubmit} collaboration(s) waiting for a deliverable" : $"{Model.ToReview} submission(s) to approve or send back")"><a class="btn text" asp-controller="Collaborations" asp-action="Index">Open</a></line-row>
+            <line-row name="@(creator ? "Submit your work" : "Review content")" detail="@(creator ? $"{Model.ToSubmit} deliverable(s) waiting for your work" : $"{Model.ToReview} submission(s) to approve or send back")"><a class="btn text" asp-controller="Collaborations" asp-action="Index">Open</a></line-row>
         }
         @if (Model.CanSeeProposals)
         {
@@ -65,7 +65,7 @@
         {
             <div class="gap"></div>
             <div class="row between"><h2>Active collaborations</h2><a class="btn text" asp-controller="Collaborations" asp-action="Index">View all</a></div>
-            <partial name="_CollabTable" model='(Model.Active, Model.CanSeeMoney, "Collaborations")' />
+            <partial name="_CollabTable" model="(Model.Active, Model.CanSeeMoney)" />
         }
     </div>
     <div class="rail">

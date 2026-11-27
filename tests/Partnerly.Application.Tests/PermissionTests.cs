@@ -12,6 +12,7 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
     private Task<T> Campaigns<T>(Func<CampaignService, Task<T>> f) => w.Call(f);
     private Task<T> Deals<T>(Func<PartnershipService, Task<T>> f) => w.Call(f);
     private Task<T> Records<T>(Func<RecordsService, Task<T>> f) => w.Call(f);
+    private Task<T> Collabs<T>(Func<CollaborationService, Task<T>> f) => w.Call(f);
 
     [Fact]
     public async Task Campaign_read()
@@ -46,7 +47,7 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
     public async Task Application_send()
     {
         var id = await w.NewCampaignAsync();
-        var terms = new ProposalTerms("Pitch", 100m);
+        var terms = w.Terms(100m);
         Assert.Equal(ResultStatus.Forbidden, (await Deals(s => s.ApplyAsync(w.Outsider, id, terms))).Status);
         Assert.True((await Deals(s => s.ApplyAsync(w.Agency, id, terms))).Succeeded);
         Assert.True((await Deals(s => s.ApplyAsync(w.Creator, id, terms))).Succeeded);
@@ -69,14 +70,17 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
     public async Task Proposal_send_counteroffer()
     {
         var id = await w.NewDealAsync();
-        var rev = await w.Revision(id);
-        var terms = new ProposalTerms("Fewer stills", 800m);
-        Assert.Equal(ResultStatus.Forbidden, (await Deals(s => s.CounterAsync(w.BrandViewer, id, rev, terms))).Status);
-        Assert.Equal(ResultStatus.NotFound, (await Deals(s => s.CounterAsync(w.Outsider, id, rev, terms))).Status);
-        Assert.True((await Deals(s => s.CounterAsync(w.Brand, id, rev, terms))).Succeeded);
-        // The author of the latest terms cannot counter again, and a stale revision is a conflict.
-        Assert.Equal(ResultStatus.ValidationFailed, (await Deals(s => s.CounterAsync(w.Brand, id, rev + 1, terms))).Status);
-        Assert.Equal(ResultStatus.Conflict, (await Deals(s => s.CounterAsync(w.Creator, id, rev, terms))).Status);
+        var d = await w.Details(id);
+        var terms = w.Terms(800m);
+        Assert.Equal(ResultStatus.Forbidden, (await Deals(s => s.CounterAsync(w.BrandViewer, id, d.VersionNo, d.Revision, terms))).Status);
+        Assert.Equal(ResultStatus.NotFound, (await Deals(s => s.CounterAsync(w.Outsider, id, d.VersionNo, d.Revision, terms))).Status);
+        Assert.True((await Deals(s => s.CounterAsync(w.Brand, id, d.VersionNo, d.Revision, terms))).Succeeded);
+        var after = await w.Details(id);
+        Assert.Equal(2, after.VersionNo);
+        // The author of the latest terms cannot counter again; a stale revision or version is a conflict.
+        Assert.Equal(ResultStatus.ValidationFailed, (await Deals(s => s.CounterAsync(w.Brand, id, after.VersionNo, after.Revision, terms))).Status);
+        Assert.Equal(ResultStatus.Conflict, (await Deals(s => s.CounterAsync(w.Creator, id, d.VersionNo, d.Revision, terms))).Status);
+        Assert.Equal(ResultStatus.Conflict, (await Deals(s => s.CounterAsync(w.Creator, id, d.VersionNo, after.Revision, terms))).Status);
     }
 
     [Fact]
@@ -88,27 +92,6 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
         // The creator made the latest offer and cannot accept it.
         Assert.Equal(ResultStatus.ValidationFailed, (await w.Change(id, w.Creator, DealStage.Accepted)).Status);
         Assert.True((await w.Change(id, w.Brand, DealStage.Accepted)).Succeeded);
-    }
-
-    [Fact]
-    public async Task Content_submit()
-    {
-        var id = await w.NewDealAsync(DealStage.Accepted);
-        Assert.Equal(ResultStatus.Forbidden, (await w.Change(id, w.Brand, DealStage.Submitted, "https://example.test/x")).Status);
-        Assert.Equal(ResultStatus.Forbidden, (await w.Change(id, Without(w.Creator, Permissions.ContentSubmit), DealStage.Submitted, "https://example.test/x")).Status);
-        Assert.Equal(ResultStatus.ValidationFailed, (await w.Change(id, w.Creator, DealStage.Submitted, "http://insecure.test/x")).Status);
-        Assert.True((await w.Change(id, w.Creator, DealStage.Submitted, "https://example.test/x")).Succeeded);
-    }
-
-    [Fact]
-    public async Task Collaboration_complete_and_content_approve()
-    {
-        var id = await w.NewDealAsync(DealStage.Submitted);
-        Assert.Equal(ResultStatus.Forbidden, (await w.Change(id, w.BrandMarketing, DealStage.Completed)).Status);
-        Assert.Equal(ResultStatus.Forbidden, (await w.Change(id, w.BrandViewer, DealStage.Accepted)).Status);
-        Assert.True((await w.Change(id, w.BrandMarketing, DealStage.Accepted)).Succeeded); // request changes
-        await w.Move(id, w.Creator, DealStage.Submitted, "https://example.test/v2");
-        Assert.True((await w.Change(id, w.Brand, DealStage.Completed)).Succeeded);
     }
 
     [Fact]
@@ -139,36 +122,28 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
     public async Task Finance_read()
     {
         var id = await w.NewDealAsync(DealStage.Accepted);
-        Assert.Contains((await Records(s => s.FinanceAsync(w.BrandFinance))).Value!, p => p.Id == id);
+        Assert.Contains((await Records(s => s.FinanceAsync(w.BrandFinance))).Value!.Rows, r => r.CollaborationId == id);
         Assert.Equal(ResultStatus.Forbidden, (await Records(s => s.FinanceAsync(w.BrandViewer))).Status);
+        Assert.DoesNotContain((await Records(s => s.FinanceAsync(w.Outsider))).Value!.Rows, r => r.CollaborationId == id);
     }
 
     [Fact]
     public async Task Payment_report_and_confirm()
     {
         var id = await w.NewDealAsync(DealStage.Accepted);
-        Assert.Equal(ResultStatus.Forbidden, (await Records(s => s.RecordPaymentAsync(w.BrandMarketing, id, 0))).Status);
-        Assert.Equal(ResultStatus.Forbidden, (await Records(s => s.RecordPaymentAsync(Without(w.BrandFinance, Permissions.PaymentReport), id, 0))).Status);
-        Assert.Equal(ResultStatus.NotFound, (await Records(s => s.RecordPaymentAsync(w.Outsider, id, 0))).Status);
+        var deposit = (await w.Collaboration(id)).Obligations.Single(o => o.Kind == ObligationKind.Deposit);
+        Assert.Equal(ResultStatus.Forbidden, (await Collabs(s => s.RecordPaymentAsync(w.BrandMarketing, deposit.Id, 0))).Status);
+        Assert.Equal(ResultStatus.Forbidden, (await Collabs(s => s.RecordPaymentAsync(Without(w.BrandFinance, Permissions.PaymentReport), deposit.Id, 0))).Status);
+        Assert.Equal(ResultStatus.NotFound, (await Collabs(s => s.RecordPaymentAsync(w.Outsider, deposit.Id, 0))).Status);
         // The payee cannot confirm before the payer reports.
-        Assert.Equal(ResultStatus.ValidationFailed, (await Records(s => s.RecordPaymentAsync(w.Creator, id, w.Revision(id).Result))).Status);
-        Assert.True((await Records(s => s.RecordPaymentAsync(w.BrandFinance, id, w.Revision(id).Result))).Succeeded);
-        Assert.Equal(ResultStatus.Forbidden, (await Records(s => s.RecordPaymentAsync(Without(w.Creator, Permissions.PaymentConfirm), id, w.Revision(id).Result))).Status);
-        Assert.True((await Records(s => s.RecordPaymentAsync(w.Creator, id, w.Revision(id).Result))).Succeeded);
-        var row = (await Records(s => s.FinanceAsync(w.Creator))).Value!.Single(p => p.Id == id);
-        Assert.Equal(TransferState.Confirmed, row.Transfer);
-        Assert.Equal("TND", row.Currency);
-    }
-
-    [Fact]
-    public async Task Review_write()
-    {
-        var id = await w.NewDealAsync(DealStage.Completed);
-        var review = new ReviewRequest(5, "Lovely work");
-        Assert.Equal(ResultStatus.Forbidden, (await Records(s => s.ReviewAsync(w.BrandViewer, id, review))).Status);
-        Assert.Equal(ResultStatus.NotFound, (await Records(s => s.ReviewAsync(w.Outsider, id, review))).Status);
-        Assert.True((await Records(s => s.ReviewAsync(w.Brand, id, review))).Succeeded);
-        Assert.Equal(ResultStatus.Conflict, (await Records(s => s.ReviewAsync(w.BrandMarketing with { Permissions = w.Brand.Permissions }, id, review))).Status);
+        Assert.Equal(ResultStatus.ValidationFailed, (await Collabs(s => s.RecordPaymentAsync(w.Creator, deposit.Id, 0))).Status);
+        Assert.True((await Collabs(s => s.RecordPaymentAsync(w.BrandFinance, deposit.Id, 0))).Succeeded);
+        Assert.Equal(ResultStatus.Forbidden, (await Collabs(s => s.RecordPaymentAsync(Without(w.Creator, Permissions.PaymentConfirm), deposit.Id, 1))).Status);
+        Assert.True((await Collabs(s => s.RecordPaymentAsync(w.Creator, deposit.Id, 1))).Succeeded);
+        // Confirming twice is harmless.
+        Assert.True((await Collabs(s => s.RecordPaymentAsync(w.Creator, deposit.Id, 1))).Succeeded);
+        var row = (await Records(s => s.FinanceAsync(w.Creator))).Value!.Rows.Single(r => r.ObligationId == deposit.Id);
+        Assert.Equal((ObligationStatus.Paid, 450m, "TND"), (row.Status, row.Amount, row.Currency));
     }
 
     [Fact]

@@ -9,7 +9,7 @@ public enum NextStepKind { ReviewWork, AnswerOffer, SubmitWork, FindPartners, Pu
 public sealed record NextStep(NextStepKind Kind, Guid? ProposalId, string? CampaignTitle, string? PartnerName);
 public sealed record OverviewDto(CurrentWorkspaceDto Workspace, int Briefs, int Deals, int Unread, IReadOnlyList<ProposalSummary> Recent,
     int ActiveCollaborations, IReadOnlyList<MoneyTotal> Agreed, int AwaitingResponse, int ToReview, int ToSubmit, NextStep Next,
-    IReadOnlyList<MeetingDto> Upcoming, IReadOnlyList<ProposalSummary> Active, bool CanSeeMoney, bool CanSeeProposals, bool CanSeeCollaborations,
+    IReadOnlyList<MeetingDto> Upcoming, IReadOnlyList<CollaborationSummary> Active, bool CanSeeMoney, bool CanSeeProposals, bool CanSeeCollaborations,
     bool CanSeeCalendar);
 public sealed record MoneyTotal(decimal Amount, string Currency);
 public sealed record WorkspaceProfileDto(string Name, string City, string Specialty, string Bio, bool Listed);
@@ -69,25 +69,32 @@ public sealed class WorkspaceService
         var canCollab = actor.Has(Permissions.CollaborationRead);
         var canMoney = actor.Has(Permissions.FinanceRead) || canRead;
         var deals = canRead ? await visible.CountAsync() : 0;
-        var recent = canRead ? await PartnershipQueries.Summaries(visible.OrderByDescending(p => p.CreatedUtc).Take(5), ws).ToListAsync() : [];
+        var now = clock.GetUtcNow().UtcDateTime;
+        var recent = canRead ? await PartnershipQueries.Summaries(visible.OrderByDescending(p => p.CreatedUtc).Take(5), ws, now).ToListAsync() : [];
         var unread = await data.Notifications.CountAsync(n => n.RecipientId == ws && !n.IsRead);
 
-        var running = visible.Where(p => p.Stage == DealStage.Accepted || p.Stage == DealStage.Submitted);
-        var active = canCollab ? await PartnershipQueries.Summaries(running.OrderByDescending(p => p.CreatedUtc).Take(6), ws).ToListAsync() : [];
+        var collaborations = CollaborationQueries.VisibleTo(data, ws);
+        var running = collaborations.Where(c => c.Status == CollaborationStatus.InProgress);
+        var active = canCollab ? await CollaborationQueries.Summaries(data, running.OrderByDescending(c => c.CreatedUtc).Take(6), ws).ToListAsync() : [];
+        if (!canMoney) active = active.Select(a => a with { Fee = 0 }).ToList();
         var activeCount = canCollab ? await running.CountAsync() : 0;
+        // Agreed money comes from the accepted agreements of non-cancelled collaborations.
         var agreed = canMoney
-            ? (await visible.Where(p => p.Stage == DealStage.Accepted || p.Stage == DealStage.Submitted || p.Stage == DealStage.Completed)
-                .GroupBy(p => p.Currency).Select(g => new { g.Key, Sum = g.Sum(p => p.Fee) }).ToListAsync())
+            ? (await data.Agreements.Where(a => collaborations.Any(c => c.Id == a.CollaborationId && c.Status != CollaborationStatus.Cancelled))
+                .GroupBy(a => a.Version.Currency).Select(g => new { g.Key, Sum = g.Sum(a => a.Version.Fee) }).ToListAsync())
                 .Select(g => new MoneyTotal(g.Sum, g.Key)).OrderBy(g => g.Currency).ToList()
             : [];
         var awaiting = canRead
-            ? await visible.CountAsync(p => p.Stage == DealStage.Proposed && (p.OwnerMadeLatestOffer ? p.CreatorId == ws : p.Campaign.OwnerId == ws))
+            ? await visible.CountAsync(p => p.Stage == DealStage.Proposed && (p.ExpiresUtc == null || p.ExpiresUtc > now)
+                && (p.OwnerMadeLatestOffer ? p.CreatorId == ws : p.Campaign.OwnerId == ws))
             : 0;
-        var toReview = canCollab ? await visible.CountAsync(p => p.Stage == DealStage.Submitted && p.Campaign.OwnerId == ws) : 0;
-        var toSubmit = canCollab ? await visible.CountAsync(p => p.Stage == DealStage.Accepted && p.CreatorId == ws) : 0;
+        var liveDeliverables = data.Deliverables.Where(d => d.Collaboration.Status == CollaborationStatus.InProgress);
+        var toReview = canCollab ? await liveDeliverables.CountAsync(d => d.Status == DeliverableStatus.Submitted && d.Collaboration.OwnerId == ws) : 0;
+        var toSubmit = canCollab
+            ? await liveDeliverables.CountAsync(d => (d.Status == DeliverableStatus.Pending || d.Status == DeliverableStatus.ChangesRequested) && d.Collaboration.CreatorId == ws)
+            : 0;
 
-        var next = await NextStepAsync(actor, visible, canRead, canCollab);
-        var now = clock.GetUtcNow().UtcDateTime;
+        var next = await NextStepAsync(actor, visible, canRead, canCollab, now);
         var upcoming = actor.Has(Permissions.CalendarRead)
             ? await data.Meetings.AsNoTracking().Where(m => (m.Proposal.CreatorId == ws || m.Proposal.Campaign.OwnerId == ws) && m.StartsUtc >= now)
                 .OrderBy(m => m.StartsUtc).Take(3).Select(m => new MeetingDto(m.ProposalId, m.Subject, m.Proposal.Campaign.Title, m.StartsUtc)).ToListAsync()
@@ -97,19 +104,23 @@ public sealed class WorkspaceService
     }
 
     /// <summary>The single most useful next action, in the prototype's "next priority" card.</summary>
-    private async Task<NextStep> NextStepAsync(ActorContext actor, IQueryable<Proposal> visible, bool canRead, bool canCollab)
+    private async Task<NextStep> NextStepAsync(ActorContext actor, IQueryable<Proposal> visible, bool canRead, bool canCollab, DateTime now)
     {
         var ws = actor.Workspace;
-        async Task<NextStep?> First(NextStepKind kind, IQueryable<Proposal> query) =>
-            await query.OrderBy(p => p.CreatedUtc)
-                .Select(p => new NextStep(kind, p.Id, p.Campaign.Title, p.Campaign.OwnerId == ws ? p.Creator.Name : p.Campaign.Owner.Name))
+        async Task<NextStep?> Work(NextStepKind kind, Func<IQueryable<Deliverable>, IQueryable<Deliverable>> filter) =>
+            await filter(data.Deliverables.Where(d => d.Collaboration.Status == CollaborationStatus.InProgress)).OrderBy(d => d.DueOn)
+                .Select(d => new NextStep(kind, d.CollaborationId, d.Collaboration.Proposal.Campaign.Title,
+                    d.Collaboration.OwnerId == ws ? d.Collaboration.Creator.Name : d.Collaboration.Owner.Name))
                 .FirstOrDefaultAsync();
-        if (canCollab && await First(NextStepKind.ReviewWork, visible.Where(p => p.Stage == DealStage.Submitted && p.Campaign.OwnerId == ws)) is { } review)
+        if (canCollab && await Work(NextStepKind.ReviewWork, q => q.Where(d => d.Status == DeliverableStatus.Submitted && d.Collaboration.OwnerId == ws)) is { } review)
             return review;
-        if (canRead && await First(NextStepKind.AnswerOffer, visible.Where(p => p.Stage == DealStage.Proposed
-                && (p.OwnerMadeLatestOffer ? p.CreatorId == ws : p.Campaign.OwnerId == ws))) is { } answer)
+        if (canRead && await visible.Where(p => p.Stage == DealStage.Proposed && (p.ExpiresUtc == null || p.ExpiresUtc > now)
+                    && (p.OwnerMadeLatestOffer ? p.CreatorId == ws : p.Campaign.OwnerId == ws)).OrderBy(p => p.CreatedUtc)
+                .Select(p => new NextStep(NextStepKind.AnswerOffer, p.Id, p.Campaign.Title, p.Campaign.OwnerId == ws ? p.Creator.Name : p.Campaign.Owner.Name))
+                .FirstOrDefaultAsync() is { } answer)
             return answer;
-        if (canCollab && await First(NextStepKind.SubmitWork, visible.Where(p => p.Stage == DealStage.Accepted && p.CreatorId == ws)) is { } submit)
+        if (canCollab && await Work(NextStepKind.SubmitWork, q => q.Where(d => (d.Status == DeliverableStatus.Pending || d.Status == DeliverableStatus.ChangesRequested)
+                && d.Collaboration.CreatorId == ws)) is { } submit)
             return submit;
         if (actor.Has(Permissions.CampaignCreate) && actor.WorkspaceType != WorkspaceType.Creator
             && !await data.Campaigns.AnyAsync(c => c.OwnerId == ws && c.IsOpen && !c.IsDraft))

@@ -23,6 +23,11 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<PlatformAdmin> IPartnerlyData.PlatformAdmins => Set<PlatformAdmin>();
     DbSet<CampaignGrant> IPartnerlyData.Grants => Set<CampaignGrant>();
     DbSet<OfferVersion> IPartnerlyData.OfferVersions => Set<OfferVersion>();
+    DbSet<OfferDeliverable> IPartnerlyData.OfferDeliverables => Set<OfferDeliverable>();
+    DbSet<Collaboration> IPartnerlyData.Collaborations => Set<Collaboration>();
+    DbSet<Agreement> IPartnerlyData.Agreements => Set<Agreement>();
+    DbSet<Deliverable> IPartnerlyData.Deliverables => Set<Deliverable>();
+    DbSet<PaymentObligation> IPartnerlyData.Obligations => Set<PaymentObligation>();
     DbSet<PartnershipMeeting> IPartnerlyData.Meetings => Set<PartnershipMeeting>();
     DbSet<PartnershipReview> IPartnerlyData.Reviews => Set<PartnershipReview>();
     DbSet<Campaign> IPartnerlyData.Campaigns => Set<Campaign>();
@@ -74,8 +79,88 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
         {
             o.HasOne<Proposal>().WithMany().HasForeignKey(x => x.ProposalId);
             o.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AuthorId);
+            o.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
             o.Property(x => x.Fee).HasPrecision(12, 3);
+            o.Property(x => x.DepositPct).HasPrecision(5, 2);
+            o.Property(x => x.UsageRights).HasMaxLength(OfferTerms.UsageMax);
             Currency(o.Property(x => x.Currency));
+            o.HasIndex(x => new { x.ProposalId, x.VersionNo }).IsUnique();
+            o.HasMany(x => x.Deliverables).WithOne().HasForeignKey(x => x.OfferVersionId);
+            o.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_OfferVersions_Fee", "\"Fee\" >= 0");
+                t.HasCheckConstraint("CK_OfferVersions_Deposit", "\"DepositPct\" BETWEEN 0 AND 100");
+                t.HasCheckConstraint("CK_OfferVersions_Dates", "\"EndsOn\" >= \"StartsOn\"");
+                t.HasCheckConstraint("CK_OfferVersions_Revisions", "\"RevisionLimit\" >= 0");
+            });
+        });
+        model.Entity<OfferDeliverable>(d =>
+        {
+            d.ToTable("OfferDeliverables", t => t.HasCheckConstraint("CK_OfferDeliverables_Quantity", "\"Quantity\" > 0"));
+            d.Property(x => x.Type).HasMaxLength(32);
+            d.Property(x => x.Platform).HasMaxLength(32);
+            d.Property(x => x.Description).HasMaxLength(OfferTerms.DescriptionMax);
+            d.HasIndex(x => new { x.OfferVersionId, x.Position }).IsUnique();
+        });
+        model.Entity<Collaboration>(c =>
+        {
+            c.ToTable("Collaborations");
+            // Shares the id of the initial proposal: one collaboration per accepted negotiation.
+            c.HasOne(x => x.Proposal).WithOne().HasForeignKey<Collaboration>(x => x.Id);
+            c.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne(x => x.Creator).WithMany().HasForeignKey(x => x.CreatorId).OnDelete(DeleteBehavior.Restrict);
+            c.Property(x => x.Status).HasConversion(Snake<CollaborationStatus>()).HasMaxLength(16);
+            c.Property(x => x.Revision).IsConcurrencyToken();
+            c.HasIndex(x => new { x.OwnerId, x.Status });
+            c.HasIndex(x => new { x.CreatorId, x.Status });
+        });
+        model.Entity<Agreement>(a =>
+        {
+            a.ToTable("Agreements");
+            a.HasOne<Collaboration>().WithMany().HasForeignKey(x => x.CollaborationId);
+            a.HasOne<Proposal>().WithMany().HasForeignKey(x => x.ProposalId).OnDelete(DeleteBehavior.Restrict);
+            a.HasOne(x => x.Version).WithMany().HasForeignKey(x => x.OfferVersionId).OnDelete(DeleteBehavior.Restrict);
+            a.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AcceptedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            a.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AcceptedByUserId).OnDelete(DeleteBehavior.Restrict);
+            // An exact version is accepted at most once, and a collaboration has one agreement per revision.
+            a.HasIndex(x => x.OfferVersionId).IsUnique();
+            a.HasIndex(x => x.ProposalId).IsUnique();
+            a.HasIndex(x => new { x.CollaborationId, x.RevisionNo }).IsUnique();
+        });
+        model.Entity<Deliverable>(d =>
+        {
+            d.ToTable("Deliverables", t => t.HasCheckConstraint("CK_Deliverables_Quantity", "\"Quantity\" > 0"));
+            d.HasOne(x => x.Collaboration).WithMany().HasForeignKey(x => x.CollaborationId);
+            d.HasOne<Agreement>().WithMany().HasForeignKey(x => x.AgreementId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<OfferDeliverable>().WithMany().HasForeignKey(x => x.SourceSpecId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Type).HasMaxLength(32);
+            d.Property(x => x.Platform).HasMaxLength(32);
+            d.Property(x => x.Description).HasMaxLength(OfferTerms.DescriptionMax);
+            d.Property(x => x.Status).HasConversion(Snake<DeliverableStatus>()).HasMaxLength(24);
+            d.Property(x => x.Revision).IsConcurrencyToken();
+            d.HasIndex(x => new { x.CollaborationId, x.DueOn });
+        });
+        model.Entity<PaymentObligation>(o =>
+        {
+            o.ToTable("PaymentObligations", t =>
+            {
+                t.HasCheckConstraint("CK_PaymentObligations_Amount", "\"Amount\" > 0");
+                t.HasCheckConstraint("CK_PaymentObligations_Parties", "\"PayerId\" <> \"PayeeId\"");
+            });
+            o.HasOne(x => x.Collaboration).WithMany().HasForeignKey(x => x.CollaborationId);
+            o.HasOne<Agreement>().WithMany().HasForeignKey(x => x.AgreementId).OnDelete(DeleteBehavior.Restrict);
+            o.HasOne<Workspace>().WithMany().HasForeignKey(x => x.PayerId).OnDelete(DeleteBehavior.Restrict);
+            o.HasOne<Workspace>().WithMany().HasForeignKey(x => x.PayeeId).OnDelete(DeleteBehavior.Restrict);
+            o.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ReportedByUserId).OnDelete(DeleteBehavior.Restrict);
+            o.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ConfirmedByUserId).OnDelete(DeleteBehavior.Restrict);
+            o.Property(x => x.Amount).HasPrecision(12, 3);
+            Currency(o.Property(x => x.Currency));
+            o.Property(x => x.Kind).HasConversion(Snake<ObligationKind>()).HasMaxLength(16);
+            o.Property(x => x.Status).HasConversion(Snake<ObligationStatus>()).HasMaxLength(16);
+            o.Property(x => x.Revision).IsConcurrencyToken();
+            o.HasIndex(x => new { x.AgreementId, x.Kind }).IsUnique();
+            o.HasIndex(x => new { x.PayerId, x.Status });
+            o.HasIndex(x => new { x.PayeeId, x.Status });
         });
         model.Entity<PartnershipReview>(r =>
         {
@@ -87,11 +172,11 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
         model.Entity<Proposal>(p =>
         {
             p.HasOne(x => x.Creator).WithMany().HasForeignKey(x => x.CreatorId);
-            p.Property(x => x.Transfer).HasConversion<string>();
             p.Property(x => x.Stage).HasConversion<string>();
             p.Property(x => x.Fee).HasPrecision(12, 3);
             Currency(p.Property(x => x.Currency));
-            // Both parties edit the same row (terms, stage, transfer); Revision rejects stale writes.
+            // Both parties decide on the same row (counteroffer, accept, decline); Revision rejects stale writes, so of two
+            // simultaneous decisions exactly one wins.
             p.Property(x => x.Revision).IsConcurrencyToken();
             p.HasIndex(x => new { x.CampaignId, x.CreatorId }).IsUnique();
         });
@@ -207,6 +292,13 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
 
     private static ValueConverter<T, string> Lower<T>() where T : struct, Enum =>
         new(v => v.ToString().ToLowerInvariant(), v => Enum.Parse<T>(v, true));
+
+    /// <summary>Enum ↔ snake_case text, as in the data dictionary ("InProgress" ↔ "in_progress").</summary>
+    private static ValueConverter<T, string> Snake<T>() where T : struct, Enum =>
+        new(v => ToSnake(v.ToString()), v => Enum.Parse<T>(v.Replace("_", ""), true));
+
+    private static string ToSnake(string name) =>
+        string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? "_" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
 
     private sealed class OwnedTransaction(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx) : IPartnerlyTransaction
     {

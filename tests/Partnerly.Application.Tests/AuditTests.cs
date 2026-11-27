@@ -54,12 +54,13 @@ public sealed class AuditTests(World w) : IClassFixture<World>
     public async Task Stage_changes_payments_switch_denials_moderation_and_admin_grants_are_audited()
     {
         var id = await w.NewDealAsync(DealStage.Accepted);
-        await w.Call<RecordsService, Result>(s => s.RecordPaymentAsync(w.BrandFinance, id, w.Revision(id).Result));
-        var stage = (await Entries(AuditActions.ProposalStageChanged)).Single(a => a.EntityId == id.ToString() && a.Details == "from=Proposed;to=Accepted");
+        var deposit = (await w.Collaboration(id)).Obligations.First();
+        await w.Call<CollaborationService, Result<Guid>>(s => s.RecordPaymentAsync(w.BrandFinance, deposit.Id, deposit.Revision));
+        var stage = (await Entries(AuditActions.ProposalStageChanged)).Single(a => a.EntityId == id.ToString() && a.Details == "from=Proposed;to=Accepted;version=1");
         Assert.Equal((w.Brand.UserId, w.Brand.WorkspaceId), (stage.UserId!.Value, stage.WorkspaceId!.Value));
-        var payment = (await Entries(AuditActions.PaymentRecorded)).Single(a => a.EntityId == id.ToString());
+        var payment = (await Entries(AuditActions.PaymentReported)).Single(a => a.EntityId == deposit.Id.ToString());
         Assert.Equal(w.BrandFinance.UserId, payment.UserId);
-        Assert.Contains("transfer=Reported", payment.Details);
+        Assert.Contains($"collaboration={id}", payment.Details);
 
         await w.Call<ActorResolver, Result<Guid>>(r => r.SwitchAsync(w.Agency.UserId, w.Outsider.Workspace, "192.0.2.1"));
         Assert.Contains(await Entries(AuditActions.WorkspaceSwitchDenied), a => a.UserId == w.Agency.UserId && a.IpAddress == "192.0.2.1");

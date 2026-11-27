@@ -89,9 +89,12 @@ public sealed class MigrationTests(LegacyDb legacy) : IClassFixture<LegacyDb>
         Assert.Equal("TND", campaign.Currency);
         var proposal = await Db.Data(d => d.Proposals.Include(p => p.Creator).SingleAsync());
         Assert.Equal("Lina Studio", proposal.Creator.Name);
-        Assert.Equal(DealStage.Completed, proposal.Stage);
-        Assert.Equal(TransferState.Reported, proposal.Transfer);
+        // V2a: the completed V1 deal is an accepted proposal with a completed collaboration; its reported transfer is kept.
+        Assert.Equal(DealStage.Accepted, proposal.Stage);
         Assert.Equal(3, proposal.Revision);
+        Assert.Equal(CollaborationStatus.Completed, await Db.Data(d => d.Collaborations.Where(c => c.Id == proposal.Id).Select(c => c.Status).SingleAsync()));
+        var obligation = await Db.Data(d => d.Obligations.SingleAsync());
+        Assert.Equal((ObligationKind.Balance, ObligationStatus.Reported, proposal.Fee), (obligation.Kind, obligation.Status, obligation.Amount));
         Assert.Equal(LegacyDb.Brand, await Db.Data(d => d.Messages.Select(m => m.SenderId).SingleAsync()));
         Assert.Equal(LegacyDb.Creator, await Db.Data(d => d.Notifications.Select(n => n.RecipientId).SingleAsync()));
         Assert.Equal(LegacyDb.Creator, await Db.Data(d => d.Reviews.Select(r => r.SubjectId).SingleAsync()));

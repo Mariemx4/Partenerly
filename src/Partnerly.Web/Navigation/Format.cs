@@ -20,17 +20,38 @@ public static class Fmt
     public static string DateTime(DateTime utc) => utc.ToString("d MMM · HH:mm", En) + " UTC";
     public static string Count(int value) => value.ToString("00", CultureInfo.InvariantCulture);
 
-    /// <summary>The prototype's status vocabulary for a partnership, as seen by one party.</summary>
+    /// <summary>The prototype's status vocabulary for a negotiation.</summary>
     public static string Stage(DealStage stage) => stage switch
     {
         DealStage.Proposed => "Proposed",
-        DealStage.Accepted => "In progress",
-        DealStage.Submitted => "Submitted",
-        DealStage.Completed => "Completed",
+        DealStage.Accepted => "Accepted",
         DealStage.Declined => "Declined",
         DealStage.Withdrawn => "Withdrawn",
         _ => stage.ToString()
     };
+
+    public static string Status(CollaborationStatus status) => status switch
+    {
+        CollaborationStatus.InProgress => "In progress",
+        _ => status.ToString()
+    };
+
+    public static string Status(DeliverableStatus status) => status switch
+    {
+        DeliverableStatus.ChangesRequested => "Changes requested",
+        _ => status.ToString()
+    };
+
+    public static string Status(ObligationStatus status) => status switch
+    {
+        ObligationStatus.Paid => "Paid",
+        _ => status.ToString()
+    };
+
+    /// <summary>Progress bar width class (the CSP forbids inline widths).</summary>
+    public static string ProgressClass(int percent) => percent >= 100 ? "w-100" : percent >= 75 ? "w-75" : percent >= 50 ? "w-50" : percent >= 25 ? "w-25" : "w-0";
+
+    public static string Usage(string rights, int days) => days > 0 ? $"{rights} · {days} days" : $"{rights} · duration not specified";
 
     public static string Status(CampaignStatus status) => status.ToString();
 

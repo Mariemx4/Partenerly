@@ -1,37 +1,49 @@
-@model IReadOnlyList<ProposalSummary>
+@model FinanceDto
 @inject CurrentActor Current
 @{
     var creator = Current.Actor?.WorkspaceType == WorkspaceType.Creator;
     ViewData["Title"] = creator ? "Earnings" : "Finances";
     ViewData["Nav"] = "finances";
-    var totals = Model.GroupBy(p => p.Currency).Select(g => new MoneyTotal(g.Sum(p => p.Fee), g.Key)).ToList();
-    var confirmed = Model.Where(p => p.Transfer == TransferState.Confirmed).GroupBy(p => p.Currency).Select(g => new MoneyTotal(g.Sum(p => p.Fee), g.Key)).ToList();
 }
-<page-head title="@(creator ? "Earnings." : "Finances.")" lead="Agreed fees and the external transfers reported and confirmed by both partners." />
+<page-head title="@(creator ? "Earnings." : "Finances.")" lead="Deposits and balances of every agreement, reported by the payer and confirmed by the payee." />
 <div class="metrics">
-    <stat-tile label="@(creator ? "Agreed earnings" : "Agreed spending")" value="@Fmt.Money(totals)" />
-    <stat-tile label="Confirmed transfers" value="@Fmt.Money(confirmed)" />
-    <stat-tile label="Awaiting transfer" value="@Model.Count(p => p.Transfer != TransferState.Confirmed).ToString("00")" />
+    <stat-tile label="@(creator ? "Expected" : "Committed")" value="@Fmt.Money(Model.Committed)" />
+    <stat-tile label="@(creator ? "Received" : "Paid")" value="@Fmt.Money(Model.Paid)" />
+    <stat-tile label="@(creator ? "Pending" : "Outstanding")" value="@Fmt.Money(Model.Outstanding)" />
 </div>
-@if (Model.Count == 0)
+@if (Model.Rows.Count == 0)
 {
-    <empty-state text="Accepted proposals will appear here." />
+    <empty-state text="Accepted agreements with a fee will appear here." />
 }
 else
 {
     <div class="table"><table>
-        <thead><tr><th>Collaboration</th><th>Payer → payee</th><th>Amount</th><th>Transfer</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+        <thead><tr><th>Collaboration</th><th>Record</th><th>Payer → payee</th><th>Amount</th><th>Due</th><th>Status</th><th><span class="visually-hidden">Action</span></th></tr></thead>
         <tbody>
-        @foreach (var p in Model)
+        @foreach (var r in Model.Rows)
         {
             <tr>
-                <td data-label="Collaboration"><b>@p.CampaignTitle</b></td>
-                <td data-label="Payer → payee">@p.OwnerName → @p.CreatorName</td>
-                <td data-label="Amount">@Fmt.Money(p.Fee, p.Currency)</td>
-                <td data-label="Transfer"><status-chip value="@p.Transfer.ToString()" /></td>
-                <td data-label="">@if (Current.Actor!.Has(Permissions.CollaborationRead)) { <a class="btn secondary" asp-controller="Collaborations" asp-action="Details" asp-route-id="@p.Id" asp-route-tab="payments">Open</a> }</td>
+                <td data-label="Collaboration"><b>@r.CampaignTitle</b></td>
+                <td data-label="Record">@r.Kind</td>
+                <td data-label="Payer → payee">@r.PayerName → @r.PayeeName</td>
+                <td data-label="Amount">@Fmt.Money(r.Amount, r.Currency)</td>
+                <td data-label="Due">@Fmt.Date(r.DueOn)</td>
+                <td data-label="Status"><status-chip value="@Fmt.Status(r.Status)" /></td>
+                <td data-label="">
+                    <div class="row">
+                    @if (r.CanReport || r.CanConfirm)
+                    {
+                        <form method="post" asp-action="Payment">
+                            <input type="hidden" name="obligationId" value="@r.ObligationId" /><input type="hidden" name="revision" value="@r.Revision" />
+                            <button class="btn secondary" type="submit">@(r.CanReport ? "Report transfer sent" : "Confirm receipt")</button>
+                        </form>
+                    }
+                    @if (Model.CanOpenCollaborations) { <a class="btn text" asp-controller="Collaborations" asp-action="Details" asp-route-id="@r.CollaborationId" asp-route-tab="payments">Open</a> }
+                    </div>
+                </td>
             </tr>
         }
         </tbody>
     </table></div>
 }
+<small>Partnerly records transfers made outside the platform. It never moves money.</small>

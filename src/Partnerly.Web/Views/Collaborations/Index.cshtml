@@ -1,4 +1,4 @@
-@model IReadOnlyList<ProposalSummary>
+@model IReadOnlyList<CollaborationSummary>
 @inject CurrentActor Current
 @{
     ViewData["Title"] = "Collaborations";
@@ -15,12 +15,12 @@
 }
 </div>
 <div class="gap"></div>
-<partial name="_CollabTable" model='(Model, money, "Collaborations")' />
+<partial name="_CollabTable" model="(Model, money)" />
 <div class="gap"></div>
 <div class="soft"><h2>Collaboration pipeline</h2>
     <div class="metrics">
-        <stat-tile label="In progress" value="@Model.Count(c => c.Stage == DealStage.Accepted).ToString()" />
-        <stat-tile label="In review" value="@Model.Count(c => c.Stage == DealStage.Submitted).ToString()" />
-        <stat-tile label="Completed" value="@Model.Count(c => c.Stage == DealStage.Completed).ToString()" />
+        <stat-tile label="In progress" value="@Model.Count(c => c.Status == CollaborationStatus.InProgress).ToString()" />
+        <stat-tile label="In review" value="@Model.Sum(c => c.InReview).ToString()" note="Submissions awaiting the brand" />
+        <stat-tile label="Completed" value="@Model.Count(c => c.Status == CollaborationStatus.Completed).ToString()" />
     </div>
 </div>

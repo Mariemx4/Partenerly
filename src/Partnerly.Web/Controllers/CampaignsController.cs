@@ -73,8 +73,8 @@ public sealed class CampaignsController(CampaignService campaigns, PartnershipSe
         After(await campaigns.CloseAsync(Actor, id), () => RedirectToAction(nameof(Details), new { id }));
 
     [HttpPost, RequirePermission(Permissions.ApplicationSend)]
-    public async Task<IActionResult> Apply(Guid id, OfferForm form) =>
-        After(await deals.ApplyAsync(Actor, id, new ProposalTerms(form.Pitch ?? "", form.Fee)),
+    public async Task<IActionResult> Apply(Guid id, OfferTermsForm form) =>
+        After(await deals.ApplyAsync(Actor, id, ModelState.IsValid ? form.ToTerms() : null),
             proposal => RedirectToAction("Details", "Partnerships", new { id = proposal }),
             () => RedirectToAction(nameof(Details), new { id }));
 }

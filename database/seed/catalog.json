@@ -122,7 +122,16 @@
       "CampaignId": "10370000-0000-4000-8000-000000000006",
       "CreatorId": "10370000-0000-4000-8000-000000000002",
       "Pitch": "I’ll follow the routine across seven mornings, with consistent framing and a warm, natural palette. Includes six edited stills and one vertical cut.",
-      "Fee": 1350
+      "Fee": 1350,
+      "DepositPct": 50,
+      "RevisionLimit": 1,
+      "UsageRights": "Organic social on the brand's own accounts",
+      "UsageDays": 90,
+      "DurationDays": 21,
+      "Deliverables": [
+        { "Type": "Reel", "Platform": "Instagram", "Quantity": 1, "DueInDays": 14 },
+        { "Type": "Photo set", "Platform": "Instagram", "Quantity": 6, "DueInDays": 10 }
+      ]
     }
   ],
   "Messages": [

@@ -18,7 +18,9 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
     private sealed record UserSeed(Guid Id, string Email, Guid? Workspace, string? Role);
     private sealed record AdminSeed(string Email, PlatformRole Role);
     private sealed record Brief(Guid Id, Guid OwnerId, string Title, string BriefText, decimal Budget, int DaysOpen);
-    private sealed record Offer(Guid Id, Guid CampaignId, Guid CreatorId, string Pitch, decimal Fee);
+    private sealed record OfferItem(string Type, string Platform, int Quantity, int DueInDays);
+    private sealed record Offer(Guid Id, Guid CampaignId, Guid CreatorId, string Pitch, decimal Fee, decimal DepositPct, int RevisionLimit,
+        string UsageRights, int UsageDays, int DurationDays, OfferItem[] Deliverables);
     private sealed record Message(Guid ProposalId, Guid SenderId, string Body, int HoursAgo);
     private sealed record Meeting(Guid ProposalId, string Subject, int DaysAhead);
     private sealed record Catalog(WorkspaceSeed[] Workspaces, UserSeed[] Users, AdminSeed[] PlatformAdmins,
@@ -90,14 +92,31 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
                     Deadline = DateOnly.FromDateTime(now).AddDays(brief.DaysOpen)
                 });
             await context.SaveChangesAsync();
+            // Each seeded offer is an application from the creator that the campaign owner accepted, through the same domain code.
+            var today = DateOnly.FromDateTime(now);
+            var accepted = new List<(Proposal Proposal, OfferVersion Version)>();
             foreach (var offer in catalog.Proposals)
             {
                 var campaign = await Db.Campaigns.FindAsync(offer.CampaignId) ?? throw new InvalidDataException("Unknown campaign.");
-                var proposal = new Proposal { Id = offer.Id, Campaign = campaign, CreatorId = offer.CreatorId, Pitch = offer.Pitch, Fee = offer.Fee };
-                proposal.Transition(campaign.OwnerId, DealStage.Accepted, null);
+                var terms = new OfferTerms(offer.Fee, today, today.AddDays(offer.DurationDays), offer.UsageRights, offer.UsageDays, offer.DepositPct,
+                    offer.RevisionLimit, offer.Pitch, null,
+                    offer.Deliverables.Select(d => new DeliverableSpec(d.Type, d.Platform, d.Quantity, today.AddDays(d.DueInDays))).ToList());
+                if (terms.Validate(today) is { } invalid) throw new InvalidDataException(invalid);
+                var (proposal, version) = Proposal.ApplicationFromCreator(offer.Id, campaign, offer.CreatorId, terms, null, now);
                 Db.Proposals.Add(proposal);
-                Db.OfferVersions.Add(new OfferVersion { ProposalId = offer.Id, AuthorId = offer.CreatorId, Fee = offer.Fee, Scope = offer.Pitch });
-                Db.Notifications.Add(new Notification { ProposalId = offer.Id, RecipientId = offer.CreatorId, Text = $"Your proposal for {campaign.Title} was accepted." });
+                Db.OfferVersions.Add(version);
+                accepted.Add((proposal, version));
+            }
+            await context.SaveChangesAsync();
+            foreach (var (proposal, version) in accepted)
+            {
+                proposal.Accept(proposal.OwnerId, version.VersionNo, now);
+                var created = AgreementFactory.Accept(proposal, version, proposal.OwnerId, null, now);
+                Db.Collaborations.Add(created.Collaboration);
+                Db.Agreements.Add(created.Agreement);
+                Db.Deliverables.AddRange(created.Deliverables);
+                Db.Obligations.AddRange(created.Obligations);
+                Db.Notifications.Add(new Notification { ProposalId = proposal.Id, RecipientId = proposal.CreatorId, Text = $"Your proposal for {proposal.Campaign.Title} was accepted." });
             }
             await context.SaveChangesAsync();
             foreach (var message in catalog.Messages)

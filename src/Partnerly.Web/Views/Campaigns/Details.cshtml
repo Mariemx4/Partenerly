@@ -1,5 +1,7 @@
 @model CampaignDetails
+@inject TimeProvider Clock
 @{
+    OfferTermsForm blankTerms = OfferTermsForm.Blank<OfferTermsForm>(DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime));
     var c = Model.Campaign;
     ViewData["Title"] = c.Title;
     ViewData["Nav"] = "campaigns";
@@ -42,8 +44,7 @@ else
             {
                 <ui-dialog label="Apply to campaign" title="@($"Apply to {c.Title}")" button="">
                     <form method="post" asp-action="Apply" asp-route-id="@c.Id">
-                        <label>Creative approach and deliverables<textarea name="Pitch" rows="4" required maxlength="3000"></textarea></label>
-                        <label>Proposed fee (@c.Currency)<input name="Fee" type="number" min="0.001" max="999999999" step="0.001" required /></label>
+                        <partial name="_OfferTerms" model="blankTerms" />
                         <button class="btn" type="submit">Send application</button>
                     </form>
                 </ui-dialog>

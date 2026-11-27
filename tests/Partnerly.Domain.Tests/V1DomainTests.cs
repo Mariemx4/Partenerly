@@ -14,21 +14,21 @@ public sealed class V1DomainTests
     [Fact]
     public void Owner_offer_lets_only_the_creator_decide_and_only_the_owner_withdraw()
     {
-        var deal = Proposal.OfferFromOwner(Guid.NewGuid(), NewCampaign(), Creator, "Scope", 500, DateTime.UtcNow);
+        var (deal, _) = Proposal.OfferFromOwner(Guid.NewGuid(), NewCampaign(), Creator, ProposalTests.Terms(500), null, DateTime.UtcNow);
         Assert.True(deal.MayDecide(Creator));
         Assert.False(deal.MayDecide(Owner));
-        Assert.Throws<WorkflowException>(() => deal.Transition(Owner, DealStage.Accepted, null));
-        Assert.Throws<WorkflowException>(() => deal.Transition(Creator, DealStage.Withdrawn, null));
-        deal.Transition(Owner, DealStage.Withdrawn, null);
+        Assert.Throws<WorkflowException>(() => deal.Accept(Owner, 1, DateTime.UtcNow));
+        Assert.Throws<WorkflowException>(() => deal.Withdraw(Creator, DateTime.UtcNow));
+        deal.Withdraw(Owner, DateTime.UtcNow);
         Assert.Equal(DealStage.Withdrawn, deal.Stage);
-        Assert.Throws<WorkflowException>(() => deal.Transition(Creator, DealStage.Accepted, null));
+        Assert.Throws<WorkflowException>(() => deal.Accept(Creator, 1, DateTime.UtcNow));
     }
 
     [Fact]
     public void Owner_cannot_offer_to_itself()
     {
         var campaign = NewCampaign();
-        Assert.Throws<WorkflowException>(() => Proposal.OfferFromOwner(Guid.NewGuid(), campaign, Owner, "Scope", 500, DateTime.UtcNow));
+        Assert.Throws<WorkflowException>(() => Proposal.OfferFromOwner(Guid.NewGuid(), campaign, Owner, ProposalTests.Terms(500), null, DateTime.UtcNow));
     }
 
     [Fact]

@@ -5,59 +5,124 @@ namespace Partnerly.Domain.Tests;
 
 public sealed class ProposalTests
 {
+    private static readonly DateOnly Today = new(2026, 11, 27);
+    private static readonly DateTime Now = new(2026, 11, 27, 9, 0, 0, DateTimeKind.Utc);
     private readonly Guid owner = Guid.NewGuid();
     private readonly Guid creator = Guid.NewGuid();
 
-    private Proposal NewProposal() => new()
-    {
-        Campaign = new Campaign { OwnerId = owner },
-        CreatorId = creator,
-        Fee = 650m,
-        Pitch = "Three edited stills."
-    };
+    public static OfferTerms Terms(decimal fee = 650m, decimal deposit = 50m, DateOnly? expires = null) =>
+        new(fee, Today.AddDays(3), Today.AddDays(20), "Organic social", 90, deposit, 2, "Hello", expires,
+            [new DeliverableSpec("Reel", "Instagram", 1, Today.AddDays(10)), new DeliverableSpec("Photo set", "Instagram", 6, Today.AddDays(12))]);
+
+    private (Proposal Deal, OfferVersion V1) Application(OfferTerms? terms = null) =>
+        Proposal.ApplicationFromCreator(Guid.NewGuid(), new Campaign { Id = Guid.NewGuid(), OwnerId = owner, Title = "Winter" }, creator, terms ?? Terms(), null, Now);
 
     [Fact]
-    public void Author_cannot_accept_their_own_counteroffer()
+    public void Author_of_a_version_cannot_accept_it_and_a_counter_creates_version_two()
     {
-        var deal = NewProposal();
-        deal.Counter(owner, "Four edited stills.", 680m);
-        Assert.Throws<WorkflowException>(() => deal.Transition(owner, DealStage.Accepted, null));
-        deal.Transition(creator, DealStage.Accepted, null);
-        Assert.Equal(680m, deal.Fee);
-        Assert.Equal(2, deal.Revision);
-    }
-
-    [Fact]
-    public void Creator_can_resubmit_after_the_publisher_requests_changes()
-    {
-        var deal = NewProposal();
-        deal.Transition(owner, DealStage.Accepted, null);
-        deal.Transition(creator, DealStage.Submitted, "https://example.org/draft");
-        deal.Transition(owner, DealStage.Accepted, null);
-        deal.Transition(creator, DealStage.Submitted, "https://example.org/final");
-        deal.Transition(owner, DealStage.Completed, null);
-        Assert.Equal(DealStage.Completed, deal.Stage);
-        Assert.Equal("https://example.org/final", deal.Delivery);
-    }
-
-    [Fact]
-    public void Failed_submission_preserves_the_previous_revision()
-    {
-        var deal = NewProposal();
-        deal.Transition(owner, DealStage.Accepted, null);
-        Assert.Throws<WorkflowException>(() => deal.Transition(creator, DealStage.Submitted, "file:///draft"));
-        Assert.Equal(1, deal.Revision);
+        var (deal, v1) = Application();
+        Assert.Equal(1, v1.VersionNo);
+        Assert.Throws<WorkflowException>(() => deal.Accept(creator, 1, Now));
+        var v2 = deal.Counter(owner, null, Terms(680m), 1, Now);
+        Assert.Equal(2, v2.VersionNo);
+        Assert.Equal(owner, v2.AuthorId);
+        Assert.Throws<WorkflowException>(() => deal.Accept(owner, 2, Now));
+        deal.Accept(creator, 2, Now);
         Assert.Equal(DealStage.Accepted, deal.Stage);
+        Assert.Equal(680m, deal.Fee);
     }
 
     [Fact]
-    public void Payer_cannot_confirm_their_own_payment_report()
+    public void Accepting_or_countering_a_stale_version_is_rejected()
     {
-        var deal = NewProposal();
-        deal.Transition(owner, DealStage.Accepted, null);
-        deal.RecordTransfer(owner);
-        Assert.Throws<WorkflowException>(() => deal.RecordTransfer(owner));
-        deal.RecordTransfer(creator);
-        Assert.Equal(TransferState.Confirmed, deal.Transfer);
+        var (deal, _) = Application();
+        deal.Counter(owner, null, Terms(700m), 1, Now);
+        Assert.Throws<StaleVersionException>(() => deal.Accept(creator, 1, Now));
+        Assert.Throws<StaleVersionException>(() => deal.Counter(creator, null, Terms(690m), 1, Now));
+        Assert.Equal(DealStage.Proposed, deal.Stage);
+    }
+
+    [Fact]
+    public void Expired_offers_cannot_be_accepted_or_countered()
+    {
+        var (deal, _) = Application(Terms(expires: Today.AddDays(1)));
+        Assert.False(deal.IsExpired(Now));
+        var later = Today.AddDays(2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        Assert.True(deal.IsExpired(later));
+        Assert.Throws<WorkflowException>(() => deal.Accept(owner, 1, later));
+        Assert.Throws<WorkflowException>(() => deal.Counter(owner, null, Terms(), 1, later));
+        deal.Accept(owner, 1, Now);
+        Assert.False(deal.IsExpired(later)); // accepted offers never expire
+    }
+
+    [Theory]
+    [InlineData("1000", "50", "500", "500")]
+    [InlineData("999.999", "33.33", "333.300", "666.699")]
+    [InlineData("100.001", "50", "50.001", "50.000")]
+    [InlineData("0.001", "50", "0.001", "0.000")]
+    [InlineData("750", "0", "0", "750")]
+    [InlineData("750", "100", "750", "0")]
+    public void Deposit_and_balance_always_add_up_to_the_total(string total, string pct, string deposit, string balance)
+    {
+        var (d, b) = AgreementFactory.Split(decimal.Parse(total), decimal.Parse(pct));
+        Assert.Equal(decimal.Parse(deposit), d);
+        Assert.Equal(decimal.Parse(balance), b);
+        Assert.Equal(decimal.Parse(total), d + b);
+    }
+
+    [Fact]
+    public void Accepted_version_creates_deliverables_and_non_zero_obligations()
+    {
+        var (deal, v1) = Application(Terms(fee: 800m, deposit: 100m));
+        deal.Accept(owner, 1, Now);
+        var created = AgreementFactory.Accept(deal, v1, owner, null, Now);
+        Assert.Equal(deal.Id, created.Collaboration.Id);
+        Assert.Equal(2, created.Deliverables.Count);
+        var only = Assert.Single(created.Obligations); // 100 % deposit: no zero balance row
+        Assert.Equal((ObligationKind.Deposit, 800m, owner, creator), (only.Kind, only.Amount, only.PayerId, only.PayeeId));
+
+        var (free, fv) = Application(Terms(fee: 0m));
+        free.Accept(owner, 1, Now);
+        Assert.Empty(AgreementFactory.Accept(free, fv, owner, null, Now).Obligations);
+    }
+
+    [Fact]
+    public void Only_the_accepted_latest_version_creates_an_agreement()
+    {
+        var (deal, v1) = Application();
+        Assert.Throws<WorkflowException>(() => AgreementFactory.Accept(deal, v1, owner, null, Now));
+        deal.Counter(owner, null, Terms(700m), 1, Now);
+        deal.Accept(creator, 2, Now);
+        Assert.Throws<WorkflowException>(() => AgreementFactory.Accept(deal, v1, creator, null, Now));
+    }
+
+    [Fact]
+    public void Terms_validation_rejects_bad_input()
+    {
+        Assert.Null(Terms().Normalized().Validate(Today));
+        Assert.NotNull((Terms() with { DepositPct = 101 }).Validate(Today));
+        Assert.NotNull((Terms() with { EndsOn = Today.AddDays(1) }).Validate(Today));          // ends before start
+        Assert.NotNull((Terms() with { Deliverables = [] }).Validate(Today));
+        Assert.NotNull((Terms() with { Deliverables = [new DeliverableSpec("Reel", "Myspace", 1, Today.AddDays(5))] }).Validate(Today));
+        Assert.NotNull((Terms() with { Deliverables = [new DeliverableSpec("Reel", "Instagram", 1, Today.AddDays(30))] }).Validate(Today));
+        Assert.NotNull((Terms() with { Fee = 1.0001m }).Validate(Today));
+        Assert.NotNull((Terms() with { UsageDays = 0 }).Validate(Today));
+        Assert.NotNull((Terms() with { RevisionLimit = -1 }).Validate(Today));
+        // Blank rows of the form are dropped, not rejected.
+        var padded = Terms() with { Deliverables = [.. Terms().Deliverables, new DeliverableSpec("", "Instagram", 1, default)] };
+        Assert.Equal(2, padded.Normalized().Deliverables.Count);
+    }
+
+    [Fact]
+    public void Payer_reports_and_payee_confirms_and_double_confirm_is_harmless()
+    {
+        var o = new PaymentObligation { Id = Guid.NewGuid(), PayerId = owner, PayeeId = creator, Amount = 10, Kind = ObligationKind.Balance };
+        Assert.Throws<WorkflowException>(() => o.Report(creator, Guid.NewGuid(), Now));
+        Assert.Throws<WorkflowException>(() => o.Confirm(creator, Guid.NewGuid(), Now));
+        o.Report(owner, Guid.NewGuid(), Now);
+        Assert.Throws<WorkflowException>(() => o.Confirm(owner, Guid.NewGuid(), Now));
+        Assert.True(o.Confirm(creator, Guid.NewGuid(), Now));
+        Assert.False(o.Confirm(creator, Guid.NewGuid(), Now));
+        Assert.Equal(ObligationStatus.Paid, o.Status);
     }
 }

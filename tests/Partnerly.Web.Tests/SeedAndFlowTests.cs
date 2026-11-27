@@ -85,46 +85,51 @@ public sealed class SeedAndFlowTests(SeededApp app) : IClassFixture<SeededApp>
     }
 
     [Fact]
-    public async Task Proposal_flow_apply_counter_accept_submit_complete_pay_review_works_end_to_end()
+    public async Task Proposal_flow_apply_counter_accept_and_pay_works_end_to_end()
     {
         var ons = await app.SignInAsync("ons@partnerly.example", SeededApp.SeedPassword);
         var kiln = await app.SignInAsync("kiln@partnerly.example", SeededApp.SeedPassword);
         const string brief = "/Campaigns/Details/10370000-0000-4000-8000-000000000007";
 
-        var applied = await WebApp.PostForm(ons, brief, brief.Replace("Details", "Apply"),
-            new Dictionary<string, string> { ["Pitch"] = "A morning in the studio, twelve stills.", ["Fee"] = "850" });
+        var applied = await WebApp.PostForm(ons, brief, brief.Replace("Details", "Apply"), Pages.Terms("850", message: "A morning in the studio, twelve stills."));
         Assert.Equal(HttpStatusCode.Redirect, applied.StatusCode);
         var deal = applied.Headers.Location!.ToString();
         Assert.StartsWith("/Partnerships/Details/", deal);
-
-        // Before acceptance the forms live on the proposal page; afterwards on the collaboration page (V1 screens).
-        async Task<string> Revision(HttpClient client, string? page = null) =>
-            Regex.Match(await client.GetStringAsync(page ?? deal), "name=\"revision\" value=\"(\\d+)\"").Groups[1].Value;
-        async Task Post(HttpClient client, string action, Dictionary<string, string> fields)
-        {
-            var response = await WebApp.PostForm(client, deal, action, fields);
-            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-            Assert.Equal(deal, response.Headers.Location!.ToString());
-        }
         var id = deal.Split('/').Last();
         var collaboration = $"/Collaborations/Details/{id}";
         var payments = collaboration + "?tab=payments";
 
-        await Post(kiln, $"/Partnerships/Counter/{id}", new() { ["revision"] = await Revision(kiln), ["Pitch"] = "Ten stills.", ["Fee"] = "780" });
-        await Post(ons, $"/Partnerships/Change/{id}", new() { ["revision"] = await Revision(ons), ["next"] = "Accepted" });
-        await Post(ons, $"/Partnerships/Change/{id}", new() { ["revision"] = await Revision(ons, collaboration), ["next"] = "Submitted", ["url"] = "https://example.test/lookbook" });
-        await Post(kiln, $"/Partnerships/Change/{id}", new() { ["revision"] = await Revision(kiln, collaboration), ["next"] = "Completed" });
-        await Post(kiln, $"/Records/Payment/{id}", new() { ["revision"] = await Revision(kiln, payments) });
-        await Post(ons, $"/Records/Payment/{id}", new() { ["revision"] = await Revision(ons, payments) });
-        await Post(ons, $"/Records/Review/{id}", new() { ["stars"] = "5", ["comment"] = "Clear brief, quick feedback." });
+        var kilnPage = await kiln.GetStringAsync(deal);
+        var countered = await WebApp.PostForm(kiln, deal, $"/Partnerships/Counter/{id}", Pages.Terms("780", deposit: "40", message: "Ten stills.")
+            .With(new() { ["revision"] = Pages.Revision(kilnPage), ["version"] = Pages.Version(kilnPage) }));
+        Assert.Equal(deal, countered.Headers.Location!.ToString());
+        var onsPage = await ons.GetStringAsync(deal);
+        Assert.Contains("312.000 TND", onsPage); // 40 % deposit of 780
+        var accepted = await WebApp.PostForm(ons, deal, $"/Partnerships/Accept/{id}", new Dictionary<string, string> { ["revision"] = Pages.Revision(onsPage), ["version"] = "2" });
+        Assert.Equal(collaboration, accepted.Headers.Location!.ToString());
 
-        var page = await kiln.GetStringAsync(deal);
-        Assert.Contains("<span class=\"status\">Completed</span>", page);
-        Assert.Contains("Confirmed · 780.000 TND", page);
-        Assert.Contains("A partnership review was published.", page);
+        // Deposit and balance: the brand reports each transfer, the creator confirms it.
+        foreach (var _ in new[] { "deposit", "balance" })
+        {
+            foreach (var client in new[] { kiln, ons })
+            {
+                var html = await client.GetStringAsync(payments);
+                var form = Regex.Match(html, "name=\"obligationId\" value=\"([^\"]+)\" /><input type=\"hidden\" name=\"revision\" value=\"(\\d+)\"");
+                Assert.True(form.Success, "no payment action");
+                var posted = await WebApp.PostForm(client, payments, "/Records/Payment",
+                    new Dictionary<string, string> { ["obligationId"] = form.Groups[1].Value, ["revision"] = form.Groups[2].Value, ["from"] = "Collaboration" });
+                Assert.Equal(payments, posted.Headers.Location!.ToString());
+            }
+        }
+        var page = await kiln.GetStringAsync(payments);
+        Assert.Equal(2, Regex.Matches(page, "<span class=\"status\">Paid</span>").Count);
+        Assert.Contains("312.000 TND", page);
+        Assert.Contains("468.000 TND", page);
         var finance = await ons.GetStringAsync("/Records/Finance");
         Assert.Contains("780.000 TND", finance);
         // An unrelated workspace still cannot open it.
-        Assert.Equal(HttpStatusCode.NotFound, (await (await app.SignInAsync("grain@partnerly.example", SeededApp.SeedPassword)).GetAsync(deal)).StatusCode);
+        var grain = await app.SignInAsync("grain@partnerly.example", SeededApp.SeedPassword);
+        Assert.Equal(HttpStatusCode.NotFound, (await grain.GetAsync(deal)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await grain.GetAsync(collaboration)).StatusCode);
     }
 }

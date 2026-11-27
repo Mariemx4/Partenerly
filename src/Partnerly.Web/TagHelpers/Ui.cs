@@ -16,9 +16,9 @@ public sealed partial class StatusChipTagHelper : TagHelper
     /// <summary>Optional override: "pending", "bad" or "" (positive).</summary>
     public string? Tone { get; set; }
 
-    [GeneratedRegex("Pending|pending|approval|Submitted|Counteroffer|Sent|Proposed|Awaiting|Draft|Reported|Planned")]
+    [GeneratedRegex("Pending|pending|approval|Submitted|Counteroffer|Sent|Proposed|Awaiting|Draft|Reported|Planned|requested|Requested|In review")]
     private static partial Regex PendingWords();
-    [GeneratedRegex("Revoked|Declined|Suspended|Cancelled|Withdrawn|Closed|Hidden")]
+    [GeneratedRegex("Revoked|Declined|Suspended|Cancelled|Withdrawn|Closed|Hidden|Expired|Late|Disputed|Rejected")]
     private static partial Regex BadWords();
 
     public static string ToneOf(string value) => PendingWords().IsMatch(value) ? "pending" : BadWords().IsMatch(value) ? "bad" : "";

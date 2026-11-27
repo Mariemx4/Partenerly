@@ -32,6 +32,31 @@ internal static partial class Pages
 
     public static string Revision(string html) => RevisionField().Match(html).Groups[1].Value;
 
+    [GeneratedRegex("name=\"version\" value=\"(\\d+)\"")]
+    private static partial Regex VersionField();
+    public static string Version(string html) => VersionField().Match(html).Groups[1].Value;
+
+    /// <summary>The proposal dialog's fields: two deliverables, deposit, usage, revisions, dates relative to today (UTC).</summary>
+    public static Dictionary<string, string> Terms(string fee, string deposit = "50", string revisions = "2", string message = "Hello")
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        string D(int days) => today.AddDays(days).ToString("yyyy-MM-dd");
+        return new Dictionary<string, string>
+        {
+            ["Fee"] = fee, ["DepositPct"] = deposit, ["StartsOn"] = D(2), ["EndsOn"] = D(20), ["UsageRights"] = "Organic social", ["UsageDays"] = "90",
+            ["RevisionLimit"] = revisions, ["Message"] = message,
+            ["Deliverables[0].Type"] = "Reel", ["Deliverables[0].Platform"] = "Instagram", ["Deliverables[0].Quantity"] = "1", ["Deliverables[0].DueOn"] = D(10),
+            ["Deliverables[1].Type"] = "Photo set", ["Deliverables[1].Platform"] = "Instagram", ["Deliverables[1].Quantity"] = "6", ["Deliverables[1].DueOn"] = D(12),
+            ["Deliverables[2].Type"] = "", ["Deliverables[2].Platform"] = "Instagram", ["Deliverables[2].Quantity"] = "1", ["Deliverables[2].DueOn"] = "",
+        };
+    }
+
+    public static Dictionary<string, string> With(this Dictionary<string, string> fields, Dictionary<string, string> more)
+    {
+        foreach (var (k, v) in more) fields[k] = v;
+        return fields;
+    }
+
     public static void AssertCspSafe(string path, string html)
     {
         Assert.False(Regex.IsMatch(html, @"<script(?![^>]*\bsrc=)"), $"inline script on {path}");
@@ -245,22 +270,31 @@ public sealed class V1LoopTests(SeededApp app) : IClassFixture<SeededApp>
         var campaign = await CreateCampaign(brand, title, publish: true);
         Assert.Contains(title, await creator.GetStringAsync("/Campaigns"));
         var applied = await WebApp.PostForm(creator, campaign, campaign.Replace("Details", "Apply"),
-            new Dictionary<string, string> { ["Pitch"] = "Golden-hour stills.", ["Fee"] = "700" });
+            Pages.Terms("700", message: "Golden-hour stills."));
         Assert.Equal(HttpStatusCode.Redirect, applied.StatusCode);
         var deal = applied.Headers.Location!.ToString();
         var id = deal.Split('/').Last();
         Assert.Contains("Awaiting your response", await brand.GetStringAsync("/Partnerships?filter=Received"));
 
-        await Post(brand, deal, $"/Partnerships/Counter/{id}", new() { ["revision"] = Pages.Revision(await brand.GetStringAsync(deal)), ["Pitch"] = "Two stills, one reel.", ["Fee"] = "640" }, deal);
-        // The brand made the latest offer, so it cannot accept it.
+        var first = await brand.GetStringAsync(deal);
+        await Post(brand, deal, $"/Partnerships/Counter/{id}", Pages.Terms("640", message: "Two stills, one reel.")
+            .With(new() { ["revision"] = Pages.Revision(first), ["version"] = Pages.Version(first) }), deal);
+        // The brand made the latest offer (version 2), so it cannot accept it.
         var brandPage = await brand.GetStringAsync(deal);
-        Assert.DoesNotContain("value=\"Accepted\"", brandPage);
-        await Post(brand, deal, $"/Partnerships/Change/{id}", new() { ["revision"] = Pages.Revision(brandPage), ["next"] = "Accepted" }, deal);
+        Assert.Contains("Version 2", brandPage);
+        Assert.DoesNotContain("Accept agreement", brandPage);
+        await Post(brand, deal, $"/Partnerships/Accept/{id}", new() { ["revision"] = Pages.Revision(brandPage), ["version"] = "2" }, deal);
         var afterRefusal = await brand.GetStringAsync(deal);
-        Assert.Contains("This action is unavailable at the current stage.", afterRefusal);
+        Assert.Contains("The author of an offer cannot accept it.", afterRefusal);
         Assert.Contains("Awaiting partner response", afterRefusal);
         Assert.Contains("Awaiting your response", await creator.GetStringAsync("/Partnerships?filter=Received"));
-        await Post(creator, deal, $"/Partnerships/Change/{id}", new() { ["revision"] = Pages.Revision(await creator.GetStringAsync(deal)), ["next"] = "Accepted" }, deal);
+        var creatorPage = await creator.GetStringAsync(deal);
+        Pages.AssertCspSafe(deal, creatorPage);
+        // Accepting the superseded version 1 is a conflict; version 2 opens the collaboration.
+        await Post(creator, deal, $"/Partnerships/Accept/{id}", new() { ["revision"] = Pages.Revision(creatorPage), ["version"] = "1" }, deal);
+        Assert.Contains("A newer version of these terms exists.", await creator.GetStringAsync(deal));
+        var accepted = await WebApp.PostForm(creator, deal, $"/Partnerships/Accept/{id}", new Dictionary<string, string> { ["revision"] = Pages.Revision(creatorPage), ["version"] = "2" });
+        Assert.Equal($"/Collaborations/Details/{id}", accepted.Headers.Location!.ToString());
 
         var thread = $"/Messages/Thread/{id}";
         await Post(creator, thread, $"/Partnerships/Message/{id}", new() { ["body"] = "Hello from Lina", ["from"] = "Messages" }, thread);
@@ -305,7 +339,10 @@ public sealed class V1LoopTests(SeededApp app) : IClassFixture<SeededApp>
         Assert.Equal(HttpStatusCode.NotFound, (await creator.GetAsync(draft)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await kiln.GetAsync(draft)).StatusCode);
         Assert.DoesNotContain(title, await creator.GetStringAsync("/Campaigns"));
-        var apply = await WebApp.PostForm(creator, "/Campaigns", $"/Campaigns/Apply/{id}", new Dictionary<string, string> { ["Pitch"] = "Hi", ["Fee"] = "1" });
+        var apply = await WebApp.PostForm(creator, "/Campaigns", $"/Campaigns/Apply/{id}", Pages.Terms("1"));
+        Assert.Equal(HttpStatusCode.NotFound, apply.StatusCode);
+        // A malformed form to an invisible brief is still a 404, not a validation message.
+        apply = await WebApp.PostForm(creator, "/Campaigns", $"/Campaigns/Apply/{id}", new Dictionary<string, string> { ["Fee"] = "abc" });
         Assert.Equal(HttpStatusCode.NotFound, apply.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await kiln.GetAsync($"/Campaigns/Edit/{id}")).StatusCode);
 
@@ -351,20 +388,20 @@ public sealed class V1LoopTests(SeededApp app) : IClassFixture<SeededApp>
         Assert.Contains("Send proposal", profileHtml);
         Pages.AssertCspSafe(profile, profileHtml);
         var sent = await WebApp.PostForm(brand, profile, "/Partnerships/Propose",
-            new Dictionary<string, string> { ["CampaignId"] = campaignId, ["CreatorId"] = ons, ["Pitch"] = "A studio day.", ["Fee"] = "1100" });
+            Pages.Terms("1100", message: "A studio day.").With(new() { ["CampaignId"] = campaignId, ["CreatorId"] = ons }));
         Assert.Equal(HttpStatusCode.Redirect, sent.StatusCode);
         var deal = sent.Headers.Location!.ToString();
         var id = deal.Split('/').Last();
 
         var onsClient = await app.SignInAsync("ons@partnerly.example", SeededApp.SeedPassword);
         var onsPage = await onsClient.GetStringAsync(deal);
-        Assert.Contains("value=\"Accepted\"", onsPage);
+        Assert.Contains("Accept agreement", onsPage);
         Assert.DoesNotContain("value=\"Withdrawn\"", onsPage);
         // Ons cannot withdraw the brand's offer.
         await Post(onsClient, deal, $"/Partnerships/Change/{id}", new() { ["revision"] = Pages.Revision(onsPage), ["next"] = "Withdrawn" }, deal);
 
         var brandPage = await brand.GetStringAsync(deal);
-        Assert.DoesNotContain("value=\"Accepted\"", brandPage);
+        Assert.DoesNotContain("Accept agreement", brandPage);
         Assert.Contains("value=\"Withdrawn\"", brandPage);
         await Post(brand, deal, $"/Partnerships/Change/{id}", new() { ["revision"] = Pages.Revision(brandPage), ["next"] = "Withdrawn" }, deal);
         Assert.Contains("Withdrawn", await onsClient.GetStringAsync("/Partnerships?filter=Declined"));
@@ -372,12 +409,12 @@ public sealed class V1LoopTests(SeededApp app) : IClassFixture<SeededApp>
         // A proposal to a workspace that is not a public creator is not found.
         const string atelierSable = "10370000-0000-4000-8000-000000000003"; // a brand, not a creator
         var wrong = await WebApp.PostForm(brand, profile, "/Partnerships/Propose",
-            new Dictionary<string, string> { ["CampaignId"] = campaignId, ["CreatorId"] = atelierSable, ["Pitch"] = "x", ["Fee"] = "1" });
+            Pages.Terms("1").With(new() { ["CampaignId"] = campaignId, ["CreatorId"] = atelierSable }));
         Assert.Equal(HttpStatusCode.NotFound, wrong.StatusCode);
         // A creator cannot send owner proposals (no proposal on a campaign it does not own).
         var creator = await Pages.DemoAsync(app, "Creator");
         var forged = await WebApp.PostForm(creator, "/Partnerships", "/Partnerships/Propose",
-            new Dictionary<string, string> { ["CampaignId"] = campaignId, ["CreatorId"] = ons, ["Pitch"] = "x", ["Fee"] = "1" });
+            Pages.Terms("1").With(new() { ["CampaignId"] = campaignId, ["CreatorId"] = ons }));
         Assert.Equal(HttpStatusCode.NotFound, forged.StatusCode);
     }
 

@@ -26,8 +26,8 @@
 @if (Model.Count == 0) { <empty-state text="No proposals here yet." /> }
 @foreach (var p in Model)
 {
-    <line-row name="@p.CampaignTitle" detail="@($"{p.OwnerName} × {p.CreatorName} · {Fmt.Money(p.Fee, p.Currency)}")" href="@Url.Action("Details", new { id = p.Id })">
-        <status-chip value="@ProposalLabels.Status(p.Stage, p.AwaitingYou, p.SentByYou)" />
+    <line-row name="@p.CampaignTitle" detail="@($"{p.OwnerName} × {p.CreatorName} · {Fmt.Money(p.Fee, p.Currency)} · v{p.VersionNo}")" href="@Url.Action("Details", new { id = p.Id })">
+        <status-chip value="@ProposalLabels.Status(p.Stage, p.AwaitingYou, p.SentByYou, p.Expired)" />
         <a class="btn secondary" asp-action="Details" asp-route-id="@p.Id">Review</a>
     </line-row>
 }

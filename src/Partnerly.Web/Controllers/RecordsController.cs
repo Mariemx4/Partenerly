@@ -5,7 +5,7 @@ using Partnerly.Web.Security;
 
 namespace Partnerly.Web.Controllers;
 
-public sealed class RecordsController(RecordsService records) : PartnerlyController
+public sealed class RecordsController(RecordsService records, CollaborationService collaborations) : PartnerlyController
 {
     [RequirePermission(Permissions.CalendarRead)]
     public async Task<IActionResult> Calendar() => Show(await records.CalendarAsync(Actor), View);
@@ -19,8 +19,12 @@ public sealed class RecordsController(RecordsService records) : PartnerlyControl
 
     /// <summary>Requires finance.read here; the service requires payment.report (payer) or payment.confirm (payee).</summary>
     [HttpPost, RequirePermission(Permissions.FinanceRead)]
-    public async Task<IActionResult> Payment(Guid id, int revision, PartnershipsController.Origin from = PartnershipsController.Origin.Proposal) =>
-        After(await records.RecordPaymentAsync(Actor, id, revision), () => Back(id, from));
+    public async Task<IActionResult> Payment(Guid obligationId, int revision, PartnershipsController.Origin from = PartnershipsController.Origin.Proposal) =>
+        After(await collaborations.RecordPaymentAsync(Actor, obligationId, revision),
+            collaboration => from == PartnershipsController.Origin.Collaboration
+                ? RedirectToAction("Details", "Collaborations", new { id = collaboration, tab = "payments" })
+                : RedirectToAction(nameof(Finance)),
+            () => RedirectToAction(nameof(Finance)));
 
     [HttpPost, RequirePermission(Permissions.ReviewWrite)]
     public async Task<IActionResult> Review(Guid id, int stars, string comment, PartnershipsController.Origin from = PartnershipsController.Origin.Proposal) =>

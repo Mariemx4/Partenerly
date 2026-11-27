@@ -32,7 +32,7 @@ public sealed class SecurityFixTests(World w) : IClassFixture<World>
     public async Task Closed_campaign_is_visible_only_to_its_workspace_and_applicants()
     {
         var id = await w.NewCampaignAsync();
-        var applied = await w.Call<PartnershipService, Result<Guid>>(s => s.ApplyAsync(w.Creator, id, new ProposalTerms("Pitch", 10m)));
+        var applied = await w.Call<PartnershipService, Result<Guid>>(s => s.ApplyAsync(w.Creator, id, w.Terms(10m)));
         Assert.True(applied.Succeeded);
         Assert.True((await w.Call<CampaignService, Result<CampaignDetails>>(s => s.GetAsync(w.Agency, id))).Succeeded); // open: visible
         Assert.True((await w.Call<CampaignService, Result>(s => s.CloseAsync(w.Brand, id))).Succeeded);
@@ -46,7 +46,7 @@ public sealed class SecurityFixTests(World w) : IClassFixture<World>
         Assert.Equal(ResultStatus.NotFound, (await w.Call<CampaignService, Result<CampaignDetails>>(s => s.GetAsync(w.Agency, id))).Status);
         Assert.Equal(ResultStatus.NotFound, (await w.Call<CampaignService, Result<CampaignDetails>>(s => s.GetAsync(w.Outsider, id))).Status);
         // Applying to a closed brief cannot be used to probe it either.
-        Assert.Equal(ResultStatus.NotFound, (await w.Call<PartnershipService, Result<Guid>>(s => s.ApplyAsync(w.Agency, id, new ProposalTerms("Pitch", 10m)))).Status);
+        Assert.Equal(ResultStatus.NotFound, (await w.Call<PartnershipService, Result<Guid>>(s => s.ApplyAsync(w.Agency, id, w.Terms(10m)))).Status);
         Assert.DoesNotContain((await w.Call<CampaignService, Result<CampaignList>>(s => s.ListAsync(w.Outsider))).Value!.Campaigns, c => c.Id == id);
     }
 
@@ -75,23 +75,29 @@ public sealed class SecurityFixTests(World w) : IClassFixture<World>
     [Fact]
     public async Task Full_proposal_flow_writes_audit_entries()
     {
-        var campaign = await w.NewCampaignAsync();
-        var id = (await w.Call<PartnershipService, Result<Guid>>(s => s.ApplyAsync(w.Creator, campaign, new ProposalTerms("Six stills", 900m)))).Value;
-        Assert.True((await w.Call<PartnershipService, Result>(s => s.CounterAsync(w.Brand, id, w.Revision(id).Result, new ProposalTerms("Four stills", 750m)))).Succeeded);
-        await w.Move(id, w.Creator, DealStage.Accepted);
-        await w.Move(id, w.Creator, DealStage.Submitted, "https://example.test/final");
-        await w.Move(id, w.Brand, DealStage.Completed);
-        Assert.True((await w.Call<RecordsService, Result>(s => s.RecordPaymentAsync(w.Brand, id, w.Revision(id).Result))).Succeeded);
-        Assert.True((await w.Call<RecordsService, Result>(s => s.RecordPaymentAsync(w.Creator, id, w.Revision(id).Result))).Succeeded);
-        Assert.True((await w.Call<RecordsService, Result>(s => s.ReviewAsync(w.Creator, id, new ReviewRequest(5, "Clear brief")))).Succeeded);
+        var id = await w.NewDealAsync();
+        Assert.True((await w.Counter(id, w.Brand, w.Terms(750m))).Succeeded);
+        Assert.True((await w.Accept(id, w.Creator)).Succeeded);
+        foreach (var o in (await w.Collaboration(id)).Obligations)
+        {
+            Assert.True((await w.Call<CollaborationService, Result<Guid>>(s => s.RecordPaymentAsync(w.Brand, o.Id, o.Revision))).Succeeded);
+            Assert.True((await w.Call<CollaborationService, Result<Guid>>(s => s.RecordPaymentAsync(w.Creator, o.Id, o.Revision + 1))).Succeeded);
+        }
+        var deal = await w.Details(id);
+        Assert.Equal((DealStage.Accepted, 750m, 2), (deal.Stage, deal.Latest.Fee, deal.Versions.Count));
+        var collaboration = await w.Collaboration(id);
+        Assert.All(collaboration.Obligations, o => Assert.Equal(ObligationStatus.Paid, o.Status));
+        Assert.Equal(750m, collaboration.Obligations.Sum(o => o.Amount));
 
-        var deal = (await w.Call<PartnershipService, Result<PartnershipDetails>>(s => s.GetAsync(w.Creator, id))).Value!;
-        Assert.Equal((DealStage.Completed, TransferState.Confirmed, 750m), (deal.Stage, deal.Transfer, deal.Fee));
-        Assert.Equal(2, deal.Versions.Count);
         var actions = await w.Db.Data(d => d.AuditEntries.Where(a => a.EntityId == id.ToString()).Select(a => a.Action).ToListAsync());
         Assert.Contains(AuditActions.ProposalCountered, actions);
-        Assert.Equal(4, actions.Count(a => a == AuditActions.ProposalStageChanged));
-        Assert.Equal(2, actions.Count(a => a == AuditActions.PaymentRecorded));
+        Assert.Equal(2, actions.Count(a => a == AuditActions.ProposalStageChanged));
+        var agreement = await w.Db.Data(d => d.AuditEntries.SingleAsync(a => a.Action == AuditActions.AgreementCreated && a.Details!.StartsWith("collaboration=" + id)));
+        Assert.Contains("total=750;deposit=375;balance=375", agreement.Details);
+        var obligationIds = collaboration.Obligations.Select(o => o.Id.ToString()).ToList();
+        var payments = await w.Db.Data(d => d.AuditEntries.Where(a => obligationIds.Contains(a.EntityId!)).Select(a => a.Action).ToListAsync());
+        Assert.Equal(2, payments.Count(a => a == AuditActions.PaymentReported));
+        Assert.Equal(2, payments.Count(a => a == AuditActions.PaymentConfirmed));
     }
 
     [Fact]
@@ -99,8 +105,8 @@ public sealed class SecurityFixTests(World w) : IClassFixture<World>
     {
         var id = await w.NewDealAsync();
         var stale = await w.Revision(id);
-        await w.Move(id, w.Brand, DealStage.Accepted);
-        var late = await w.Call<PartnershipService, Result>(s => s.ChangeStageAsync(w.Brand, id, DealStage.Declined, null, stale));
+        Assert.True((await w.Accept(id, w.Brand)).Succeeded);
+        var late = await w.Call<PartnershipService, Result>(s => s.ChangeStageAsync(w.Brand, id, DealStage.Declined, stale));
         Assert.Equal(ResultStatus.Conflict, late.Status);
     }
 }
