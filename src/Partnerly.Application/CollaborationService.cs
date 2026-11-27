@@ -12,8 +12,20 @@ public sealed record CollaborationSummary(Guid Id, string CampaignTitle, string 
     public int Progress => Deliverables == 0 ? 0 : Approved * 100 / Deliverables;
 }
 public sealed record AgreementDto(Guid Id, int RevisionNo, DateTime AcceptedUtc, string AcceptedByName, OfferVersionDto Terms);
+public sealed record SubmissionDto(Guid Id, int VersionNo, string SubmittedBy, string? Link, string Note, DateTime CreatedUtc, bool Late,
+    ReviewDecision? Decision, string? Feedback, DateTime? ReviewedUtc);
+public sealed record PublicationDto(string Url, DateOnly PublishedOn, DateTime RecordedUtc);
+public sealed record ResultsDto(int VersionNo, long? Views, long? Reach, long? Likes, long? Comments, long? Saves, long? Clicks, DateOnly MeasuredOn,
+    DateTime RecordedUtc);
 public sealed record DeliverableDto(Guid Id, string Title, string Type, string Platform, int Quantity, DateOnly DueOn, string? Description,
-    DeliverableStatus Status, bool Late, int Revision);
+    DeliverableStatus Status, bool Late, int Revision, IReadOnlyList<SubmissionDto> Submissions, PublicationDto? Publication,
+    IReadOnlyList<ResultsDto> Results, int RevisionLimit, int SubmissionsLeft, bool CanSubmit, bool CanReview, bool CanPublish, bool CanReport)
+{
+    public SubmissionDto? Latest => Submissions.Count == 0 ? null : Submissions[^1];
+    /// <summary>Changes requested now would leave the creator no included round to resubmit.</summary>
+    public bool LastRound => SubmissionsLeft == 0;
+    public bool RoundsUsedUp => Status == DeliverableStatus.ChangesRequested && SubmissionsLeft == 0;
+}
 public sealed record ObligationDto(Guid Id, ObligationKind Kind, string Label, decimal Amount, string Currency, DateOnly DueOn, ObligationStatus Status,
     string PayerName, string PayeeName, int Revision, bool CanReport, bool CanConfirm, DateTime? ReportedUtc, DateTime? PaidUtc);
 public enum ActivityKind { Terms, Agreement, Content, Payment, Meeting, File, Status }
@@ -97,9 +109,7 @@ public sealed class CollaborationService
         if (!money) terms = terms with { Fee = 0 };
         var acceptedBy = agreement.AcceptedByWorkspaceId == c.CreatorId ? c.Creator.Name : c.Owner.Name;
         var today = DateOnly.FromDateTime(Now);
-        var deliverables = (await data.Deliverables.AsNoTracking().Where(d => d.CollaborationId == id).OrderBy(d => d.DueOn).ThenBy(d => d.CreatedUtc).ToListAsync())
-            .Select(d => new DeliverableDto(d.Id, d.Title, d.Type, d.Platform, d.Quantity, d.DueOn, d.Description, d.Status, d.IsLate(today), d.Revision))
-            .ToList();
+        var deliverables = await DeliverablesAsync(actor, c, agreement.Version.RevisionLimit, today);
         var seesPayments = actor.Has(Permissions.FinanceRead);
         var obligations = seesPayments ? await ObligationsAsync(actor, c, agreement.Version.DepositPct) : [];
         var reviewed = await data.Reviews.AnyAsync(r => r.ProposalId == id && r.AuthorId == ws);
@@ -145,14 +155,77 @@ public sealed class CollaborationService
         if (meetings)
             foreach (var m in await data.Meetings.AsNoTracking().Where(m => m.ProposalId == c.Id).ToListAsync())
                 items.Add(new(m.StartsUtc, ActivityKind.Meeting, $"Meeting: {m.Subject}"));
-        await AddContentActivityAsync(c, items, Name);
+        await AddContentActivityAsync(actor, c, items, Name);
         if (c.CompletedUtc is { } done) items.Add(new(done, ActivityKind.Status, "Collaboration completed"));
         if (c.CancelledUtc is { } cancelled) items.Add(new(cancelled, ActivityKind.Status, "Collaboration cancelled"));
         return items.OrderByDescending(i => i.AtUtc).ToList();
     }
 
-    /// <summary>Content events (submissions, reviews, publications, files) are added by later steps.</summary>
-    private static Task AddContentActivityAsync(Collaboration c, List<ActivityDto> items, Func<Guid, string> name) => Task.CompletedTask;
+    private async Task AddContentActivityAsync(ActorContext actor, Collaboration c, List<ActivityDto> items, Func<Guid, string> name)
+    {
+        var deliverables = await data.Deliverables.AsNoTracking().Where(d => d.CollaborationId == c.Id).ToListAsync();
+        var titles = deliverables.ToDictionary(d => d.Id, d => d.Title);
+        var ids = titles.Keys.ToList();
+        var submissions = await data.Submissions.AsNoTracking().Where(s => ids.Contains(s.DeliverableId)).ToListAsync();
+        foreach (var s in submissions)
+            items.Add(new(s.CreatedUtc, ActivityKind.Content, $"{name(s.SubmittedByWorkspaceId)} submitted {titles[s.DeliverableId]} v{s.VersionNo}"));
+        var byId = submissions.ToDictionary(s => s.Id);
+        var submissionIds = byId.Keys.ToList();
+        foreach (var r in await data.ContentReviews.AsNoTracking().Where(r => submissionIds.Contains(r.SubmissionId)).ToListAsync())
+        {
+            var s = byId[r.SubmissionId];
+            items.Add(new(r.CreatedUtc, ActivityKind.Content, r.Decision == ReviewDecision.Approved
+                ? $"{name(r.ReviewerWorkspaceId)} approved {titles[s.DeliverableId]} v{s.VersionNo}"
+                : $"{name(r.ReviewerWorkspaceId)} requested changes on {titles[s.DeliverableId]} v{s.VersionNo}"));
+        }
+        foreach (var p in await data.Publications.AsNoTracking().Where(p => ids.Contains(p.DeliverableId)).ToListAsync())
+            items.Add(new(p.CreatedUtc, ActivityKind.Content, $"{name(c.CreatorId)} recorded the publication of {titles[p.DeliverableId]}"));
+        if (actor.Has(Permissions.ReportRead))
+            foreach (var r in await data.PerformanceReports.AsNoTracking().Where(r => ids.Contains(r.DeliverableId)).ToListAsync())
+                items.Add(new(r.CreatedUtc, ActivityKind.Content, $"{name(c.CreatorId)} recorded results for {titles[r.DeliverableId]} (measured {r.MeasuredOn:yyyy-MM-dd})"));
+    }
+
+    /// <summary>Deliverables with every submission (old ones stay visible), its review, the publication and the results history.</summary>
+    private async Task<IReadOnlyList<DeliverableDto>> DeliverablesAsync(ActorContext actor, Collaboration c, int revisionLimit, DateOnly today)
+    {
+        var ws = actor.Workspace;
+        var active = c.Status == CollaborationStatus.InProgress;
+        var rows = await data.Deliverables.AsNoTracking().Where(d => d.CollaborationId == c.Id).OrderBy(d => d.DueOn).ThenBy(d => d.CreatedUtc).ToListAsync();
+        var ids = rows.Select(d => d.Id).ToList();
+        var submissions = await data.Submissions.AsNoTracking().Where(s => ids.Contains(s.DeliverableId)).OrderBy(s => s.VersionNo).ToListAsync();
+        var submissionIds = submissions.Select(s => s.Id).ToList();
+        var reviews = await data.ContentReviews.AsNoTracking().Where(r => submissionIds.Contains(r.SubmissionId)).ToDictionaryAsync(r => r.SubmissionId);
+        var publications = (await data.Publications.AsNoTracking().Where(p => ids.Contains(p.DeliverableId)).ToListAsync())
+            .GroupBy(p => p.DeliverableId).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.CreatedUtc).First());
+        var seesResults = actor.Has(Permissions.ReportRead);
+        var results = seesResults
+            ? (await data.PerformanceReports.AsNoTracking().Where(r => ids.Contains(r.DeliverableId)).OrderBy(r => r.VersionNo).ToListAsync())
+                .GroupBy(r => r.DeliverableId).ToDictionary(g => g.Key, g => g.ToList())
+            : [];
+        var creatorSide = c.CreatorId == ws;
+        var ownerSide = c.OwnerId == ws;
+        return rows.Select(d =>
+        {
+            var own = submissions.Where(s => s.DeliverableId == d.Id).Select(s =>
+            {
+                reviews.TryGetValue(s.Id, out var r);
+                return new SubmissionDto(s.Id, s.VersionNo, s.SubmittedByWorkspaceId == c.CreatorId ? c.Creator.Name : c.Owner.Name, s.Link, s.Note, s.CreatedUtc,
+                    DateOnly.FromDateTime(s.CreatedUtc) > d.DueOn, r?.Decision, r?.Feedback, r?.CreatedUtc);
+            }).ToList();
+            var left = 1 + revisionLimit - own.Count;
+            publications.TryGetValue(d.Id, out var publication);
+            var history = results.TryGetValue(d.Id, out var list)
+                ? list.Select(r => new ResultsDto(r.VersionNo, r.Views, r.Reach, r.Likes, r.Comments, r.Saves, r.Clicks, r.MeasuredOn, r.CreatedUtc)).ToList()
+                : [];
+            return new DeliverableDto(d.Id, d.Title, d.Type, d.Platform, d.Quantity, d.DueOn, d.Description, d.Status, d.IsLate(today), d.Revision,
+                own, publication == null ? null : new PublicationDto(publication.Url, publication.PublishedOn, publication.CreatedUtc), history,
+                revisionLimit, Math.Max(0, left),
+                CanSubmit: active && creatorSide && left > 0 && d.Status is DeliverableStatus.Pending or DeliverableStatus.ChangesRequested && actor.Has(Permissions.ContentSubmit),
+                CanReview: active && ownerSide && d.Status == DeliverableStatus.Submitted && actor.Has(Permissions.ContentApprove),
+                CanPublish: active && creatorSide && d.Status is DeliverableStatus.Approved or DeliverableStatus.Published && actor.Has(Permissions.ContentSubmit),
+                CanReport: creatorSide && d.Status == DeliverableStatus.Published && actor.Has(Permissions.ReportSubmit));
+        }).ToList();
+    }
 
     private async Task<IReadOnlyList<ObligationDto>> ObligationsAsync(ActorContext actor, Collaboration c, decimal depositPct)
     {

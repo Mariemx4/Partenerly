@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Partnerly.Domain;
 
 namespace Partnerly.Web.Tests;
@@ -60,5 +61,50 @@ public sealed class V2aWebTests(SeededApp app) : IClassFixture<SeededApp>
         foreach (var client in new[] { kiln, grain })
         foreach (var tab in Tabs)
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Page(tab))).StatusCode);
+    }
+
+    private static (string Deliverable, string Revision) SubmitForm(string html)
+    {
+        var m = Regex.Match(html, """action="[^"]*/Collaborations/Submit/[^"]+"[^>]*>\s*<input type="hidden" name="deliverableId" value="([^"]+)" /><input type="hidden" name="revision" value="(\d+)" """.TrimEnd());
+        Assert.True(m.Success, "no submit form");
+        return (m.Groups[1].Value, m.Groups[2].Value);
+    }
+
+    [Fact]
+    public async Task Creator_submits_content_manager_reviews_and_wrong_side_posts_are_refused()
+    {
+        var creator = await Pages.DemoAsync(app, "Creator");
+        var page = Page("deliverables");
+        var (deliverable, revision) = SubmitForm(await creator.GetStringAsync(page));
+        var brand = await Pages.DemoAsync(app, "Brand");
+        // The brand owner lacks content.submit: the marker refuses before the service.
+        var wrongSide = await WebApp.PostForm(brand, page, $"/Collaborations/Submit/{Seeded}",
+            new Dictionary<string, string> { ["deliverableId"] = deliverable, ["revision"] = revision, ["link"] = "https://example.test/x" });
+        Assert.Contains("/Account/AccessDenied", wrongSide.Headers.Location!.ToString());
+        var kiln = await app.SignInAsync("ons@partnerly.example", SeededApp.SeedPassword); // a creator, not a party
+        var outsider = await WebApp.PostForm(kiln, "/Collaborations", $"/Collaborations/Submit/{Seeded}",
+            new Dictionary<string, string> { ["deliverableId"] = deliverable, ["revision"] = revision, ["link"] = "https://example.test/x" });
+        Assert.Equal(HttpStatusCode.NotFound, outsider.StatusCode);
+
+        var submitted = await WebApp.PostForm(creator, page, $"/Collaborations/Submit/{Seeded}",
+            new Dictionary<string, string> { ["deliverableId"] = deliverable, ["revision"] = revision, ["link"] = "https://example.test/first-cut", ["note"] = "First cut" });
+        Assert.Equal(page, submitted.Headers.Location!.ToString());
+
+        var email = await app.AddMemberAsync(Guid.Parse(MaisonBloom), WorkspaceType.Brand, "content_manager");
+        var content = await app.SignInAsync(email);
+        var html = await content.GetStringAsync(page);
+        Pages.AssertCspSafe(page, html);
+        var review = Regex.Match(html, $"""name="deliverableId" value="{deliverable}" /><input type="hidden" name="revision" value="(\d+)" />\s*<input type="hidden" name="submissionId" value="([^"]+)" """.TrimEnd());
+        Assert.True(review.Success, "no review form for the content manager");
+        var decided = await WebApp.PostForm(content, page, $"/Collaborations/Review/{Seeded}", new Dictionary<string, string>
+        {
+            ["deliverableId"] = deliverable, ["revision"] = review.Groups[1].Value, ["submissionId"] = review.Groups[2].Value,
+            ["decision"] = "ChangesRequested", ["feedback"] = "Brighter <b>please</b>"
+        });
+        Assert.Equal(page, decided.Headers.Location!.ToString());
+        var after = await creator.GetStringAsync(page);
+        Assert.Contains("Changes requested", after);
+        Assert.Contains("Brighter &lt;b&gt;please&lt;/b&gt;", after); // encoded, never rendered as HTML
+        Assert.Contains("https://example.test/first-cut", after);
     }
 }

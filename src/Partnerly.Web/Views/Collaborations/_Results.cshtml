@@ -1,3 +1,60 @@
 @model CollaborationDetails
+@inject TimeProvider Clock
+@{
+    var d = Model;
+    var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime).ToString("yyyy-MM-dd");
+    var published = d.Deliverables.Where(x => x.Status == DeliverableStatus.Published).ToList();
+    static string N(long? value) => value is { } v ? v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : "—";
+}
 <h2>Results</h2>
-<empty-state text="Results recorded by the creator for published deliverables appear here." />
+<p><small>Self-reported by the creator for each published deliverable, with the date they were measured. Not imported analytics.</small></p>
+@if (published.Count == 0) { <empty-state text="Results can be recorded once a deliverable is published." /> }
+@foreach (var x in published)
+{
+    var latest = x.Results.Count == 0 ? null : x.Results[^1];
+    <div class="deliverable">
+    <line-row name="@x.Title" detail="@(latest == null ? "No results recorded yet" : $"Measured {Fmt.Date(latest.MeasuredOn)} · version {latest.VersionNo}")" avatar="false">
+        @if (x.CanReport)
+        {
+            <ui-dialog label="@(latest == null ? "Record results" : "Update results")" title="@($"Results for {x.Title}")">
+                <form method="post" asp-action="Results" asp-route-id="@d.Id">
+                    <input type="hidden" name="deliverableId" value="@x.Id" />
+                    <p><small>Leave a field empty if you do not have that figure.</small></p>
+                    <div class="grid">
+                        <label>Views<input type="number" name="Views" min="0" step="1" /></label>
+                        <label>Reach<input type="number" name="Reach" min="0" step="1" /></label>
+                        <label>Likes<input type="number" name="Likes" min="0" step="1" /></label>
+                        <label>Comments<input type="number" name="Comments" min="0" step="1" /></label>
+                        <label>Saves<input type="number" name="Saves" min="0" step="1" /></label>
+                        <label>Clicks<input type="number" name="Clicks" min="0" step="1" /></label>
+                    </div>
+                    <label>Measured on<input type="date" name="MeasuredOn" required value="@today" max="@today" /></label>
+                    <button class="btn" type="submit">Save results</button>
+                </form>
+            </ui-dialog>
+        }
+    </line-row>
+    @if (latest != null)
+    {
+        <div class="metrics">
+            <stat-tile label="Views" value="@N(latest.Views)" />
+            <stat-tile label="Reach" value="@N(latest.Reach)" />
+            <stat-tile label="Likes" value="@N(latest.Likes)" />
+        </div>
+        <div class="metrics">
+            <stat-tile label="Comments" value="@N(latest.Comments)" />
+            <stat-tile label="Saves" value="@N(latest.Saves)" />
+            <stat-tile label="Clicks" value="@N(latest.Clicks)" />
+        </div>
+        @if (x.Results.Count > 1)
+        {
+            <details class="history"><summary>Earlier measurements (@(x.Results.Count - 1))</summary>
+                @foreach (var r in x.Results.Reverse().Skip(1))
+                {
+                    <line-row name="@($"Measured {Fmt.Date(r.MeasuredOn)}")" detail="@($"Views {N(r.Views)} · Reach {N(r.Reach)} · Likes {N(r.Likes)} · Comments {N(r.Comments)} · Saves {N(r.Saves)} · Clicks {N(r.Clicks)}")" avatar="false" />
+                }
+            </details>
+        }
+    }
+    </div>
+}

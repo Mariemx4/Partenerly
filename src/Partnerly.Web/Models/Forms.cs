@@ -110,6 +110,18 @@ public class OfferTermsForm
     }
 }
 
+/// <summary>Self-reported results: blank fields mean "not recorded", never zero.</summary>
+public sealed class ResultsForm
+{
+    [Range(0, Metrics.Max)] public long? Views { get; set; }
+    [Range(0, Metrics.Max)] public long? Reach { get; set; }
+    [Range(0, Metrics.Max)] public long? Likes { get; set; }
+    [Range(0, Metrics.Max)] public long? Comments { get; set; }
+    [Range(0, Metrics.Max)] public long? Saves { get; set; }
+    [Range(0, Metrics.Max)] public long? Clicks { get; set; }
+    [DataType(DataType.Date)] public DateOnly MeasuredOn { get; set; }
+}
+
 /// <summary>A campaign owner's first offer to a creator (from the creator's directory profile).</summary>
 public sealed class ProposeForm : OfferTermsForm
 {

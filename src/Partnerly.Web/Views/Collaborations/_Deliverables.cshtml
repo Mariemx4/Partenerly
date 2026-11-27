@@ -3,12 +3,91 @@
 @{
     var d = Model;
     var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
+    string Detail(DeliverableDto x)
+    {
+        var parts = new List<string> { $"Due {Fmt.Date(x.DueOn)}" };
+        if (x.Late) parts.Add($"{today.DayNumber - x.DueOn.DayNumber} day(s) late");
+        if (x.Latest is { } s) parts.Add($"v{s.VersionNo}");
+        if (x.Latest?.Feedback is { } f && x.Status == DeliverableStatus.ChangesRequested) parts.Add(f);
+        parts.Add($"{x.SubmissionsLeft} submission(s) left of {x.RevisionLimit + 1}");
+        return string.Join(" · ", parts);
+    }
 }
 <h2>Deliverables</h2>
 @if (d.Deliverables.Count == 0) { <empty-state text="This agreement has no deliverables." /> }
 @foreach (var x in d.Deliverables)
 {
-    <line-row name="@x.Title" detail="@($"Due {Fmt.Date(x.DueOn)}{(x.Late ? $" · {today.DayNumber - x.DueOn.DayNumber} day(s) late" : "")}{(x.Description is { } note ? " · " + note : "")}")" avatar="false">
+    <div class="deliverable">
+    <line-row name="@x.Title" detail="@Detail(x)" avatar="false">
         <status-chip value="@(x.Late ? "Late" : Fmt.Status(x.Status))" />
+        @if (x.CanSubmit)
+        {
+            <ui-dialog label="@(x.Submissions.Count == 0 ? "Submit" : "Resubmit")" title="@($"Submit {x.Title}")">
+                <form method="post" asp-action="Submit" asp-route-id="@d.Id">
+                    <input type="hidden" name="deliverableId" value="@x.Id" /><input type="hidden" name="revision" value="@x.Revision" />
+                    <p>This will be version @(x.Submissions.Count + 1). @(x.SubmissionsLeft == 1 && x.Submissions.Count > 0 ? "It is the last included revision round." : "")</p>
+                    <label>Content link (HTTPS)<input type="url" name="link" maxlength="1800" placeholder="https://" /></label>
+                    <label>Note for the brand<textarea name="note" rows="3" maxlength="2000"></textarea></label>
+                    <button class="btn" type="submit">Submit for review</button>
+                </form>
+            </ui-dialog>
+        }
+        @if (x.CanReview && x.Latest is { } latest)
+        {
+            <ui-dialog label="Review" title="@($"Review {x.Title} v{latest.VersionNo}")" button="">
+                <form method="post" asp-action="Review" asp-route-id="@d.Id">
+                    <input type="hidden" name="deliverableId" value="@x.Id" /><input type="hidden" name="revision" value="@x.Revision" />
+                    <input type="hidden" name="submissionId" value="@latest.Id" />
+                    @if (latest.Link != null) { <p><a href="@latest.Link" target="_blank" rel="noopener noreferrer nofollow">Open submitted content ↗</a></p> }
+                    @if (latest.Note.Length > 0) { <p class="preserve">@latest.Note</p> }
+                    @if (x.LastRound) { <p class="notice">This is the last included revision round. If you request changes, the creator can only resubmit after an amendment.</p> }
+                    <label>Decision<select name="decision"><option value="Approved">Approve</option><option value="ChangesRequested">Request changes</option></select></label>
+                    <label>Feedback (required for changes)<textarea name="feedback" rows="3" maxlength="2000"></textarea></label>
+                    <button class="btn" type="submit">Save decision</button>
+                </form>
+            </ui-dialog>
+        }
+        @if (x.CanPublish)
+        {
+            <ui-dialog label="@(x.Publication == null ? "Record publication" : "Correct publication")" title="@($"Publication of {x.Title}")">
+                <form method="post" asp-action="Publish" asp-route-id="@d.Id">
+                    <input type="hidden" name="deliverableId" value="@x.Id" /><input type="hidden" name="revision" value="@x.Revision" />
+                    <label>Live post (HTTPS)<input type="url" name="url" required maxlength="1800" placeholder="https://" /></label>
+                    <label>Published on<input type="date" name="publishedOn" required value="@today.ToString("yyyy-MM-dd")" max="@today.ToString("yyyy-MM-dd")" /></label>
+                    <button class="btn" type="submit">Save publication</button>
+                </form>
+            </ui-dialog>
+        }
     </line-row>
+    @if (x.RoundsUsedUp) { <p class="notice">The included revision rounds are used up. Further changes need an amendment to the agreement.</p> }
+    @if (x.Publication is { } pub)
+    {
+        <p class="smallprint">Published @Fmt.Date(pub.PublishedOn) · <a href="@pub.Url" target="_blank" rel="noopener noreferrer nofollow">View live post ↗</a></p>
+    }
+    @if (x.Submissions.Count > 0)
+    {
+        <details class="history">
+            <summary>Submission history (@x.Submissions.Count)</summary>
+            @foreach (var s in x.Submissions.Reverse())
+            {
+                <div class="line">
+                    <div class="grow">
+                        <b>v@(s.VersionNo)</b> <small>@s.SubmittedBy · @Fmt.DateTime(s.CreatedUtc)@(s.Late ? " · submitted after the due date" : "")</small>
+                        @if (s.Link != null) { <p><a href="@s.Link" target="_blank" rel="noopener noreferrer nofollow">@s.Link</a></p> }
+                        @if (s.Note.Length > 0) { <p class="preserve">@s.Note</p> }
+                        @if (s.Decision is { } decision)
+                        {
+                            <p><status-chip value="@(decision == ReviewDecision.Approved ? "Approved" : "Changes requested")" /> <small>@Fmt.DateTime(s.ReviewedUtc!.Value)</small></p>
+                            @if (s.Feedback != null) { <p class="preserve">@s.Feedback</p> }
+                        }
+                        else if (s.VersionNo == x.Latest!.VersionNo && x.Status == DeliverableStatus.Submitted)
+                        {
+                            <p><status-chip value="Awaiting review" /></p>
+                        }
+                    </div>
+                </div>
+            }
+        </details>
+    }
+    </div>
 }

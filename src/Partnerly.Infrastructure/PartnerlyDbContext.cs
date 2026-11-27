@@ -28,6 +28,10 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<Agreement> IPartnerlyData.Agreements => Set<Agreement>();
     DbSet<Deliverable> IPartnerlyData.Deliverables => Set<Deliverable>();
     DbSet<PaymentObligation> IPartnerlyData.Obligations => Set<PaymentObligation>();
+    DbSet<Submission> IPartnerlyData.Submissions => Set<Submission>();
+    DbSet<ContentReview> IPartnerlyData.ContentReviews => Set<ContentReview>();
+    DbSet<Publication> IPartnerlyData.Publications => Set<Publication>();
+    DbSet<PerformanceReport> IPartnerlyData.PerformanceReports => Set<PerformanceReport>();
     DbSet<PartnershipMeeting> IPartnerlyData.Meetings => Set<PartnershipMeeting>();
     DbSet<PartnershipReview> IPartnerlyData.Reviews => Set<PartnershipReview>();
     DbSet<Campaign> IPartnerlyData.Campaigns => Set<Campaign>();
@@ -139,6 +143,46 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             d.Property(x => x.Status).HasConversion(Snake<DeliverableStatus>()).HasMaxLength(24);
             d.Property(x => x.Revision).IsConcurrencyToken();
             d.HasIndex(x => new { x.CollaborationId, x.DueOn });
+        });
+        model.Entity<Submission>(s =>
+        {
+            s.ToTable("Submissions", t => t.HasCheckConstraint("CK_Submissions_Version", "\"VersionNo\" > 0"));
+            s.HasOne<Deliverable>().WithMany().HasForeignKey(x => x.DeliverableId);
+            s.HasOne<Workspace>().WithMany().HasForeignKey(x => x.SubmittedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            s.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.SubmittedByUserId).OnDelete(DeleteBehavior.Restrict);
+            s.Property(x => x.Link).HasMaxLength(ContentRules.LinkMax);
+            s.Property(x => x.Note).HasMaxLength(ContentRules.NoteMax);
+            s.HasIndex(x => new { x.DeliverableId, x.VersionNo }).IsUnique();
+        });
+        model.Entity<ContentReview>(r =>
+        {
+            r.ToTable("ContentReviews", t => t.HasCheckConstraint("CK_ContentReviews_Feedback",
+                "\"Decision\" <> 'changes_requested' OR length(trim(coalesce(\"Feedback\", ''))) > 0"));
+            r.HasOne<Submission>().WithOne().HasForeignKey<ContentReview>(x => x.SubmissionId);
+            r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ReviewerWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ReviewerUserId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Decision).HasConversion(Snake<ReviewDecision>()).HasMaxLength(24);
+            r.Property(x => x.Feedback).HasMaxLength(ContentRules.FeedbackMax);
+        });
+        model.Entity<Publication>(p =>
+        {
+            p.ToTable("Publications");
+            p.HasOne<Deliverable>().WithMany().HasForeignKey(x => x.DeliverableId);
+            p.HasOne<Submission>().WithMany().HasForeignKey(x => x.SubmissionId).OnDelete(DeleteBehavior.Restrict);
+            p.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ByUserId).OnDelete(DeleteBehavior.Restrict);
+            p.Property(x => x.Url).HasMaxLength(ContentRules.LinkMax);
+            p.HasIndex(x => new { x.DeliverableId, x.CreatedUtc });
+        });
+        model.Entity<PerformanceReport>(r =>
+        {
+            r.ToTable("PerformanceReports", t =>
+            {
+                foreach (var column in new[] { "Views", "Reach", "Likes", "Comments", "Saves", "Clicks" })
+                    t.HasCheckConstraint($"CK_PerformanceReports_{column}", $"\"{column}\" IS NULL OR \"{column}\" >= 0");
+            });
+            r.HasOne<Deliverable>().WithMany().HasForeignKey(x => x.DeliverableId);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ByUserId).OnDelete(DeleteBehavior.Restrict);
+            r.HasIndex(x => new { x.DeliverableId, x.VersionNo }).IsUnique();
         });
         model.Entity<PaymentObligation>(o =>
         {

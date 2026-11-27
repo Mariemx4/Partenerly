@@ -428,6 +428,48 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("Collaborations", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.ContentReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Feedback")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid?>("ReviewerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReviewerWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewerUserId");
+
+                    b.HasIndex("ReviewerWorkspaceId");
+
+                    b.HasIndex("SubmissionId")
+                        .IsUnique();
+
+                    b.ToTable("ContentReviews", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ContentReviews_Feedback", "\"Decision\" <> 'changes_requested' OR length(trim(coalesce(\"Feedback\", ''))) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Deliverable", b =>
                 {
                     b.Property<Guid>("Id")
@@ -907,6 +949,68 @@ namespace Partnerly.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.PerformanceReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("Clicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("Comments")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DeliverableId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("Likes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("MeasuredOn")
+                        .HasColumnType("date");
+
+                    b.Property<long?>("Reach")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("Saves")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("Views")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ByUserId");
+
+                    b.HasIndex("DeliverableId", "VersionNo")
+                        .IsUnique();
+
+                    b.ToTable("PerformanceReports", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PerformanceReports_Clicks", "\"Clicks\" IS NULL OR \"Clicks\" >= 0");
+
+                            t.HasCheckConstraint("CK_PerformanceReports_Comments", "\"Comments\" IS NULL OR \"Comments\" >= 0");
+
+                            t.HasCheckConstraint("CK_PerformanceReports_Likes", "\"Likes\" IS NULL OR \"Likes\" >= 0");
+
+                            t.HasCheckConstraint("CK_PerformanceReports_Reach", "\"Reach\" IS NULL OR \"Reach\" >= 0");
+
+                            t.HasCheckConstraint("CK_PerformanceReports_Saves", "\"Saves\" IS NULL OR \"Saves\" >= 0");
+
+                            t.HasCheckConstraint("CK_PerformanceReports_Views", "\"Views\" IS NULL OR \"Views\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Permission", b =>
                 {
                     b.Property<string>("Code")
@@ -1144,9 +1248,6 @@ namespace Partnerly.Infrastructure.Migrations
                         .HasDefaultValue("TND")
                         .IsFixedLength();
 
-                    b.Property<string>("Delivery")
-                        .HasColumnType("text");
-
                     b.Property<DateTime?>("ExpiresUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1180,6 +1281,43 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Proposals", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Publication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DeliverableId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("PublishedOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(1800)
+                        .HasColumnType("character varying(1800)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ByUserId");
+
+                    b.HasIndex("SubmissionId");
+
+                    b.HasIndex("DeliverableId", "CreatedUtc");
+
+                    b.ToTable("Publications", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.RolePermission", b =>
@@ -2035,6 +2173,51 @@ namespace Partnerly.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.Submission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DeliverableId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(1800)
+                        .HasColumnType("character varying(1800)");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid?>("SubmittedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubmittedByWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubmittedByUserId");
+
+                    b.HasIndex("SubmittedByWorkspaceId");
+
+                    b.HasIndex("DeliverableId", "VersionNo")
+                        .IsUnique();
+
+                    b.ToTable("Submissions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Submissions_Version", "\"VersionNo\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Workspace", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2376,6 +2559,26 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Proposal");
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.ContentReview", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewerWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Submission", null)
+                        .WithOne()
+                        .HasForeignKey("Partnerly.Domain.ContentReview", "SubmissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Deliverable", b =>
                 {
                     b.HasOne("Partnerly.Domain.Agreement", null)
@@ -2575,6 +2778,20 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Collaboration");
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.PerformanceReport", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("ByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Deliverable", null)
+                        .WithMany()
+                        .HasForeignKey("DeliverableId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.PlatformAdmin", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
@@ -2608,6 +2825,26 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Creator");
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.Publication", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("ByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Deliverable", null)
+                        .WithMany()
+                        .HasForeignKey("DeliverableId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Submission", null)
+                        .WithMany()
+                        .HasForeignKey("SubmissionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.RolePermission", b =>
                 {
                     b.HasOne("Partnerly.Domain.Permission", null)
@@ -2620,6 +2857,26 @@ namespace Partnerly.Infrastructure.Migrations
                         .WithMany("Permissions")
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Submission", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Deliverable", null)
+                        .WithMany()
+                        .HasForeignKey("DeliverableId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("SubmittedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("SubmittedByWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

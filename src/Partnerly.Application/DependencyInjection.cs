@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped(sp => new CampaignService(Data(sp), Clock(sp)));
         services.AddScoped(sp => new PartnershipService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new CollaborationService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new ContentService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new RecordsService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new AccessService(Data(sp), Audit(sp)));
         services.AddScoped(sp => new ModerationService(Data(sp), Audit(sp)));

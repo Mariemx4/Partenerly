@@ -26,8 +26,6 @@ public sealed class Proposal
     public decimal Fee { get; set; }
     public string Currency { get; set; } = Money.DefaultCurrency;
     public DealStage Stage { get; private set; } = DealStage.Proposed;
-    /// <summary>V1 delivery link, kept only until it is migrated to a submission (V2a step A3).</summary>
-    public string? Delivery { get; private set; }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     /// <summary>Concurrency token: every counteroffer and decision increments it.</summary>
     public int Revision { get; private set; }

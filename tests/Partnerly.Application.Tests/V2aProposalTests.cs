@@ -143,8 +143,8 @@ public sealed class V2aProposalTests(World w) : IClassFixture<World>
     }
 }
 
-/// <summary>Expiry moves the shared clock, so it runs on its own database.</summary>
-public sealed class V2aExpiryTests(World w) : IClassFixture<World>
+/// <summary>Expiry and lateness move the shared clock, so they run on their own database.</summary>
+public sealed class V2aClockTests(World w) : IClassFixture<World>
 {
     [Fact]
     public async Task Expired_offers_cannot_be_accepted_or_countered()
@@ -159,5 +159,20 @@ public sealed class V2aExpiryTests(World w) : IClassFixture<World>
         Assert.Equal(ResultStatus.ValidationFailed, (await w.Counter(id, w.Brand)).Status);
         Assert.Contains((await w.Call<PartnershipService, Result<IReadOnlyList<ProposalSummary>>>(s => s.ListAsync(w.Brand))).Value!, p => p.Id == id && p.Expired && !p.AwaitingYou);
         Assert.False(await w.Db.Data(x => x.Collaborations.AnyAsync(c => c.Id == id)));
+    }
+
+    [Fact]
+    public async Task Deliverables_past_their_due_date_are_flagged_late_until_submitted()
+    {
+        var id = await w.NewDealAsync(DealStage.Accepted);
+        Assert.DoesNotContain((await w.Collaboration(id)).Deliverables, d => d.Late);
+        w.Db.Clock.Advance(TimeSpan.FromDays(11)); // the reel is due on day 10, the photo set on day 12
+        var reel = (await w.Collaboration(id)).Deliverables.Single(d => d.Type == "Reel");
+        Assert.True(reel.Late);
+        Assert.False((await w.Collaboration(id)).Deliverables.Single(d => d.Type == "Photo set").Late);
+        Assert.True((await w.Call<ContentService, Result>(s => s.SubmitAsync(w.Creator, id, reel.Id, reel.Revision, new SubmitContentRequest("https://example.test/late", "")))).Succeeded);
+        var after = (await w.Collaboration(id)).Deliverables.Single(d => d.Type == "Reel");
+        Assert.False(after.Late);
+        Assert.True(after.Latest!.Late); // submitted after the due date
     }
 }

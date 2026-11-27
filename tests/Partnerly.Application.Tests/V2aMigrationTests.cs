@@ -49,6 +49,10 @@ public sealed class V2aMigrationTests : IAsyncLifetime
         Assert.Equal("Proposed", await Scalar<string>($"""SELECT "Stage" FROM "Proposals" WHERE "Id" = '{Open}'"""));
         Assert.Equal(0L, await Scalar<long>($"""SELECT count(*) FROM "Collaborations" WHERE "Id" = '{Open}'"""));
         Assert.Equal(3L, await Scalar<long>("""SELECT count(*) FROM "OfferVersions" """));
+        // The V1 delivery link is submission v1, awaiting review; the column is gone from proposals.
+        Assert.Equal("https://example.test/v1", await Scalar<string>($"""SELECT s."Link" FROM "Submissions" s JOIN "Deliverables" d ON d."Id" = s."DeliverableId" WHERE d."CollaborationId" = '{Submitted}' AND s."VersionNo" = 1"""));
+        Assert.Equal(0L, await Scalar<long>("""SELECT count(*) FROM "ContentReviews" """));
+        Assert.Equal(0L, await Scalar<long>("""SELECT count(*) FROM information_schema.columns WHERE table_name = 'Proposals' AND column_name = 'Delivery'"""));
     }
 
     [Fact]
