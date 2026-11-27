@@ -5,13 +5,12 @@ namespace Partnerly.Application;
 
 public sealed record MeetingDto(Guid ProposalId, string Subject, string CampaignTitle, DateTime StartsUtc);
 public sealed record ScheduleMeetingRequest(string Subject, DateTime StartsUtc);
-public sealed record ReviewRequest(int Stars, string Comment);
 public sealed record FinanceRow(Guid ObligationId, Guid CollaborationId, string CampaignTitle, string PayerName, string PayeeName, ObligationKind Kind,
     decimal Amount, string Currency, DateOnly DueOn, ObligationStatus Status, int Revision, bool CanReport, bool CanConfirm);
 public sealed record FinanceDto(IReadOnlyList<FinanceRow> Rows, IReadOnlyList<MoneyTotal> Committed, IReadOnlyList<MoneyTotal> Paid,
     IReadOnlyList<MoneyTotal> Outstanding, bool CanOpenCollaborations);
 
-/// <summary>Calendar, payment obligations and reviews attached to a partnership.</summary>
+/// <summary>Calendar and payment obligations across the workspace's collaborations.</summary>
 public sealed class RecordsService
 {
     private readonly IPartnerlyData data;
@@ -74,27 +73,5 @@ public sealed class RecordsService
             $"New message in {deal.Campaign.Title}.");
         await data.SaveChangesAsync();
         return Result.Ok("Meeting added to both calendars.");
-    }
-
-    public async Task<Result> ReviewAsync(ActorContext actor, Guid proposalId, ReviewRequest request)
-    {
-        if (!actor.Has(Permissions.ReviewWrite)) return Result.Forbidden();
-        var deal = await PartnershipQueries.LoadForUpdate(data, actor.Workspace, proposalId);
-        if (deal == null) return Result.NotFound();
-        var completed = await data.Collaborations.AnyAsync(c => c.Id == proposalId && c.Status == CollaborationStatus.Completed);
-        var comment = request.Comment?.Trim() ?? "";
-        if (!completed || request.Stars is < 1 or > 5 || comment.Length is 0 or > 800)
-            return Result.Invalid("Reviews need a completed collaboration, 1–5 stars and a comment of up to 800 characters.");
-        if (await data.Reviews.AnyAsync(r => r.ProposalId == deal.Id && r.AuthorId == actor.Workspace))
-            return Result.Conflict("You have already reviewed this partnership.");
-        data.Reviews.Add(new PartnershipReview
-        {
-            ProposalId = deal.Id, AuthorId = actor.Workspace, SubjectId = deal.OtherParty(actor.Workspace), Stars = request.Stars, Comment = comment
-        });
-        PartnershipService.AddMessage(data, clock, deal, actor.Workspace, "A partnership review was published.", $"New message in {deal.Campaign.Title}.");
-        audit.Record(actor, AuditActions.ReviewWritten, nameof(PartnershipReview), deal.Id, $"stars={request.Stars}");
-        try { await data.SaveChangesAsync(); }
-        catch (DbUpdateException) { return Result.Conflict("You have already reviewed this partnership."); }
-        return Result.Ok("Your review was saved.");
     }
 }

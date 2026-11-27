@@ -26,6 +26,9 @@ public static class AuditActions
     public const string ResultsReported = "results.reported";
     public const string FileUploaded = "file.uploaded";
     public const string FileDownloaded = "file.downloaded";
+    public const string CompletionConfirmed = "collaboration.completion_confirmed";
+    public const string CancellationRequested = "collaboration.cancellation_requested";
+    public const string CancellationAnswered = "collaboration.cancellation_answered";
     public const string ModerationVisibility = "moderation.visibility_changed";
     public const string PlatformAdminGranted = "platform_admin.granted";
     public const string DemoSignIn = "demo.sign_in";

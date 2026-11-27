@@ -35,8 +35,10 @@ public sealed record CollaborationDetails(Guid Id, Guid CampaignId, string Campa
     CollaborationStatus Status, bool IsOwner, int Revision, DateTime CreatedUtc, AgreementDto Agreement, IReadOnlyList<DeliverableDto> Deliverables,
     IReadOnlyList<ObligationDto> Obligations, int MessageCount, bool CanSeeMoney, bool CanSeePayments, bool CanReadMessages, bool CanReadProposal,
     bool CanSchedule, bool CanReview, IReadOnlyList<MeetingDto> Meetings, IReadOnlyList<ActivityDto> Activity, bool CanSeeMeetings, bool CanSeeResults,
-    IReadOnlyList<FileDto> Files, bool CanShareFiles)
+    IReadOnlyList<FileDto> Files, bool CanShareFiles, CompletionDto Completion, IReadOnlyList<CancellationDto> Cancellations, bool CanRequestCancellation,
+    IReadOnlyList<CollaborationReviewDto> Reviews)
 {
+    public CancellationDto? PendingCancellation => Cancellations.FirstOrDefault(r => r.Answer == null);
     public string PartnerName => IsOwner ? CreatorName : OwnerName;
     public int Progress => Deliverables.Count == 0 ? 0
         : Deliverables.Count(d => d.Status is DeliverableStatus.Approved or DeliverableStatus.Published) * 100 / Deliverables.Count;
@@ -114,6 +116,7 @@ public sealed class CollaborationService
         var seesPayments = actor.Has(Permissions.FinanceRead);
         var obligations = seesPayments ? await ObligationsAsync(actor, c, agreement.Version.DepositPct) : [];
         var reviewed = await data.Reviews.AnyAsync(r => r.ProposalId == id && r.AuthorId == ws);
+        var (completion, cancellations, reviews) = await EndingAsync(actor, c);
         var seesMeetings = actor.Has(Permissions.CalendarRead);
         var meetings = seesMeetings
             ? await data.Meetings.AsNoTracking().Where(m => m.ProposalId == id).OrderBy(m => m.StartsUtc)
@@ -133,7 +136,38 @@ public sealed class CollaborationService
             CanSchedule: c.Status == CollaborationStatus.InProgress && actor.Has(Permissions.CalendarManage),
             CanReview: c.Status == CollaborationStatus.Completed && !reviewed && actor.Has(Permissions.ReviewWrite),
             meetings, activity, seesMeetings, actor.Has(Permissions.ReportRead), sharedFiles,
-            CanShareFiles: c.Status == CollaborationStatus.InProgress && actor.Has(Permissions.FileShare));
+            CanShareFiles: c.Status == CollaborationStatus.InProgress && actor.Has(Permissions.FileShare),
+            completion, cancellations,
+            CanRequestCancellation: c.Status == CollaborationStatus.InProgress && actor.Has(Permissions.CollaborationCancel) && cancellations.All(r => r.Answer != null),
+            reviews);
+    }
+
+    private async Task<(CompletionDto, IReadOnlyList<CancellationDto>, IReadOnlyList<CollaborationReviewDto>)> EndingAsync(ActorContext actor, Collaboration c)
+    {
+        var ws = actor.Workspace;
+        string Name(Guid id) => id == c.OwnerId ? c.Owner.Name : c.Creator.Name;
+        var confirmations = await data.CompletionDecisions.AsNoTracking().Where(d => d.CollaborationId == c.Id).ToListAsync();
+        var requests = await data.CancellationRequests.AsNoTracking().Where(r => r.CollaborationId == c.Id).OrderByDescending(r => r.CreatedUtc).ToListAsync();
+        var requestIds = requests.Select(r => r.Id).ToList();
+        var answers = await data.CancellationDecisions.AsNoTracking().Where(d => requestIds.Contains(d.RequestId)).ToDictionaryAsync(d => d.RequestId);
+        var active = c.Status == CollaborationStatus.InProgress;
+        var cancellations = requests.Select(r =>
+        {
+            answers.TryGetValue(r.Id, out var a);
+            return new CancellationDto(r.Id, Name(r.RequestedByWorkspaceId), r.RequestedByWorkspaceId == ws, r.Reason, r.CreatedUtc, a?.Answer,
+                a == null ? null : Name(a.DecidedByWorkspaceId), a?.DecidedUtc,
+                CanAnswer: active && a == null && r.RequestedByWorkspaceId != ws && actor.Has(Permissions.CollaborationCancel));
+        }).ToList();
+        var blockers = active
+            ? CompletionRules.Blockers(await data.Deliverables.AsNoTracking().Where(d => d.CollaborationId == c.Id).ToListAsync(),
+                await data.Obligations.AsNoTracking().Where(o => o.CollaborationId == c.Id).ToListAsync(), cancellations.Any(r => r.Answer == null))
+            : [];
+        var mine = confirmations.SingleOrDefault(d => d.PartyWorkspaceId == ws);
+        var completion = new CompletionDto(mine != null, confirmations.Any(d => d.PartyWorkspaceId != ws), mine?.ConfirmedUtc, blockers,
+            CanConfirm: active && mine == null && blockers.Count == 0 && actor.Has(Permissions.CollaborationComplete));
+        var reviews = await data.Reviews.AsNoTracking().Where(r => r.ProposalId == c.Id).OrderBy(r => r.Id).ToListAsync();
+        return (completion, cancellations,
+            reviews.Select(r => new CollaborationReviewDto(Name(r.AuthorId), Name(r.SubjectId), r.Stars, r.Comment, r.CreatedUtc, r.AuthorId == ws)).ToList());
     }
 
     /// <summary>
@@ -162,6 +196,14 @@ public sealed class CollaborationService
             foreach (var m in await data.Meetings.AsNoTracking().Where(m => m.ProposalId == c.Id).ToListAsync())
                 items.Add(new(m.StartsUtc, ActivityKind.Meeting, $"Meeting: {m.Subject}"));
         await AddContentActivityAsync(actor, c, items, Name);
+        foreach (var d in await data.CompletionDecisions.AsNoTracking().Where(d => d.CollaborationId == c.Id).ToListAsync())
+            items.Add(new(d.ConfirmedUtc, ActivityKind.Status, $"{Name(d.PartyWorkspaceId)} confirmed completion"));
+        var requests = await data.CancellationRequests.AsNoTracking().Where(r => r.CollaborationId == c.Id).ToListAsync();
+        foreach (var r in requests)
+            items.Add(new(r.CreatedUtc, ActivityKind.Status, $"{Name(r.RequestedByWorkspaceId)} requested cancellation"));
+        var requestIds = requests.Select(r => r.Id).ToList();
+        foreach (var a in await data.CancellationDecisions.AsNoTracking().Where(d => requestIds.Contains(d.RequestId)).ToListAsync())
+            items.Add(new(a.DecidedUtc, ActivityKind.Status, $"{Name(a.DecidedByWorkspaceId)} {(a.Answer == CancellationAnswer.Accepted ? "accepted" : "declined")} the cancellation request"));
         if (c.CompletedUtc is { } done) items.Add(new(done, ActivityKind.Status, "Collaboration completed"));
         if (c.CancelledUtc is { } cancelled) items.Add(new(cancelled, ActivityKind.Status, "Collaboration cancelled"));
         return items.OrderByDescending(i => i.AtUtc).ToList();

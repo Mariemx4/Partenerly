@@ -24,6 +24,23 @@ public sealed class Collaboration
 
     public bool IsParty(Guid workspace) => workspace == OwnerId || workspace == CreatorId;
     public Guid OtherParty(Guid workspace) => workspace == OwnerId ? CreatorId : OwnerId;
+
+    /// <summary>Bumps the concurrency token so two simultaneous decisions on this collaboration cannot both win.</summary>
+    public void Touch() => Revision++;
+
+    public void Complete(DateTime nowUtc)
+    {
+        if (Status != CollaborationStatus.InProgress) throw new WorkflowException("This collaboration is no longer in progress.");
+        (Status, CompletedUtc) = (CollaborationStatus.Completed, nowUtc);
+        Revision++;
+    }
+
+    public void Cancel(DateTime nowUtc)
+    {
+        if (Status != CollaborationStatus.InProgress) throw new WorkflowException("This collaboration is no longer in progress.");
+        (Status, CancelledUtc) = (CollaborationStatus.Cancelled, nowUtc);
+        Revision++;
+    }
 }
 
 /// <summary>Immutable record of the exact accepted version. Amendments (later) add agreements with higher revision numbers.</summary>

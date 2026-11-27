@@ -1,0 +1,81 @@
+@* Completion, cancellation and reviews (the prototype's collabV3 bottom row and review dialog). *@
+@model CollaborationDetails
+@{
+    var d = Model;
+    var c = d.Completion;
+    var pending = d.PendingCancellation;
+}
+<div class="gap"></div>
+@if (d.Status == CollaborationStatus.InProgress)
+{
+    <div class="soft">
+        <h2>Completion</h2>
+        <kv label="@d.OwnerName" value="@(d.IsOwner ? (c.YouConfirmed ? "Confirmed" : "Not confirmed yet") : (c.PartnerConfirmed ? "Confirmed" : "Not confirmed yet"))" />
+        <kv label="@d.CreatorName" value="@(!d.IsOwner ? (c.YouConfirmed ? "Confirmed" : "Not confirmed yet") : (c.PartnerConfirmed ? "Confirmed" : "Not confirmed yet"))" />
+        @if (c.Blockers.Count > 0)
+        {
+            <p><small>Completion is possible once every deliverable is approved and every payment is confirmed. Still open: @string.Join("; ", c.Blockers).</small></p>
+        }
+        @if (pending != null)
+        {
+            <div class="notice">
+                <b>@(pending.ByYou ? "You asked to cancel this collaboration." : $"{pending.RequestedBy} asked to cancel this collaboration.")</b>
+                <p class="preserve">@pending.Reason</p>
+                @if (pending.CanAnswer)
+                {
+                    <div class="row">
+                        <form method="post" asp-action="AnswerCancellation" asp-route-id="@d.Id">
+                            <input type="hidden" name="requestId" value="@pending.Id" /><input type="hidden" name="revision" value="@d.Revision" />
+                            <button class="btn danger" type="submit" name="answer" value="Accepted">Accept cancellation</button>
+                        </form>
+                        <form method="post" asp-action="AnswerCancellation" asp-route-id="@d.Id">
+                            <input type="hidden" name="requestId" value="@pending.Id" /><input type="hidden" name="revision" value="@d.Revision" />
+                            <button class="btn secondary" type="submit" name="answer" value="Declined">Decline</button>
+                        </form>
+                    </div>
+                }
+                else { <small>Waiting for an answer.</small> }
+            </div>
+        }
+        <div class="row between">
+            @if (d.CanRequestCancellation)
+            {
+                <ui-dialog label="Request cancellation" title="Request cancellation" button="danger">
+                    <form method="post" asp-action="RequestCancellation" asp-route-id="@d.Id">
+                        <input type="hidden" name="revision" value="@d.Revision" />
+                        <p>Your partner will accept or decline. Agreements, submissions and payment records are kept either way.</p>
+                        <label>Reason<textarea name="reason" rows="3" maxlength="1000" required></textarea></label>
+                        <button class="btn danger" type="submit">Send request</button>
+                    </form>
+                </ui-dialog>
+            }
+            else { <span></span> }
+            @if (c.CanConfirm)
+            {
+                <form method="post" asp-action="Complete" asp-route-id="@d.Id"><input type="hidden" name="revision" value="@d.Revision" />
+                    <button class="btn secondary" type="submit">Mark completed</button></form>
+            }
+            else if (c.YouConfirmed) { <status-chip value="Awaiting partner confirmation" /> }
+        </div>
+    </div>
+}
+else
+{
+    <div class="soft">
+        <h2>@(d.Status == CollaborationStatus.Completed ? "Completed" : "Cancelled")</h2>
+        @if (d.Status == CollaborationStatus.Cancelled) { <p>The agreement, submissions and payment records stay available to both parties.</p> }
+        @foreach (var r in d.Reviews)
+        {
+            <line-row name="@($"{r.AuthorName} → {r.SubjectName} · {r.Stars}/5")" detail="@r.Comment" avatar="false" />
+        }
+        @if (d.CanReview)
+        {
+            <ui-dialog label="Leave review" title="Review your partnership">
+                <form method="post" asp-action="WriteReview" asp-route-id="@d.Id">
+                    <label>Overall rating<select name="stars" required><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+                    <label>Professional feedback<textarea name="comment" maxlength="800" rows="3" required></textarea></label>
+                    <button class="btn" type="submit">Publish review</button></form>
+            </ui-dialog>
+        }
+    </div>
+}

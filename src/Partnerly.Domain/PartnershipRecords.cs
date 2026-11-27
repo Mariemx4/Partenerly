@@ -110,6 +110,7 @@ public sealed class PartnershipMeeting
     public DateTime StartsUtc { get; set; }
 }
 
+/// <summary>One review per side of a completed collaboration (1–5 stars + comment), shown on the reviewee's public profile.</summary>
 public sealed class PartnershipReview
 {
     public long Id { get; set; }
@@ -119,4 +120,6 @@ public sealed class PartnershipReview
     public Workspace Author { get; set; } = null!;
     public int Stars { get; set; }
     public string Comment { get; set; } = "";
+    public Guid? ByUserId { get; set; }
+    public DateTime CreatedUtc { get; set; }
 }

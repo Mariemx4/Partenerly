@@ -26,10 +26,6 @@ public sealed class RecordsController(RecordsService records, CollaborationServi
                 : RedirectToAction(nameof(Finance)),
             () => RedirectToAction(nameof(Finance)));
 
-    [HttpPost, RequirePermission(Permissions.ReviewWrite)]
-    public async Task<IActionResult> Review(Guid id, int stars, string comment, PartnershipsController.Origin from = PartnershipsController.Origin.Proposal) =>
-        After(await records.ReviewAsync(Actor, id, new ReviewRequest(stars, comment ?? "")), () => Back(id, from));
-
     private IActionResult Back(Guid id, PartnershipsController.Origin from) =>
         from == PartnershipsController.Origin.Collaboration ? RedirectToAction("Details", "Collaborations", new { id }) : RedirectToAction("Details", "Partnerships", new { id });
 }

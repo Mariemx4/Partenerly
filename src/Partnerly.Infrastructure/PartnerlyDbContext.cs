@@ -35,6 +35,9 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<StoredFile> IPartnerlyData.Files => Set<StoredFile>();
     DbSet<CollaborationFile> IPartnerlyData.CollaborationFiles => Set<CollaborationFile>();
     DbSet<SubmissionFile> IPartnerlyData.SubmissionFiles => Set<SubmissionFile>();
+    DbSet<CompletionDecision> IPartnerlyData.CompletionDecisions => Set<CompletionDecision>();
+    DbSet<CancellationRequest> IPartnerlyData.CancellationRequests => Set<CancellationRequest>();
+    DbSet<CancellationDecision> IPartnerlyData.CancellationDecisions => Set<CancellationDecision>();
     DbSet<PartnershipMeeting> IPartnerlyData.Meetings => Set<PartnershipMeeting>();
     DbSet<PartnershipReview> IPartnerlyData.Reviews => Set<PartnershipReview>();
     DbSet<Campaign> IPartnerlyData.Campaigns => Set<Campaign>();
@@ -243,6 +246,39 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             r.HasOne(x => x.Author).WithMany().HasForeignKey(x => x.AuthorId);
             r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.SubjectId);
             r.HasIndex(x => new { x.ProposalId, x.AuthorId }).IsUnique();
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ByUserId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Comment).HasMaxLength(CompletionRules.ReviewMax);
+            r.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Reviews_NoSelfReview", "\"AuthorId\" <> \"SubjectId\"");
+                t.HasCheckConstraint("CK_Reviews_Stars", "\"Stars\" BETWEEN 1 AND 5");
+            });
+        });
+        model.Entity<CompletionDecision>(d =>
+        {
+            d.ToTable("CompletionDecisions");
+            d.HasKey(x => new { x.CollaborationId, x.PartyWorkspaceId });
+            d.HasOne<Collaboration>().WithMany().HasForeignKey(x => x.CollaborationId);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.PartyWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<CancellationRequest>(r =>
+        {
+            r.ToTable("CancellationRequests");
+            r.HasOne<Collaboration>().WithMany().HasForeignKey(x => x.CollaborationId);
+            r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.RequestedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Reason).HasMaxLength(CompletionRules.ReasonMax);
+            r.HasIndex(x => new { x.CollaborationId, x.CreatedUtc });
+        });
+        model.Entity<CancellationDecision>(d =>
+        {
+            d.ToTable("CancellationDecisions");
+            d.HasKey(x => x.RequestId);
+            d.HasOne<CancellationRequest>().WithOne().HasForeignKey<CancellationDecision>(x => x.RequestId);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.DecidedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Answer).HasConversion(Snake<CancellationAnswer>()).HasMaxLength(16);
         });
         model.Entity<Proposal>(p =>
         {

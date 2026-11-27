@@ -107,4 +107,23 @@ public sealed class V2aWebTests(SeededApp app) : IClassFixture<SeededApp>
         Assert.Contains("Brighter &lt;b&gt;please&lt;/b&gt;", after); // encoded, never rendered as HTML
         Assert.Contains("https://example.test/first-cut", after);
     }
+
+    [Fact]
+    public async Task Completion_is_blocked_over_http_and_markers_refuse_roles_without_the_permission()
+    {
+        var brand = await Pages.DemoAsync(app, "Brand");
+        var overview = await brand.GetStringAsync(Page("overview"));
+        Assert.Contains("Request cancellation", overview);
+        Assert.DoesNotContain("Mark completed", overview); // deliverables and payments are still open
+        var revision = Regex.Match(overview, "action=\"/Collaborations/Complete/[^\"]+\"").Success ? "" : Pages.Revision(overview);
+        var forced = await WebApp.PostForm(brand, Page("overview"), $"/Collaborations/Complete/{Seeded}", new Dictionary<string, string> { ["revision"] = revision });
+        Assert.Equal(Page("overview"), forced.Headers.Location!.ToString());
+        Assert.Contains("Completion is blocked", await brand.GetStringAsync(Page("overview")));
+        var email = await app.AddMemberAsync(Guid.Parse(MaisonBloom), WorkspaceType.Brand, "viewer");
+        var viewer = await app.SignInAsync(email);
+        var denied = await WebApp.PostForm(viewer, Page("overview"), $"/Collaborations/Complete/{Seeded}", new Dictionary<string, string> { ["revision"] = revision });
+        Assert.Contains("/Account/AccessDenied", denied.Headers.Location!.ToString());
+        var review = await WebApp.PostForm(brand, Page("overview"), $"/Collaborations/WriteReview/{Seeded}", new Dictionary<string, string> { ["stars"] = "5", ["comment"] = "Early" });
+        Assert.Contains("Reviews open once the collaboration is completed.", await brand.GetStringAsync(review.Headers.Location!.ToString()));
+    }
 }

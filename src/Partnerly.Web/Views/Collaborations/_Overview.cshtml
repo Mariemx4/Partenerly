@@ -35,15 +35,7 @@
                     <button class="btn" type="submit">Schedule meeting</button></form>
             </ui-dialog>
         }
-        @if (d.CanReview)
-        {
-            <ui-dialog label="Write a review" title="Review your partnership">
-                <form method="post" asp-controller="Records" asp-action="Review" asp-route-id="@d.Id"><input type="hidden" name="from" value="Collaboration" />
-                    <label>Overall rating<select name="stars" required><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
-                    <label>Professional feedback<textarea name="comment" maxlength="800" rows="3" required></textarea></label>
-                    <button class="btn" type="submit">Publish review</button></form>
-            </ui-dialog>
-        }
         </div>
     </div>
 </div>
+<partial name="_Ending" model="d" />

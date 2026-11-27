@@ -61,7 +61,8 @@ public sealed class TestDb : IAsyncLifetime
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", conn);
         await cmd.ExecuteNonQueryAsync();
-        if (Directory.Exists(FilesRoot)) Directory.Delete(FilesRoot, recursive: true);
+        try { if (Directory.Exists(FilesRoot)) Directory.Delete(FilesRoot, recursive: true); }
+        catch (IOException) { /* a temp folder left behind must not fail the run */ }
     }
 
     public AsyncServiceScope Scope() => Services.CreateAsyncScope();

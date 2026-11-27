@@ -165,7 +165,9 @@ public sealed class V2aFileTests(World w) : IClassFixture<World>
         var submission = (await w.Collaboration(id)).Deliverables.Single(d => d.Id == reel.Id).Latest!;
         var file = Assert.Single(submission.Files);
         Assert.Null(submission.Link);
-        Assert.True((await Download(id, w.BrandContent, file.Id)).Succeeded);
+        var opened = await Download(id, w.BrandContent, file.Id);
+        Assert.True(opened.Succeeded);
+        await opened.Value!.Content.DisposeAsync();
         Assert.Equal(ResultStatus.NotFound, (await Download(id, w.Outsider, file.Id)).Status);
         var audit = await w.Db.Data(d => d.AuditEntries.Where(a => a.EntityId == file.Id.ToString()).Select(a => new { a.Action, a.UserId }).ToListAsync());
         Assert.Contains(audit, a => a.Action == AuditActions.FileUploaded && a.UserId == w.Creator.UserId);

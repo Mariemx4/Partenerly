@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.TryAddSingleton(new FileLimits());
         services.AddScoped(sp => new FileService(Data(sp), sp.GetRequiredService<IFileStore>(), sp.GetRequiredService<FileLimits>(), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new ContentService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
+        services.AddScoped(sp => new CompletionService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new RecordsService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new AccessService(Data(sp), Audit(sp)));
         services.AddScoped(sp => new ModerationService(Data(sp), Audit(sp)));

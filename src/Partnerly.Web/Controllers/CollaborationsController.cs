@@ -9,7 +9,7 @@ using Partnerly.Web.Security;
 namespace Partnerly.Web.Controllers;
 
 /// <summary>The shared collaboration workspace created by an accepted agreement.</summary>
-public sealed class CollaborationsController(CollaborationService collaborations, ContentService content, FileService fileService) : PartnerlyController
+public sealed class CollaborationsController(CollaborationService collaborations, ContentService content, FileService fileService, CompletionService completion) : PartnerlyController
 {
     public static readonly string[] Tabs = ["overview", "agreement", "deliverables", "files", "meetings", "results", "activity", "payments"];
 
@@ -77,5 +77,24 @@ public sealed class CollaborationsController(CollaborationService collaborations
                 : await content.ReportResultsAsync(Actor, id, deliverableId, new ResultsRequest(null, null, null, null, null, null, default)),
             () => Tab(id, "results"));
 
-    private RedirectToActionResult Tab(Guid id, string tab) => RedirectToAction(nameof(Details), new { id, tab });
+    /// <summary>Each party confirms (collaboration.complete); blocked while deliverables or payments are open.</summary>
+    [HttpPost, RequirePermission(Permissions.CollaborationComplete)]
+    public async Task<IActionResult> Complete(Guid id, int revision) =>
+        After(await completion.ConfirmAsync(Actor, id, revision), () => Tab(id, "overview"));
+
+    [HttpPost, RequirePermission(Permissions.CollaborationCancel)]
+    public async Task<IActionResult> RequestCancellation(Guid id, int revision, string? reason) =>
+        After(await completion.RequestCancellationAsync(Actor, id, revision, reason), () => Tab(id, "overview"));
+
+    /// <summary>Only the party that did not ask answers; the service checks the side.</summary>
+    [HttpPost, RequirePermission(Permissions.CollaborationCancel)]
+    public async Task<IActionResult> AnswerCancellation(Guid id, Guid requestId, int revision, CancellationAnswer answer) =>
+        After(await completion.AnswerCancellationAsync(Actor, id, requestId, revision, answer), () => Tab(id, "overview"));
+
+    /// <summary>One review per side after completion (review.write); the reviewee is always the partner.</summary>
+    [HttpPost, RequirePermission(Permissions.ReviewWrite)]
+    public async Task<IActionResult> WriteReview(Guid id, int stars, string? comment) =>
+        After(await completion.ReviewAsync(Actor, id, stars, comment), () => Tab(id, "overview"));
+
+    private RedirectToActionResult Tab(Guid id, string tab) => RedirectToAction(nameof(Details), new { id, tab = tab == "overview" ? null : tab });
 }
