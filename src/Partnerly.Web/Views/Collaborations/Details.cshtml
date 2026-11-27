@@ -69,19 +69,26 @@ else
             <h2>Next action</h2>
             @if (d.CanSubmit)
             {
-                <form method="post" asp-controller="Partnerships" asp-action="Change" asp-route-id="@d.Id">
-                    <input type="hidden" name="revision" value="@d.Revision" /><input type="hidden" name="from" value="@from" />
+                <form method="post" asp-action="Submit" asp-route-id="@d.Id">
+                    <input type="hidden" name="revision" value="@d.Revision" />
                     <label>Deliverable link (HTTPS)<input type="url" name="url" required maxlength="1800" placeholder="https://" /></label>
-                    <button class="btn" name="next" value="Submitted">Submit for review</button>
+                    <button class="btn" type="submit">Submit for review</button>
                 </form>
             }
             else if (d.CanComplete || d.CanRequestChanges)
             {
-                <form method="post" asp-controller="Partnerships" asp-action="Change" asp-route-id="@d.Id" class="row">
-                    <input type="hidden" name="revision" value="@d.Revision" /><input type="hidden" name="from" value="@from" />
-                    @if (d.CanComplete) { <button class="btn" name="next" value="Completed">Approve and complete</button> }
-                    @if (d.CanRequestChanges) { <button class="btn secondary" name="next" value="Accepted">Request changes</button> }
-                </form>
+                <div class="row">
+                    @if (d.CanComplete)
+                    {
+                        <form method="post" asp-action="Complete" asp-route-id="@d.Id"><input type="hidden" name="revision" value="@d.Revision" />
+                            <button class="btn" type="submit">Approve and complete</button></form>
+                    }
+                    @if (d.CanRequestChanges)
+                    {
+                        <form method="post" asp-action="RequestChanges" asp-route-id="@d.Id"><input type="hidden" name="revision" value="@d.Revision" />
+                            <button class="btn secondary" type="submit">Request changes</button></form>
+                    }
+                </div>
             }
             else
             {

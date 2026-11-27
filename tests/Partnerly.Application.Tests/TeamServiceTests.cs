@@ -125,10 +125,10 @@ public sealed class TeamServiceTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task Revoked_membership_loses_access_immediately_and_rotates_the_security_stamp()
+    public async Task Revoked_membership_blocks_only_that_workspace_and_keeps_the_security_stamp()
     {
         var (owner, ws) = await db.CreateOwnerAsync(Email(), WorkspaceType.Agency);
-        var member = await db.CreateUserAsync(Email());
+        var (member, own) = await db.CreateOwnerAsync(Email(), WorkspaceType.Creator);
         await db.AddMemberAsync(member, ws, WorkspaceType.Agency, "viewer");
         var memberActor = await db.ActorAsync(member, ws);
         Assert.True(memberActor.HasWorkspace);
@@ -138,8 +138,10 @@ public sealed class TeamServiceTests(TestDb db) : IClassFixture<TestDb>
         var result = await db.Run(sp => sp.GetRequiredService<TeamService>().RevokeAsync(ownerActor, memberActor.MembershipId!.Value));
         Assert.True(result.Succeeded);
         Assert.False((await db.ActorAsync(member, ws)).HasWorkspace);
+        // The member's own creator workspace keeps working, and their other sessions are not signed out.
+        Assert.True((await db.ActorAsync(member, own)).Has(Permissions.ProposalRead));
         var stampAfter = await db.Run(sp => sp.GetRequiredService<Infrastructure.PartnerlyDbContext>().Users.Where(u => u.Id == member).Select(u => u.SecurityStamp).SingleAsync());
-        Assert.NotEqual(stampBefore, stampAfter);
+        Assert.Equal(stampBefore, stampAfter);
     }
 
     [Fact]

@@ -14,6 +14,7 @@ public sealed class World : IAsyncLifetime
     public ActorContext BrandViewer { get; private set; } = null!;
     public ActorContext BrandFinance { get; private set; } = null!;
     public ActorContext BrandMarketing { get; private set; } = null!;
+    public ActorContext BrandContent { get; private set; } = null!;
     public ActorContext Creator { get; private set; } = null!;
     public ActorContext Agency { get; private set; } = null!;
     public ActorContext Outsider { get; private set; } = null!;
@@ -27,6 +28,7 @@ public sealed class World : IAsyncLifetime
         BrandViewer = await Staff(brand, "viewer");
         BrandFinance = await Staff(brand, "finance");
         BrandMarketing = await Staff(brand, "marketing_manager");
+        BrandContent = await Staff(brand, "content_manager");
         var (creatorUser, creator) = await Db.CreateOwnerAsync($"c{Guid.NewGuid():N}@example.test", WorkspaceType.Creator, "Lina Test");
         Creator = await Db.ActorAsync(creatorUser, creator);
         var (agencyUser, agency) = await Db.CreateOwnerAsync(AgencyEmail, WorkspaceType.Agency, "Grain Test");

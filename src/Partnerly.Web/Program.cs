@@ -68,7 +68,8 @@ services.AddAntiforgery(options =>
 });
 services.Configure<SecurityStampValidatorOptions>(options =>
 {
-    // Password changes and revoked memberships (which rotate the stamp) sign out other sessions within 5 minutes.
+    // Password changes (which rotate the stamp) sign out other sessions within 5 minutes. Revoked memberships do not rotate it:
+    // they lose that one workspace on the very next request through ActorResolver.
     options.ValidationInterval = TimeSpan.FromMinutes(5);
     // The refresh must keep the current-workspace claim; the membership itself is re-checked on every request.
     options.OnRefreshingPrincipal = context =>

@@ -39,9 +39,6 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     Task IPartnerlyData.LockWorkspaceAsync(Guid workspaceId) =>
         Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Workspaces\" WHERE \"Id\" = {workspaceId} FOR UPDATE");
 
-    Task IPartnerlyData.InvalidateSessionsAsync(Guid userId) => Users.Where(u => u.Id == userId)
-        .ExecuteUpdateAsync(s => s.SetProperty(u => u.SecurityStamp, Guid.NewGuid().ToString("N").ToUpperInvariant()));
-
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);

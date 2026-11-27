@@ -40,7 +40,5 @@ internal interface IPartnerlyData
     Task<IPartnerlyTransaction> BeginTransactionAsync();
     /// <summary>Row-locks the workspace for the rest of the transaction (serializes membership changes).</summary>
     Task LockWorkspaceAsync(Guid workspaceId);
-    /// <summary>Rotates the user's security stamp so other sessions are signed out at the next validation.</summary>
-    Task InvalidateSessionsAsync(Guid userId);
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

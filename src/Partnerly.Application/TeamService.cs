@@ -166,8 +166,9 @@ public sealed class TeamService
         }
         member.Revoke(Now);
         audit.Record(actor, AuditActions.MembershipRevoked, nameof(Membership), member.Id, $"role={member.Role.Code}");
+        // Access ends on the next request because ActorResolver re-reads the membership. The security stamp is NOT rotated:
+        // that would also sign the user out of their other workspaces. Password changes still rotate it (Identity).
         await data.SaveChangesAsync();
-        await data.InvalidateSessionsAsync(member.UserId);
         await tx.CommitAsync();
         return Result.Ok("The member was removed from the workspace.");
     }

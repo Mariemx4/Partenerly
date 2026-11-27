@@ -21,7 +21,9 @@
   the normal page and emails the owner instead. Login does a dummy hash check for unknown emails.
 - Reset with an unknown email shows the same message as a bad or expired token. Password-policy errors are shown the same way for both.
 - Cookie: HttpOnly, SameSite=Lax, Secure outside Development, 8-hour sliding expiry. The security stamp is re-validated every
-  5 minutes, so a password change or a revoked membership (which rotates the stamp) signs out other sessions.
+  5 minutes, so a password change or reset (which rotates the stamp) signs out other sessions. Revoking a membership does
+  **not** rotate the stamp: it removes that one workspace on the very next request (the membership is re-read per request),
+  and the user's other workspaces and sessions keep working (tested in `SessionTests`).
 
 **Authorization**
 - Deny-by-default fallback policy. Every action is explicitly `[AllowAnonymous]` or carries a permission/sign-in attribute
@@ -31,7 +33,8 @@
 - Services repeat every permission check and scope every query to the actor's workspace. Invisible records answer 404.
 - Closed or expired campaigns are visible only to their owner and to workspaces that sent a proposal.
 - Proposal transitions require the transition's own permission (`proposal.accept`, `content.submit`, `content.approve`,
-  `collaboration.complete`) plus the domain's party check. Payment reporting needs `payment.report` (payer) and confirmation
+  `collaboration.complete`) plus the domain's party check. Content review actions are marked with `content.submit` /
+  `content.approve` themselves, not `proposal.read`, so brand content managers can review work (V2a A0). Payment reporting needs `payment.report` (payer) and confirmation
   needs `payment.confirm` (payee).
 
 **Input and output**
@@ -87,7 +90,7 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [ ] Audit-log reader for admins and an export/retention policy (the log can be written but not yet browsed).
 - [ ] Publishing grants (`Grants`) are interim. Replace them with agency mandates and client assignments (V3) before agencies onboard real clients.
 - [ ] Notifications are per workspace. Decide whether staff with narrow roles (e.g. finance) should see every notification text.
-- [ ] Membership revocation rotates the user's security stamp, which also signs them out of their other workspaces within 5 minutes. Confirm this is the desired behaviour.
+- [x] Membership revocation no longer rotates the security stamp (V2a A0); it blocks only that workspace.
 - [ ] Terms/privacy acceptance at registration (draft `terms_acceptances`) and account deletion/export.
 - [ ] Dependency and container image scanning in CI (`dotnet list package --vulnerable --include-transitive` was clean at V0).
 - [ ] External penetration test before public launch.

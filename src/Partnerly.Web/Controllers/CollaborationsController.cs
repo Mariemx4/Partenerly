@@ -23,4 +23,18 @@ public sealed class CollaborationsController(PartnershipService deals) : Partner
             ViewData["Tab"] = tab is "agreement" or "payments" ? tab : "overview";
             return View(c);
         });
+
+    /// <summary>Creator side: content.submit (not proposal.read).</summary>
+    [HttpPost, RequirePermission(Permissions.ContentSubmit)]
+    public async Task<IActionResult> Submit(Guid id, int revision, string? url) =>
+        After(await deals.ChangeStageAsync(Actor, id, DealStage.Submitted, url, revision), () => RedirectToAction(nameof(Details), new { id }));
+
+    /// <summary>Brand side: content.approve (content managers hold it without proposal.read).</summary>
+    [HttpPost, RequirePermission(Permissions.ContentApprove)]
+    public async Task<IActionResult> RequestChanges(Guid id, int revision) =>
+        After(await deals.ChangeStageAsync(Actor, id, DealStage.Accepted, null, revision), () => RedirectToAction(nameof(Details), new { id }));
+
+    [HttpPost, RequirePermission(Permissions.CollaborationComplete)]
+    public async Task<IActionResult> Complete(Guid id, int revision) =>
+        After(await deals.ChangeStageAsync(Actor, id, DealStage.Completed, null, revision), () => RedirectToAction(nameof(Details), new { id }));
 }

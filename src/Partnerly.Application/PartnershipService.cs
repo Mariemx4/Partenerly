@@ -246,9 +246,13 @@ public sealed class PartnershipService
         _ => Permissions.ProposalAccept
     };
 
+    /// <summary>
+    /// The only permission checked is the transition's own (accept, submit, approve, complete); proposal.read is not
+    /// required, so a content manager can review work on a collaboration they can see.
+    /// </summary>
     public async Task<Result> ChangeStageAsync(ActorContext actor, Guid id, DealStage next, string? url, int revision)
     {
-        if (!actor.Has(Permissions.ProposalRead)) return Result.Forbidden();
+        if (!actor.HasWorkspace) return Result.Forbidden();
         var deal = await PartnershipQueries.LoadForUpdate(data, actor.Workspace, id);
         if (deal == null) return Result.NotFound();
         if (!Enum.IsDefined(next)) return Result.Invalid("This action is unavailable at the current stage.");
