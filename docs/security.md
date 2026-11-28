@@ -92,10 +92,32 @@
 - The activity timeline is built from records the viewer may read (amounts only with money access, payments only with
   `finance.read`), never from raw audit details.
 
+**Payments, meetings, notifications, profiles (V2b)**
+- Only the payer reports (`payment.report`), only the payee confirms/rejects (`payment.confirm`); either side disputes from its
+  own side. Reports, decisions, disputes and resolutions are append-only (trigger); amounts are never edited. A confirm racing a
+  reject has one winner (decision keyed by report id + obligation revision); confirming twice is harmless.
+- Payment proof uses the V2a upload rules (images/PDF only) and downloads only for `finance.read` holders of payer or payee.
+  Finances/Earnings, payment tabs and payment notifications require `finance.read`.
+- Meetings exist only between the two parties of a collaboration (404 for anyone else); `calendar.manage` to schedule,
+  reschedule, answer or cancel; links HTTPS only (never fetched); an answer to an older version is rejected; versions and
+  answers are append-only.
+- Notifications are filtered per reader at display time by kind → permission and by the workspace still being a party; read
+  state per user; texts carry no amounts. Notifications written before V2b ("legacy") show only to roles that may see money.
+- Settings: password change needs the current password, rotates the security stamp (other sessions out at their next stamp
+  check, at most `ValidationInterval` = 5 min) and mails a notice. Email change needs the current password, sends a link to
+  the new address (target address encrypted with Data Protection, token from Identity), confirms by POST only, tells the old
+  address before and after, and answers the same way for taken addresses. Both are rate limited and audited.
+- Profiles: images only (JPG/PNG/WEBP, signature-checked) served by `/Discover/Image` with the verified type, `nosniff` and
+  `default-src 'none'; sandbox`, only for public profiles or the owner. Private profiles never appear in Discover (details and
+  images 404); hidden rates are neither shown nor matched; the contact email is never public. Filter values are validated and
+  unknown ones dropped. Saving needs `directory.save`; the return URL after saving is local only.
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
-  moderation visibility changes, platform admin granted. V2a adds: agreement created (with deposit/balance), payment reported /
+  moderation visibility changes, platform admin granted. V2b adds: payment rejected / disputed / dispute resolved, meeting
+  scheduled / rescheduled / answered / cancelled, profile updated, workspace settings changed, password changed, email change
+  requested / changed (never the values). V2a adds: agreement created (with deposit/balance), payment reported /
   confirmed, content submitted / reviewed / published, results reported, file uploaded / downloaded, completion confirmed,
   cancellation requested / answered, review written.
 - Write-only from the app: `IAuditLog` has only `Record*` methods, and a database trigger rejects UPDATE, DELETE and TRUNCATE.
@@ -125,7 +147,13 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today).
 - [ ] Audit-log reader for admins and an export/retention policy (the log can be written but not yet browsed).
 - [ ] Publishing grants (`Grants`) are interim. Replace them with agency mandates and client assignments (V3) before agencies onboard real clients.
-- [ ] Notifications are per workspace. Decide whether staff with narrow roles (e.g. finance) should see every notification text.
+- [x] Notifications are filtered per reader by role (V2b B3); narrow roles see only the kinds they may read.
+- [ ] Email delivery of notifications (preferences are stored, nothing is sent yet).
+- [ ] Other sessions are signed out within the 5-minute stamp interval after a password/email change, not instantly. Lower
+  the interval or add server-side session revocation if that is too long.
+- [ ] Payment disputes can only be ended by the payee (received) or withdrawn by the opener; admin resolution is V4.
+- [ ] Public profile images are served without per-request audit (by design: anyone may view them). Add caching headers/CDN
+  only after a malware scanner exists.
 - [x] Membership revocation no longer rotates the security stamp (V2a A0); it blocks only that workspace.
 - [ ] Terms/privacy acceptance at registration (draft `terms_acceptances`) and account deletion/export.
 - [ ] Dependency and container image scanning in CI (`dotnet list package --vulnerable --include-transitive` was clean at V0).

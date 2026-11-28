@@ -33,6 +33,22 @@
       "port": 5082
     },
     {
+      "name": "partnerly-v2b",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/Partnerly.Web",
+        "--launch-profile",
+        "Partnerly",
+        "--no-build",
+        "--urls",
+        "http://127.0.0.1:5083",
+        "--ConnectionStrings:Partnerly=Host=127.0.0.1;Port=5434;Database=partnerly_v2b;Username=partnerly;Password=local-partnerly"
+      ],
+      "port": 5083
+    },
+    {
       "name": "prototype",
       "runtimeExecutable": "python",
       "runtimeArgs": [

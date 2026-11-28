@@ -70,12 +70,14 @@ Controllers bind the form, call **one** service method with the `ActorContext` a
 
 Services: `DirectoryService`, `WorkspaceService`, `CampaignService`, `PartnershipService` (negotiation, messages),
 `CollaborationService` (workspace read model, payment obligations), `ContentService` (submissions, review, publication, results),
-`FileService` (uploads/downloads), `CompletionService` (completion, cancellation, reviews), `RecordsService` (calendar, finance list),
-`AccessService`, `TeamService`, `ModerationService`, `OnboardingService`, `PlatformAdminService`, `ActorResolver`.
+`FileService` (uploads/downloads), `CompletionService` (completion, cancellation, reviews), `PaymentService` (payment reports,
+decisions, disputes, Finances/Earnings, invoice preview, proof download), `CalendarService` (calendar, versioned meetings and RSVP),
+`NotificationService` (bell, list, per-user read state), `ProfileService` (my profile, images, socials, portfolio, rate card),
+`RelationshipService` (saved profiles, past partners, reviews, preferences, workspace settings), `AccessService`, `TeamService`, `ModerationService`, `OnboardingService`, `PlatformAdminService`, `ActorResolver`.
 They take request records, return DTO records and never expose EF entities. `IPartnerlyData` (the DbSets) is
 `internal` to Application/Infrastructure, so the web layer cannot query tables. A test also checks that no controller takes a `DbContext`.
 
-Concurrency: `Revision` is an EF concurrency token on `Proposals`, `Collaborations`, `Deliverables` and `PaymentObligations`
+Concurrency: `Revision` is an EF concurrency token on `Proposals`, `Collaborations`, `Deliverables`, `PaymentObligations` and `Meetings`
 (every row two parties or two team members decide on). Stale form revisions and concurrent writes both return `Conflict`; unique
 indexes (one agreement per version, one review per submission, numbered submissions/versions) make the loser of a race fail too.
 
@@ -111,8 +113,25 @@ Collaboration (id = proposal id) ──< Agreement (→ exact OfferVersion, immu
   right party; the wrong side is 403, a non-party is 404.
 - **Append-only history.** A `partnerly_append_only` trigger rejects UPDATE/DELETE on versions, specs, agreements, submissions,
   reviews, publications, results, files, completion and cancellation decisions, and reviews.
-- **Payments (interim).** V2a tracks obligations with a simple report (payer) / confirm (payee) step. Full payment reports
-  (method, reference, proof, rejection, disputes) are V2b.
+- **Payments (V2b).** pending → reported (payer: method, reference, date, optional proof) → paid (payee confirms the exact
+  report) or back to pending (payee rejects with a reason; the rejected report stays). Either side may dispute a pending or
+  reported obligation; the payee ends it by confirming receipt, or the opener withdraws it (back to where it was). A dispute holds
+  completion. `PaymentReports`, `PaymentReportDecisions` (key = report id: one answer per report), `PaymentDisputes` and
+  `PaymentDisputeResolutions` are append-only. The V2a interim columns were migrated into reports and removed.
+
+## Around the partnership (V2b)
+
+- **Meetings.** `Meetings` (current state, revision) ──< `MeetingVersions` (immutable: title, UTC start, duration, time zone,
+  HTTPS link, agenda, author) ──< `MeetingRsvps` (immutable, key = meeting + version + workspace). The party that did not propose
+  the current version answers it; rescheduling adds a version and asks again; answers to older versions are rejected (409);
+  cancelling keeps every version and answer. The calendar shows meetings, deliverable due dates and publication dates of the
+  workspace's own collaborations (month, day and agenda views).
+- **Notifications.** Written in the same `SaveChanges` as the change (so they exist only if it committed), addressed to the
+  workspace with a kind. At display time each reader sees only the kinds their current role may read (`NotificationKinds.RequiredAny`)
+  for partnerships the workspace is still a party to, with per-user read state (`NotificationReads`). Texts never contain amounts.
+- **Profiles.** `WorkspaceCategories`, `WorkspaceLanguages` (fixed lists), `SocialAccounts` (self-reported followers),
+  `PortfolioItems`, `RateCardItems` (creators; public only with `ShowRates`), avatar/cover file ids on `Workspaces`,
+  `SavedProfiles` (workspace shortlist, attributed to the user), `UserPreferences` (per user; email choices stored, not sent).
 
 ## API
 
@@ -150,7 +169,7 @@ See [security.md](security.md) for the threat model, controls and the pre-launch
 | --- | --- |
 | `tests/Partnerly.Domain.Tests` | Proposal stage machine, invitation and role rules (no database) |
 | `tests/Partnerly.Application.Tests` | Services against a throwaway PostgreSQL database: allowed/denied case per permission, side checks, races (simultaneous accepts/reviews/answers), append-only triggers, file validation, security fixes, audit, legacy-data migrations (Up → Down → Up), role seed |
-| `tests/Partnerly.Web.Tests` | The real app on an in-memory server: controller conventions, HTTP auth behaviour, web/API parity, headers, HTTPS/HSTS, rate limits (incl. uploads), lockout, Production fail-fast, seed accounts, sessions, file upload/download headers, the V2a end-to-end partnership flow with the demo accounts |
+| `tests/Partnerly.Web.Tests` | The real app on an in-memory server: controller conventions, HTTP auth behaviour, web/API parity, headers, HTTPS/HSTS, rate limits (incl. uploads), lockout, Production fail-fast, seed accounts, sessions, file upload/download headers, the V2a end-to-end partnership flow, the V2b payment flow (report → reject → report → confirm → completion) and meeting flow (invite → accept → reschedule → re-accept), password and email change, profile images, Discover filters |
 
 The database tests need the compose PostgreSQL (`docker compose up -d db`). Point them elsewhere with
 `PARTNERLY_TEST_POSTGRES`. Each test class creates and drops its own database.
@@ -158,9 +177,14 @@ The database tests need the compose PostgreSQL (`docker compose up -d db`). Poin
 ## Planned vs built
 
 `docs/architecture/` is the 76-table planned model. Implemented so far: the identity part (workspaces, memberships, roles,
-permissions, invitations, platform admins), the audit log, campaigns, and (V2a) proposal versions and specifications,
+permissions, invitations, platform admins), the audit log, campaigns, (V2a) proposal versions and specifications,
 collaborations, agreements, deliverables, submissions, content reviews, publications, performance reports, files, payment
-obligations, completion/cancellation decisions and reviews. Differences from the draft DDL: amounts are `numeric(12,3)`;
-the collaboration id equals the initial proposal id; reviews of submissions are separate rows instead of a status column;
-payment reports, invoice records, meetings with RSVP, notifications UI, mandates, moderation cases and subscriptions are later
-versions (V2b–V4). `docs/design/Partnerly-Responsive.html` is the approved visual design.
+obligations, completion/cancellation decisions and reviews, and (V2b) payment reports with decisions and disputes, meetings
+with versions and RSVPs, typed notifications with per-user reads, profile categories/languages/socials/portfolio/rate card,
+saved profiles and user preferences. Differences from the draft DDL: amounts are `numeric(12,3)`; the collaboration id equals
+the initial proposal id; reviews of submissions are separate rows instead of a status column; payment report decisions and
+dispute resolutions are separate immutable rows (not a status column on the report); follower counts live on the social
+account (no `audience_snapshots` history); categories are a fixed list in code (no `categories` table); invoice previews are
+computed (no `invoice_records`); notifications are addressed to a workspace and filtered per reader (not one row per user).
+Mandates, client assignments, agency fees, moderation cases and subscriptions are later versions (V3–V4).
+`docs/design/Partnerly-Responsive.html` is the approved visual design.
