@@ -195,7 +195,7 @@ public sealed class PaymentService
                 $"collaboration={o.CollaborationId};payment_report={report.Id};kind={file.Kind};bytes={file.SizeBytes};sha256={file.Sha256[..16]}");
         }
         data.PaymentReports.Add(report);
-        Notify(o, o.PayeeId, "a transfer was reported");
+        Notify(o, o.PayeeId, NotificationKinds.PaymentReported, "a transfer was reported");
         audit.Record(actor, AuditActions.PaymentReported, nameof(PaymentObligation), o.Id,
             $"report={report.Id};kind={o.Kind};amount={o.Amount:0.###} {o.Currency};method={report.Method};proof={(file != null ? "yes" : "no")}");
         if (!await SaveOrDiscardAsync(stored)) return Result.Conflict("This payment was updated at the same time. Review its current status.");
@@ -231,7 +231,7 @@ public sealed class PaymentService
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.PaymentDecisions.Add(answer);
         var confirmed = decision == PaymentDecision.Confirmed;
-        Notify(o, o.PayerId, confirmed ? "receipt of a transfer was confirmed" : "a transfer report was rejected");
+        Notify(o, o.PayerId, confirmed ? NotificationKinds.PaymentConfirmed : NotificationKinds.PaymentRejected, confirmed ? "receipt of a transfer was confirmed" : "a transfer report was rejected");
         audit.Record(actor, confirmed ? AuditActions.PaymentConfirmed : AuditActions.PaymentRejected, nameof(PaymentObligation), o.Id,
             $"report={report.Id};kind={o.Kind};amount={o.Amount:0.###} {o.Currency}");
         if (!await SaveAsync()) return Result.Conflict("This report was answered at the same time. Review the payment's current status.");
@@ -251,7 +251,7 @@ public sealed class PaymentService
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.PaymentDisputes.Add(dispute);
-        Notify(o, o.PayerId == actor.Workspace ? o.PayeeId : o.PayerId, "a payment was disputed");
+        Notify(o, o.PayerId == actor.Workspace ? o.PayeeId : o.PayerId, NotificationKinds.PaymentDisputed, "a payment was disputed");
         audit.Record(actor, AuditActions.PaymentDisputed, nameof(PaymentObligation), o.Id, $"dispute={dispute.Id};from={dispute.OpenedFrom}");
         if (!await SaveAsync()) return Result.Conflict("This payment was updated at the same time. Review its current status.");
         return Result.Ok("Dispute opened. Completion stays blocked until it is resolved.");
@@ -286,7 +286,7 @@ public sealed class PaymentService
                     DecidedByWorkspaceId = actor.Workspace, DecidedByUserId = actor.UserId, DecidedUtc = Now
                 });
         }
-        Notify(o, o.PayerId == actor.Workspace ? o.PayeeId : o.PayerId, "a payment dispute was resolved");
+        Notify(o, o.PayerId == actor.Workspace ? o.PayeeId : o.PayerId, NotificationKinds.PaymentDisputeResolved, "a payment dispute was resolved");
         audit.Record(actor, AuditActions.PaymentDisputeResolved, nameof(PaymentObligation), o.Id, $"dispute={dispute.Id};outcome={outcome}");
         if (!await SaveAsync()) return Result.Conflict("This dispute was resolved at the same time. Review the payment's current status.");
         return Result.Ok(outcome == DisputeOutcome.Received ? "Receipt confirmed. The dispute is resolved." : "Dispute withdrawn.");
@@ -325,8 +325,8 @@ public sealed class PaymentService
     /// Notification without the amount: B3 shows it only to members who may still read finance. The title and kind are
     /// enough to find the record.
     /// </summary>
-    private void Notify(PaymentObligation o, Guid recipient, string text) =>
-        PartnershipQueries.Notify(data, recipient, o.CollaborationId, $"{o.Collaboration.Proposal.Campaign.Title}: {text}.");
+    private void Notify(PaymentObligation o, Guid recipient, string kind, string text) =>
+        PartnershipQueries.Notify(data, recipient, o.CollaborationId, kind, $"{o.Collaboration.Proposal.Campaign.Title}: {text}.");
 
     private async Task<bool> SaveAsync()
     {

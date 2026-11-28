@@ -114,3 +114,53 @@ public sealed class V2bMeetingMigrationTests(World w) : IClassFixture<World>
         _ = kept;
     }
 }
+
+public sealed class V2bNotificationMigrationTests(World w) : IClassFixture<World>
+{
+    private const string Meetings = "20261128104955_VersionedMeetings";
+
+    private async Task<T> Scalar<T>(string sql)
+    {
+        await using var conn = new NpgsqlConnection(w.Db.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return (T)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    private async Task Exec(string sql)
+    {
+        await using var conn = new NpgsqlConnection(w.Db.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    [Fact]
+    public async Task Read_flags_become_per_member_reads_and_survive_up_down_up()
+    {
+        var id = await w.NewDealAsync(); // a proposal.received notification for the brand (owner + 4 staff)
+        var note = (await w.Call<NotificationService, Result<IReadOnlyList<NotificationDto>>>(s => s.ListAsync(w.Brand))).Value!.Single(n => n.ResourceId == id);
+        Assert.True((await w.Call<NotificationService, Result<NotificationDto>>(s => s.OpenAsync(w.Brand, note.Id))).Succeeded);
+
+        await using var scope = w.Db.Scope();
+        var context = scope.ServiceProvider.GetRequiredService<PartnerlyDbContext>();
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(Meetings);
+        Assert.True(await Scalar<bool>($"""SELECT "IsRead" FROM "Notifications" WHERE "Id" = {note.Id}"""));
+        // A V2a-era notification, read, with a long text.
+        await Exec($"""INSERT INTO "Notifications" ("RecipientId","ProposalId","Text","IsRead","CreatedUtc") VALUES ('{w.Brand.Workspace}','{id}','{new string('x', 400)}',true,now())""");
+
+        await migrator.MigrateAsync();
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+        var legacy = await Scalar<long>($"""SELECT "Id" FROM "Notifications" WHERE "Kind" = 'legacy' AND "ProposalId" = '{id}' ORDER BY "Id" DESC LIMIT 1""");
+        Assert.Equal(300, await Scalar<int>($"""SELECT length("Text") FROM "Notifications" WHERE "Id" = {legacy}"""));
+        // Read for every active member of the brand (owner, viewer, finance, marketing, content = 5).
+        Assert.Equal(5L, await Scalar<long>($"""SELECT count(*) FROM "NotificationReads" WHERE "NotificationId" = {legacy}"""));
+        Assert.Equal(5L, await Scalar<long>($"""SELECT count(*) FROM "NotificationReads" WHERE "NotificationId" = {note.Id}"""));
+        // Legacy notifications are shown only to roles that may see money; the content manager does not see it.
+        var content = (await w.Call<NotificationService, Result<IReadOnlyList<NotificationDto>>>(s => s.ListAsync(w.BrandContent))).Value!;
+        Assert.DoesNotContain(content, n => n.Id == legacy);
+        var owner = (await w.Call<NotificationService, Result<IReadOnlyList<NotificationDto>>>(s => s.ListAsync(w.Brand))).Value!;
+        Assert.True(owner.Single(n => n.Id == legacy).IsRead);
+    }
+}

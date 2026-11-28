@@ -1,11 +1,30 @@
 @model IReadOnlyList<NotificationDto>
-@{ ViewData["Title"] = "Notifications"; ViewData["Nav"] = "notifications"; }
-<page-head title="Notifications." lead="Stay on top of every change." />
-@if (Model.Count == 0) { <empty-state text="Proposal decisions and messages will appear here." /> }
-@foreach (var note in Model)
-{
-    <line-row name="@note.Text" detail="@Fmt.DateTime(note.CreatedUtc)">
-        @if (!note.IsRead) { <status-chip value="New" tone="pending" /> }
-        <form asp-action="Read" asp-route-id="@note.Id" method="post"><button class="btn text" type="submit">View</button></form>
-    </line-row>
+@inject TimeProvider Clock
+@{
+    ViewData["Title"] = "Notifications";
+    ViewData["Nav"] = "notifications";
+    var today = DateOnly.FromDateTime(MeetingRules.Local(Clock.GetUtcNow().UtcDateTime, MeetingRules.DefaultTimeZone));
+    var en = System.Globalization.CultureInfo.GetCultureInfo("en-GB");
+    string Day(DateOnly d) => d == today ? "Today" : d == today.AddDays(-1) ? "Yesterday" : d.ToString("dddd d MMMM yyyy", en);
+    var unread = Model.Count(n => !n.IsRead);
 }
+<page-head title="Notifications." lead="Stay on top of every change.">
+    @if (unread > 0)
+    {
+        <form method="post" asp-action="ReadAll"><button class="btn secondary" type="submit">Mark all as read</button></form>
+    }
+</page-head>
+@if (Model.Count == 0) { <empty-state text="Offers, content reviews, payments, meetings and messages will appear here." /> }
+@foreach (var group in Model.GroupBy(n => DateOnly.FromDateTime(MeetingRules.Local(n.CreatedUtc, MeetingRules.DefaultTimeZone))))
+{
+    <h2>@Day(group.Key)</h2>
+    @foreach (var note in group)
+    {
+        <line-row name="@note.Text" detail="@($"{Fmt.Notice(note.Kind)} · {MeetingRules.Local(note.CreatedUtc, MeetingRules.DefaultTimeZone):HH:mm}")" avatar="false">
+            @if (!note.IsRead) { <status-chip value="New" tone="pending" /> }
+            <form asp-action="Read" asp-route-id="@note.Id" method="post"><button class="btn text" type="submit">View</button></form>
+        </line-row>
+    }
+    <div class="gap"></div>
+}
+<small>Shown in Partnerly only. Email notifications are not sent yet.</small>

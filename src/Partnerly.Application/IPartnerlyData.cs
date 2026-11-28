@@ -54,6 +54,7 @@ internal interface IPartnerlyData
     DbSet<Proposal> Proposals { get; }
     DbSet<WorkspaceMessage> Messages { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<NotificationRead> NotificationReads { get; }
     DbSet<AuditEntry> AuditEntries { get; }
     IQueryable<AccountRecord> Accounts { get; }
 

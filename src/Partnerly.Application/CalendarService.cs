@@ -157,7 +157,7 @@ public sealed class CalendarService
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.Meetings.Add(created.Meeting);
         data.MeetingVersions.Add(created.Version);
-        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), c.Id, $"{c.Proposal.Campaign.Title}: you are invited to “{created.Version.Title}”.");
+        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), c.Id, NotificationKinds.MeetingInvited, $"{c.Proposal.Campaign.Title}: you are invited to “{created.Version.Title}”.");
         audit.Record(actor, AuditActions.MeetingScheduled, nameof(Meeting), created.Meeting.Id, $"collaboration={c.Id};starts={created.Version.StartsUtc:O}");
         await data.SaveChangesAsync();
         return Result<Guid>.Ok(c.Id, "Meeting scheduled. Your partner is invited to accept or decline.");
@@ -175,7 +175,7 @@ public sealed class CalendarService
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.MeetingVersions.Add(version);
-        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), c.Id, $"{c.Proposal.Campaign.Title}: “{version.Title}” was rescheduled. Please answer again.");
+        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), c.Id, NotificationKinds.MeetingRescheduled, $"{c.Proposal.Campaign.Title}: “{version.Title}” was rescheduled. Please answer again.");
         audit.Record(actor, AuditActions.MeetingRescheduled, nameof(Meeting), m.Id, $"version={version.VersionNo};starts={version.StartsUtc:O}");
         return await SaveAsync(c.Id, "Meeting rescheduled. Your partner is asked to answer the new time.");
     }
@@ -197,7 +197,7 @@ public sealed class CalendarService
         }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.MeetingRsvps.Add(rsvp);
-        PartnershipQueries.Notify(data, current.AuthorWorkspaceId, c.Id,
+        PartnershipQueries.Notify(data, current.AuthorWorkspaceId, c.Id, NotificationKinds.MeetingAnswered,
             $"{c.Proposal.Campaign.Title}: “{current.Title}” was {(response == RsvpResponse.Accepted ? "accepted" : "declined")}.");
         audit.Record(actor, AuditActions.MeetingAnswered, nameof(Meeting), m.Id, $"version={versionNo};response={response}");
         return await SaveAsync(c.Id, response == RsvpResponse.Accepted ? "Invitation accepted." : "Invitation declined.");
@@ -213,7 +213,7 @@ public sealed class CalendarService
         try { MeetingRules.Cancel(m, c, actor.Workspace, reason, Now); }
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
-        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), c.Id, $"{c.Proposal.Campaign.Title}: “{m.Title}” was cancelled.");
+        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), c.Id, NotificationKinds.MeetingCancelled, $"{c.Proposal.Campaign.Title}: “{m.Title}” was cancelled.");
         audit.Record(actor, AuditActions.MeetingCancelled, nameof(Meeting), m.Id, $"version={m.VersionNo}");
         return await SaveAsync(c.Id, "Meeting cancelled. Its history stays in the collaboration.");
     }

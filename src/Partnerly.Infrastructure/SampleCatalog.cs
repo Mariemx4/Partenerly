@@ -116,7 +116,7 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
                 Db.Agreements.Add(created.Agreement);
                 Db.Deliverables.AddRange(created.Deliverables);
                 Db.Obligations.AddRange(created.Obligations);
-                Db.Notifications.Add(new Notification { ProposalId = proposal.Id, RecipientId = proposal.CreatorId, Text = $"Your proposal for {proposal.Campaign.Title} was accepted." });
+                Db.Notifications.Add(new Notification { ProposalId = proposal.Id, RecipientId = proposal.CreatorId, Kind = NotificationKinds.ProposalAccepted, Text = $"Your proposal for {proposal.Campaign.Title} was accepted." });
             }
             await context.SaveChangesAsync();
             foreach (var message in catalog.Messages)

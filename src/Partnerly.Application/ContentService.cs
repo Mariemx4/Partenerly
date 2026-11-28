@@ -75,7 +75,7 @@ public sealed class ContentService
             audit.Record(actor, AuditActions.FileUploaded, nameof(StoredFile), file.Id,
                 $"collaboration={d.CollaborationId};submission={submission.Id};kind={file.Kind};bytes={file.SizeBytes};sha256={file.Sha256[..16]}");
         }
-        PartnershipQueries.Notify(data, d.Collaboration.OwnerId, d.CollaborationId,
+        PartnershipQueries.Notify(data, d.Collaboration.OwnerId, d.CollaborationId, NotificationKinds.ContentSubmitted,
             $"{d.Collaboration.Proposal.Campaign.Title}: {d.Title} v{submission.VersionNo} was submitted for review.");
         audit.Record(actor, AuditActions.ContentSubmitted, nameof(Submission), submission.Id, $"deliverable={d.Id};version={submission.VersionNo};files={stored.Count}");
         if (!await files.SaveOrDiscardAsync(stored)) return Result.Conflict("Someone updated this deliverable. Review its current status.");
@@ -101,7 +101,7 @@ public sealed class ContentService
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.ContentReviews.Add(review);
         var approved = review.Decision == ReviewDecision.Approved;
-        PartnershipQueries.Notify(data, d.Collaboration.CreatorId, d.CollaborationId,
+        PartnershipQueries.Notify(data, d.Collaboration.CreatorId, d.CollaborationId, approved ? NotificationKinds.ContentApproved : NotificationKinds.ContentChangesRequested,
             $"{d.Collaboration.Proposal.Campaign.Title}: {d.Title} v{submission.VersionNo} {(approved ? "was approved" : "needs changes")}.");
         audit.Record(actor, AuditActions.ContentReviewed, nameof(ContentReview), review.Id,
             $"deliverable={d.Id};version={submission.VersionNo};decision={(approved ? "approved" : "changes_requested")}");
@@ -128,7 +128,7 @@ public sealed class ContentService
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.Publications.Add(publication);
-        PartnershipQueries.Notify(data, d.Collaboration.OwnerId, d.CollaborationId, $"{d.Collaboration.Proposal.Campaign.Title}: {d.Title} is live.");
+        PartnershipQueries.Notify(data, d.Collaboration.OwnerId, d.CollaborationId, NotificationKinds.ContentPublished, $"{d.Collaboration.Proposal.Campaign.Title}: {d.Title} is live.");
         audit.Record(actor, AuditActions.ContentPublished, nameof(Publication), publication.Id, $"deliverable={d.Id}");
         return await Save("This deliverable changed. Review its current status.", "Publication link saved.");
     }
@@ -154,7 +154,7 @@ public sealed class ContentService
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.PerformanceReports.Add(report);
-        PartnershipQueries.Notify(data, d.Collaboration.OwnerId, d.CollaborationId, $"{d.Collaboration.Proposal.Campaign.Title}: results for {d.Title} were updated.");
+        PartnershipQueries.Notify(data, d.Collaboration.OwnerId, d.CollaborationId, NotificationKinds.ResultsUpdated, $"{d.Collaboration.Proposal.Campaign.Title}: results for {d.Title} were updated.");
         audit.Record(actor, AuditActions.ResultsReported, nameof(PerformanceReport), report.Id, $"deliverable={d.Id};version={report.VersionNo}");
         // (DeliverableId, VersionNo) is unique: a simultaneous second report is a conflict, never an overwrite.
         return await Save("Results were updated at the same time. Review the latest figures.", "Results saved.");

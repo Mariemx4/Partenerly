@@ -7,7 +7,7 @@ using Partnerly.Web.Security;
 
 namespace Partnerly.Web.Controllers;
 
-public sealed class WorkspaceController(WorkspaceService workspaces, WorkspaceSwitcher switcher) : PartnerlyController
+public sealed class WorkspaceController(WorkspaceService workspaces, WorkspaceSwitcher switcher, NotificationService notifications) : PartnerlyController
 {
     [RequireWorkspace]
     public async Task<IActionResult> Index() => Show(await workspaces.OverviewAsync(Actor), View);
@@ -38,11 +38,21 @@ public sealed class WorkspaceController(WorkspaceService workspaces, WorkspaceSw
     }
 
     [RequireWorkspace]
-    public async Task<IActionResult> Notifications() => Show(await workspaces.NotificationsAsync(Actor), View);
+    public async Task<IActionResult> Notifications() => Show(await notifications.ListAsync(Actor), View);
+
+    /// <summary>Marks it read for this user and opens what it is about (the link is decided by the service, never the form).</summary>
+    [HttpPost, RequireWorkspace]
+    public async Task<IActionResult> Read(long id) => Show(await notifications.OpenAsync(Actor, id), n => n.Link switch
+    {
+        NotificationLink.Thread => RedirectToAction("Thread", "Messages", new { id = n.ResourceId }),
+        NotificationLink.Collaboration => RedirectToAction("Details", "Collaborations", new { id = n.ResourceId, tab = n.Tab }),
+        NotificationLink.Finance => RedirectToAction("Finance", "Records"),
+        NotificationLink.Calendar => RedirectToAction("Calendar", "Records"),
+        _ => RedirectToAction("Details", "Partnerships", new { id = n.ResourceId })
+    });
 
     [HttpPost, RequireWorkspace]
-    public async Task<IActionResult> Read(long id) =>
-        Show(await workspaces.OpenNotificationAsync(Actor, id), proposal => RedirectToAction("Details", "Partnerships", new { id = proposal }));
+    public async Task<IActionResult> ReadAll() => After(await notifications.MarkAllReadAsync(Actor), () => RedirectToAction(nameof(Notifications)));
 }
 
 /// <summary>Re-issues the auth cookie with a new current-workspace claim after the membership is re-checked.</summary>

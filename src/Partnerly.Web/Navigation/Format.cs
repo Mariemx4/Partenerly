@@ -61,6 +61,19 @@ public static class Fmt
         _ => "meeting"
     };
 
+    /// <summary>Short category label for a notification kind.</summary>
+    public static string Notice(string kind) => kind.Split('.')[0] switch
+    {
+        "proposal" => "Proposal",
+        "message" => "Message",
+        "content" or "results" or "files" => "Content",
+        "payment" => "Payment",
+        "meeting" => "Meeting",
+        "completion" or "collaboration" or "cancellation" => "Collaboration",
+        "review" => "Review",
+        _ => "Update"
+    };
+
     public static string Method(PaymentMethod method) => method == PaymentMethod.BankTransfer ? "Bank transfer" : method.ToString();
 
     public static string Decision(PaymentDecision? decision) => decision switch

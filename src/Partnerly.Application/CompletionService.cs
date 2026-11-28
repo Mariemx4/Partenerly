@@ -56,7 +56,7 @@ public sealed class CompletionService
         if (both) c.Complete(Now);
         else c.Touch();
         var title = c.Proposal.Campaign.Title;
-        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), id,
+        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), id, both ? NotificationKinds.CollaborationCompleted : NotificationKinds.CompletionConfirmed,
             both ? $"{title} is complete. You can now leave a review." : $"{title}: your partner confirmed completion. Confirm it too to close the collaboration.");
         audit.Record(actor, AuditActions.CompletionConfirmed, nameof(Collaboration), id, both ? "both=true;status=completed" : "both=false");
         return await Save("The collaboration changed at the same time. Review its current status.",
@@ -75,7 +75,7 @@ public sealed class CompletionService
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.CancellationRequests.Add(request);
-        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), id, $"{c.Proposal.Campaign.Title}: your partner asked to cancel the collaboration.");
+        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), id, NotificationKinds.CancellationRequested, $"{c.Proposal.Campaign.Title}: your partner asked to cancel the collaboration.");
         audit.Record(actor, AuditActions.CancellationRequested, nameof(CancellationRequest), request.Id, $"collaboration={id}");
         return await Save("The collaboration changed at the same time. Review its current status.", "Cancellation requested. Your partner will accept or decline.");
     }
@@ -97,7 +97,7 @@ public sealed class CompletionService
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.CancellationDecisions.Add(decision);
         var accepted = answer == CancellationAnswer.Accepted;
-        PartnershipQueries.Notify(data, request.RequestedByWorkspaceId, id,
+        PartnershipQueries.Notify(data, request.RequestedByWorkspaceId, id, NotificationKinds.CancellationAnswered,
             $"{c.Proposal.Campaign.Title}: your cancellation request was {(accepted ? "accepted. The collaboration is cancelled" : "declined")}.");
         audit.Record(actor, AuditActions.CancellationAnswered, nameof(CancellationRequest), request.Id, $"collaboration={id};answer={(accepted ? "accepted" : "declined")}");
         return await Save("The collaboration changed at the same time. Review its current status.",
@@ -118,7 +118,7 @@ public sealed class CompletionService
         catch (StaleVersionException) { return Result.Conflict("You have already reviewed this collaboration."); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.Reviews.Add(review);
-        PartnershipQueries.Notify(data, review.SubjectId, id, $"{c.Proposal.Campaign.Title}: your partner left you a review.");
+        PartnershipQueries.Notify(data, review.SubjectId, id, NotificationKinds.ReviewReceived, $"{c.Proposal.Campaign.Title}: your partner left you a review.");
         audit.Record(actor, AuditActions.ReviewWritten, nameof(PartnershipReview), id, $"stars={stars}");
         // (ProposalId, AuthorId) is unique: a simultaneous duplicate is a conflict.
         return await Save("You have already reviewed this collaboration.", "Your review was published on your partner's profile.");

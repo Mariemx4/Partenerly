@@ -16,7 +16,6 @@ public sealed record UpcomingMeetingDto(Guid CollaborationId, string Title, stri
 public sealed record WorkspaceProfileDto(string Name, string City, string Specialty, string Bio, bool Listed);
 public sealed record UpdateProfileRequest(string Name, string City, string Specialty, string Bio, bool Listed);
 public sealed record FrameDto(string? WorkspaceName, WorkspaceType? Type, string? RoleName, IReadOnlyList<WorkspaceChoice> Workspaces, int Unread);
-public sealed record NotificationDto(long Id, string Text, bool IsRead, DateTime CreatedUtc);
 
 /// <summary>The current workspace: identity, overview, profile and notifications.</summary>
 public sealed class WorkspaceService
@@ -54,7 +53,7 @@ public sealed class WorkspaceService
         var choices = await actors.ListWorkspacesAsync(actor.UserId);
         if (!actor.HasWorkspace) return new FrameDto(null, null, null, choices, 0);
         var current = choices.SingleOrDefault(c => c.WorkspaceId == actor.WorkspaceId);
-        var unread = await data.Notifications.CountAsync(n => n.RecipientId == actor.WorkspaceId && !n.IsRead);
+        var unread = await NotificationService.UnreadAsync(data, actor);
         return new FrameDto(current?.Name, actor.WorkspaceType, current?.RoleName, choices, unread);
     }
 
@@ -72,7 +71,7 @@ public sealed class WorkspaceService
         var deals = canRead ? await visible.CountAsync() : 0;
         var now = clock.GetUtcNow().UtcDateTime;
         var recent = canRead ? await PartnershipQueries.Summaries(visible.OrderByDescending(p => p.CreatedUtc).Take(5), ws, now).ToListAsync() : [];
-        var unread = await data.Notifications.CountAsync(n => n.RecipientId == ws && !n.IsRead);
+        var unread = await NotificationService.UnreadAsync(data, actor);
 
         var collaborations = CollaborationQueries.VisibleTo(data, ws);
         var running = collaborations.Where(c => c.Status == CollaborationStatus.InProgress);
@@ -152,25 +151,5 @@ public sealed class WorkspaceService
         (workspace.Name, workspace.City, workspace.Specialty, workspace.Bio, workspace.Listed) = (name, city, specialty, bio, request.Listed);
         await data.SaveChangesAsync();
         return Result.Ok("Your profile was saved.");
-    }
-
-    public async Task<Result<IReadOnlyList<NotificationDto>>> NotificationsAsync(ActorContext actor)
-    {
-        if (!actor.HasWorkspace) return Result.Forbidden();
-        var list = await data.Notifications.AsNoTracking().Where(n => n.RecipientId == actor.WorkspaceId)
-            .OrderByDescending(n => n.CreatedUtc).ThenByDescending(n => n.Id).Take(200)
-            .Select(n => new NotificationDto(n.Id, n.Text, n.IsRead, n.CreatedUtc)).ToListAsync();
-        return list;
-    }
-
-    /// <summary>Marks a notification read and returns the partnership it points to.</summary>
-    public async Task<Result<Guid>> OpenNotificationAsync(ActorContext actor, long id)
-    {
-        if (!actor.HasWorkspace) return Result.Forbidden();
-        var notice = await data.Notifications.SingleOrDefaultAsync(n => n.Id == id && n.RecipientId == actor.WorkspaceId);
-        if (notice == null) return Result.NotFound();
-        notice.IsRead = true;
-        await data.SaveChangesAsync();
-        return notice.ProposalId;
     }
 }

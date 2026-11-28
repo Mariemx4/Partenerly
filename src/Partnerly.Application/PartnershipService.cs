@@ -57,8 +57,10 @@ internal static class PartnershipQueries
     public static Task<Proposal?> LoadForUpdate(IPartnerlyData data, Guid workspaceId, Guid id) =>
         VisibleTo(data, workspaceId).Include(p => p.Campaign).SingleOrDefaultAsync(p => p.Id == id);
 
-    public static void Notify(IPartnerlyData data, Guid recipient, Guid proposalId, string text) =>
-        data.Notifications.Add(new Notification { RecipientId = recipient, ProposalId = proposalId, Text = text });
+    /// <summary>Adds a notification to the current unit of work: it commits with the change it describes, or not at all.</summary>
+    public static void Notify(IPartnerlyData data, Guid recipient, Guid proposalId, string kind, string text) =>
+        data.Notifications.Add(new Notification { RecipientId = recipient, ProposalId = proposalId, Kind = kind, CreatedUtc = DateTime.UtcNow,
+            Text = text.Length > Notification.TextMax ? text[..(Notification.TextMax - 1)] + "…" : text });
 
     public static OfferVersionDto ToDto(OfferVersion v, string authorName, bool byYou) => new(v.VersionNo, authorName, byYou, v.Fee, v.Currency,
         v.StartsOn, v.EndsOn, v.UsageRights, v.UsageDays, v.DepositPct, v.RevisionLimit, v.Message, v.ExpiresUtc, v.CreatedUtc,
@@ -157,7 +159,7 @@ public sealed class PartnershipService
         var (proposal, version) = Proposal.ApplicationFromCreator(Guid.NewGuid(), campaign, ws, valid, actor.UserId, Now);
         data.Proposals.Add(proposal);
         data.OfferVersions.Add(version);
-        PartnershipQueries.Notify(data, campaign.OwnerId, proposal.Id, $"{name} sent a proposal for {campaign.Title}.");
+        PartnershipQueries.Notify(data, campaign.OwnerId, proposal.Id, NotificationKinds.ProposalReceived, $"{name} sent a proposal for {campaign.Title}.");
         audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), proposal.Id, $"to=Proposed;version=1;fee={valid.Fee:0.###}");
         try { await data.SaveChangesAsync(); }
         catch (DbUpdateException) { return Result.Conflict("A proposal already exists for this brief."); }
@@ -190,7 +192,7 @@ public sealed class PartnershipService
         data.Proposals.Add(proposal);
         data.OfferVersions.Add(version);
         var name = await data.Workspaces.Where(w => w.Id == ws).Select(w => w.Name).SingleAsync();
-        PartnershipQueries.Notify(data, creator.Id, proposal.Id, $"{name} sent you a proposal for {campaign.Title}.");
+        PartnershipQueries.Notify(data, creator.Id, proposal.Id, NotificationKinds.ProposalReceived, $"{name} sent you a proposal for {campaign.Title}.");
         audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), proposal.Id, $"to=Proposed;by=owner;version=1;fee={valid.Fee:0.###}");
         try { await data.SaveChangesAsync(); }
         catch (DbUpdateException) { return Result.Conflict($"{creator.Name} already has a proposal for this campaign."); }
@@ -212,7 +214,7 @@ public sealed class PartnershipService
         catch (StaleVersionException ex) { return Result.Conflict(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.OfferVersions.Add(added);
-        PartnershipQueries.Notify(data, deal.OtherParty(actor.Workspace), deal.Id, $"New terms (version {added.VersionNo}) proposed for {deal.Campaign.Title}.");
+        PartnershipQueries.Notify(data, deal.OtherParty(actor.Workspace), deal.Id, NotificationKinds.ProposalCountered, $"New terms (version {added.VersionNo}) proposed for {deal.Campaign.Title}.");
         audit.Record(actor, AuditActions.ProposalCountered, nameof(Proposal), deal.Id, $"version={added.VersionNo};fee={valid.Fee:0.###} {deal.Currency}");
         return await SaveConcurrent("The terms have changed. Review the latest offer.", $"Counteroffer sent (version {added.VersionNo}).");
     }
@@ -238,7 +240,7 @@ public sealed class PartnershipService
         data.Agreements.Add(created.Agreement);
         data.Deliverables.AddRange(created.Deliverables);
         data.Obligations.AddRange(created.Obligations);
-        PartnershipQueries.Notify(data, deal.OtherParty(actor.Workspace), deal.Id, $"{deal.Campaign.Title}: version {latest.VersionNo} was accepted.");
+        PartnershipQueries.Notify(data, deal.OtherParty(actor.Workspace), deal.Id, NotificationKinds.ProposalAccepted, $"{deal.Campaign.Title}: version {latest.VersionNo} was accepted.");
         audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), deal.Id, $"from=Proposed;to=Accepted;version={latest.VersionNo}");
         audit.Record(actor, AuditActions.AgreementCreated, nameof(Agreement), created.Agreement.Id,
             $"collaboration={deal.Id};version={latest.VersionNo};total={latest.Fee:0.###};" +
@@ -263,7 +265,8 @@ public sealed class PartnershipService
             else deal.Withdraw(actor.Workspace, Now);
         }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
-        PartnershipQueries.Notify(data, deal.OtherParty(actor.Workspace), deal.Id, $"{deal.Campaign.Title} · {next}");
+        PartnershipQueries.Notify(data, deal.OtherParty(actor.Workspace), deal.Id, next == DealStage.Withdrawn ? NotificationKinds.ProposalWithdrawn : NotificationKinds.ProposalDeclined,
+            $"{deal.Campaign.Title}: the proposal was {(next == DealStage.Withdrawn ? "withdrawn" : "declined")}.");
         audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), deal.Id, $"from=Proposed;to={next};version={deal.VersionNo}");
         return await SaveConcurrent("Someone updated this partnership. Review its current stage.",
             next == DealStage.Declined ? "Proposal declined." : "Offer withdrawn.");
@@ -315,7 +318,7 @@ public sealed class PartnershipService
     internal static void AddMessage(IPartnerlyData data, TimeProvider clock, Proposal deal, Guid sender, string body, string notice)
     {
         data.Messages.Add(new WorkspaceMessage { ProposalId = deal.Id, SenderId = sender, Body = body, SentUtc = clock.GetUtcNow().UtcDateTime });
-        PartnershipQueries.Notify(data, deal.OtherParty(sender), deal.Id, notice);
+        PartnershipQueries.Notify(data, deal.OtherParty(sender), deal.Id, NotificationKinds.MessageReceived, notice);
     }
 
     private async Task<Result> SaveConcurrent(string conflictMessage, string? success = null)

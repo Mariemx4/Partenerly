@@ -70,7 +70,7 @@ public sealed class FileService
             data.CollaborationFiles.Add(new CollaborationFile { CollaborationId = c.Id, FileId = file.Id, SharedByWorkspaceId = actor.Workspace, SharedUtc = now });
             audit.Record(actor, AuditActions.FileUploaded, nameof(StoredFile), file.Id, $"collaboration={c.Id};kind={file.Kind};bytes={file.SizeBytes};sha256={file.Sha256[..16]}");
         }
-        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), c.Id, $"{c.Proposal.Campaign.Title}: {stored.Count} file(s) shared.");
+        PartnershipQueries.Notify(data, c.OtherParty(actor.Workspace), c.Id, NotificationKinds.FilesShared, $"{c.Proposal.Campaign.Title}: {stored.Count} file(s) shared.");
         if (!await SaveOrDiscardAsync(stored)) return Result.Conflict("The files could not be saved. Try again.");
         return Result.Ok(stored.Count == 1 ? "File shared." : $"{stored.Count} files shared.");
     }

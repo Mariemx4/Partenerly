@@ -49,6 +49,7 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<Campaign> IPartnerlyData.Campaigns => Set<Campaign>();
     DbSet<Proposal> IPartnerlyData.Proposals => Set<Proposal>();
     DbSet<Notification> IPartnerlyData.Notifications => Set<Notification>();
+    DbSet<NotificationRead> IPartnerlyData.NotificationReads => Set<NotificationRead>();
     DbSet<WorkspaceMessage> IPartnerlyData.Messages => Set<WorkspaceMessage>();
     DbSet<AuditEntry> IPartnerlyData.AuditEntries => Set<AuditEntry>();
     IQueryable<AccountRecord> IPartnerlyData.Accounts => Users.AsNoTracking()
@@ -385,6 +386,16 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             n.HasOne<Proposal>().WithMany().HasForeignKey(x => x.ProposalId);
             n.HasOne<Workspace>().WithMany().HasForeignKey(x => x.RecipientId);
             n.HasIndex(x => new { x.RecipientId, x.CreatedUtc });
+            n.Property(x => x.Kind).HasMaxLength(40);
+            n.Property(x => x.Text).HasMaxLength(Notification.TextMax);
+        });
+        model.Entity<NotificationRead>(r =>
+        {
+            r.ToTable("NotificationReads");
+            // Read state is per user: one row per (notification, user); a colleague reading it changes nothing for you.
+            r.HasKey(x => new { x.NotificationId, x.UserId });
+            r.HasOne<Notification>().WithMany().HasForeignKey(x => x.NotificationId);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId);
         });
         model.Entity<AuditEntry>(a =>
         {
