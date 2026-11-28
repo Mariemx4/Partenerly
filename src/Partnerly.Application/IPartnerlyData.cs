@@ -32,6 +32,10 @@ internal interface IPartnerlyData
     DbSet<Agreement> Agreements { get; }
     DbSet<Deliverable> Deliverables { get; }
     DbSet<PaymentObligation> Obligations { get; }
+    DbSet<PaymentReport> PaymentReports { get; }
+    DbSet<PaymentReportDecision> PaymentDecisions { get; }
+    DbSet<PaymentDispute> PaymentDisputes { get; }
+    DbSet<PaymentDisputeResolution> DisputeResolutions { get; }
     DbSet<Submission> Submissions { get; }
     DbSet<ContentReview> ContentReviews { get; }
     DbSet<Publication> Publications { get; }

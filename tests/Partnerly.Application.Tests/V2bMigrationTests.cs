@@ -1,0 +1,74 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Partnerly.Domain;
+using Partnerly.Infrastructure;
+
+namespace Partnerly.Application.Tests;
+
+/// <summary>
+/// V2b migrations go Up → Down → Up with existing data kept. Each test class owns its database, so a test that moves the
+/// schema back and forth never disturbs another.
+/// </summary>
+public sealed class V2bPaymentMigrationTests(World w) : IClassFixture<World>
+{
+    private const string V2a = "20261127163309_CompletionAndCancellation";
+
+    private async Task Exec(string sql)
+    {
+        await using var conn = new NpgsqlConnection(w.Db.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task<T> Scalar<T>(string sql)
+    {
+        await using var conn = new NpgsqlConnection(w.Db.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return (T)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    [Fact]
+    public async Task Interim_reports_become_payment_records_and_survive_up_down_up()
+    {
+        // V2b data: deposit reported then confirmed, balance reported then rejected (pending again).
+        var id = await w.NewDealAsync(DealStage.Accepted);
+        var c = await w.Collaboration(id);
+        var deposit = c.Obligations.Single(o => o.Kind == ObligationKind.Deposit);
+        var balance = c.Obligations.Single(o => o.Kind == ObligationKind.Balance);
+        Assert.True((await w.Report(w.Brand, deposit.Id, deposit.Revision, "DEP")).Succeeded);
+        Assert.True((await w.ConfirmReceipt(id, deposit.Id)).Succeeded);
+        Assert.True((await w.Report(w.Brand, balance.Id, balance.Revision, "BAL")).Succeeded);
+        var b = await w.Obligation(id, balance.Id, w.Creator);
+        Assert.True((await w.Call<PaymentService, Result>(s => s.RejectAsync(w.Creator, balance.Id, b.OpenReport!.Id, b.Revision, "Not received"))).Succeeded);
+
+        await using var scope = w.Db.Scope();
+        var context = scope.ServiceProvider.GetRequiredService<PartnerlyDbContext>();
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(V2a);
+        // Down keeps the obligation states and restores the interim columns from the records.
+        Assert.Equal("paid", await Scalar<string>($"""SELECT "Status" FROM "PaymentObligations" WHERE "Id" = '{deposit.Id}'"""));
+        Assert.Equal(1L, await Scalar<long>($"""SELECT count(*) FROM "PaymentObligations" WHERE "Id" = '{deposit.Id}' AND "ReportedUtc" IS NOT NULL AND "PaidUtc" IS NOT NULL"""));
+        Assert.Equal("pending", await Scalar<string>($"""SELECT "Status" FROM "PaymentObligations" WHERE "Id" = '{balance.Id}'"""));
+        Assert.Equal(1L, await Scalar<long>($"""SELECT count(*) FROM "PaymentObligations" WHERE "Id" = '{balance.Id}' AND "ReportedUtc" IS NULL"""));
+        Assert.Equal(0L, await Scalar<long>("""SELECT count(*) FROM information_schema.tables WHERE table_name = 'PaymentReports'"""));
+        // An interim V2a report made while the schema was old.
+        await Exec($"""UPDATE "PaymentObligations" SET "Status" = 'reported', "ReportedUtc" = '2026-11-27 10:00', "ReportedByUserId" = '{w.Brand.UserId}' WHERE "Id" = '{balance.Id}'""");
+
+        await migrator.MigrateAsync();
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+        Assert.Equal("reported", await Scalar<string>($"""SELECT "Status" FROM "PaymentObligations" WHERE "Id" = '{balance.Id}'"""));
+        Assert.Equal(1L, await Scalar<long>($"""SELECT count(*) FROM "PaymentReports" WHERE "ObligationId" = '{balance.Id}' AND "Method" = 'other' AND "ReportedByUserId" = '{w.Brand.UserId}'"""));
+        Assert.Equal(1L, await Scalar<long>($"""SELECT count(*) FROM "PaymentReports" r JOIN "PaymentReportDecisions" d ON d."ReportId" = r."Id" WHERE r."ObligationId" = '{deposit.Id}' AND d."Decision" = 'confirmed'"""));
+        Assert.Equal(450m, await Scalar<decimal>($"""SELECT "Amount" FROM "PaymentObligations" WHERE "Id" = '{deposit.Id}'"""));
+        // The migrated report is a normal open report: the creator can confirm it, and completion sees both paid.
+        Assert.True((await w.ConfirmReceipt(id, balance.Id)).Succeeded);
+        Assert.All((await w.Collaboration(id)).Obligations, o => Assert.Equal(ObligationStatus.Paid, o.Status));
+        // Triggers are back after Up.
+        await Assert.ThrowsAsync<PostgresException>(() => Exec($"""DELETE FROM "PaymentReports" WHERE "ObligationId" = '{deposit.Id}'"""));
+    }
+}

@@ -24,14 +24,7 @@ public sealed class V2aCompletionTests(World w) : IClassFixture<World>
         }
     }
 
-    private async Task PayAllAsync(Guid id)
-    {
-        foreach (var o in (await w.Collaboration(id)).Obligations)
-        {
-            Assert.True((await w.Call<CollaborationService, Result<Guid>>(s => s.RecordPaymentAsync(w.Brand, o.Id, o.Revision))).Succeeded);
-            Assert.True((await w.Call<CollaborationService, Result<Guid>>(s => s.RecordPaymentAsync(w.Creator, o.Id, o.Revision + 1))).Succeeded);
-        }
-    }
+    private Task PayAllAsync(Guid id) => w.PayAllAsync(id);
 
     private async Task<Guid> CompletedAsync()
     {
@@ -118,7 +111,7 @@ public sealed class V2aCompletionTests(World w) : IClassFixture<World>
         Assert.Equal(900m, cancelled.Obligations.Sum(o => o.Amount));
         Assert.All(cancelled.Deliverables, d => Assert.False(d.CanSubmit));
         Assert.Equal(ResultStatus.ValidationFailed, (await Confirm(id, w.Brand)).Status);
-        Assert.Contains((await w.Call<RecordsService, Result<FinanceDto>>(s => s.FinanceAsync(w.Brand))).Value!.Rows, r => r.CollaborationId == id);
+        Assert.Contains((await w.Call<PaymentService, Result<FinanceDto>>(s => s.FinanceAsync(w.Brand))).Value!.Rows, r => r.CollaborationId == id);
     }
 
     [Fact]

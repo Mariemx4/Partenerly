@@ -48,6 +48,22 @@ public static class Fmt
         _ => status.ToString()
     };
 
+    public static string Method(PaymentMethod method) => method == PaymentMethod.BankTransfer ? "Bank transfer" : method.ToString();
+
+    public static string Decision(PaymentDecision? decision) => decision switch
+    {
+        PaymentDecision.Confirmed => "Confirmed",
+        PaymentDecision.Rejected => "Rejected",
+        _ => "Reported"
+    };
+
+    public static string Outcome(DisputeOutcome? outcome) => outcome switch
+    {
+        DisputeOutcome.Received => "Resolved · received",
+        DisputeOutcome.Withdrawn => "Withdrawn",
+        _ => "Disputed"
+    };
+
     /// <summary>Progress bar width class (the CSP forbids inline widths).</summary>
     public static string ProgressClass(int percent) => percent >= 100 ? "w-100" : percent >= 75 ? "w-75" : percent >= 50 ? "w-50" : percent >= 25 ? "w-25" : "w-0";
 

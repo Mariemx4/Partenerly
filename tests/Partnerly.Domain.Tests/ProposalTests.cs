@@ -113,16 +113,44 @@ public sealed class ProposalTests
         Assert.Equal(2, padded.Normalized().Deliverables.Count);
     }
 
+    private static TransferDetails Transfer(string reference = "R-1") => new(PaymentMethod.BankTransfer, reference, DateOnly.FromDateTime(Now), null);
+
     [Fact]
-    public void Payer_reports_and_payee_confirms_and_double_confirm_is_harmless()
+    public void Payment_state_machine_follows_the_planned_diagram()
     {
+        var today = DateOnly.FromDateTime(Now);
         var o = new PaymentObligation { Id = Guid.NewGuid(), PayerId = owner, PayeeId = creator, Amount = 10, Kind = ObligationKind.Balance };
-        Assert.Throws<WorkflowException>(() => o.Report(creator, Guid.NewGuid(), Now));
-        Assert.Throws<WorkflowException>(() => o.Confirm(creator, Guid.NewGuid(), Now));
-        o.Report(owner, Guid.NewGuid(), Now);
-        Assert.Throws<WorkflowException>(() => o.Confirm(owner, Guid.NewGuid(), Now));
-        Assert.True(o.Confirm(creator, Guid.NewGuid(), Now));
-        Assert.False(o.Confirm(creator, Guid.NewGuid(), Now));
+        Assert.Throws<SideException>(() => PaymentRules.Report(o, creator, null, Transfer(), null, today, today, Now));
+        var first = PaymentRules.Report(o, owner, null, Transfer(), null, today, today, Now);
+        Assert.Equal((ObligationStatus.Reported, 1), (o.Status, o.Revision));
+        Assert.Throws<WorkflowException>(() => PaymentRules.Report(o, owner, null, Transfer(), null, today, today, Now));
+        Assert.Throws<SideException>(() => PaymentRules.Decide(o, first, false, owner, null, PaymentDecision.Confirmed, null, Now));
+        Assert.Throws<WorkflowException>(() => PaymentRules.Decide(o, first, false, creator, null, PaymentDecision.Rejected, " ", Now));
+        PaymentRules.Decide(o, first, false, creator, null, PaymentDecision.Rejected, "Nothing arrived", Now);
+        Assert.Equal(ObligationStatus.Pending, o.Status);
+        var second = PaymentRules.Report(o, owner, null, Transfer("R-2"), null, today, today, Now);
+        Assert.Throws<StaleVersionException>(() => PaymentRules.Decide(o, first, true, creator, null, PaymentDecision.Confirmed, null, Now));
+        var dispute = PaymentRules.OpenDispute(o, creator, null, "Wrong reference", Now);
+        Assert.Equal((ObligationStatus.Disputed, ObligationStatus.Reported), (o.Status, dispute.OpenedFrom));
+        Assert.Throws<WorkflowException>(() => PaymentRules.OpenDispute(o, owner, null, "Again", Now));
+        Assert.Throws<SideException>(() => PaymentRules.Resolve(o, dispute, false, owner, null, DisputeOutcome.Received, null, Now));
+        Assert.Throws<SideException>(() => PaymentRules.Resolve(o, dispute, false, owner, null, DisputeOutcome.Withdrawn, null, Now));
+        PaymentRules.Resolve(o, dispute, false, creator, null, DisputeOutcome.Withdrawn, null, Now);
+        Assert.Equal(ObligationStatus.Reported, o.Status);
+        PaymentRules.Decide(o, second, false, creator, null, PaymentDecision.Confirmed, null, Now);
         Assert.Equal(ObligationStatus.Paid, o.Status);
+        Assert.Throws<WorkflowException>(() => PaymentRules.OpenDispute(o, creator, null, "Late", Now));
+    }
+
+    [Fact]
+    public void Transfer_details_are_checked()
+    {
+        var today = DateOnly.FromDateTime(Now);
+        Assert.Null(new TransferDetails(PaymentMethod.Cash, "", today, null).Normalized(today, today, out _));
+        Assert.Null(new TransferDetails(PaymentMethod.Cash, "R", today, null).Normalized(today, today, out var control));
+        Assert.NotNull(control);
+        Assert.Null(new TransferDetails(PaymentMethod.Cash, "R", today.AddDays(1), null).Normalized(today, today, out _));
+        Assert.Null(new TransferDetails(PaymentMethod.Cash, "R", today.AddDays(-1), null).Normalized(today, today, out _));
+        Assert.Equal(("R", (string?)null), new TransferDetails(PaymentMethod.Cash, "  R ", today, "  ").Normalized(today, today, out _));
     }
 }

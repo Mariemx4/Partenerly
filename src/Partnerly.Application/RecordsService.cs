@@ -5,11 +5,6 @@ namespace Partnerly.Application;
 
 public sealed record MeetingDto(Guid ProposalId, string Subject, string CampaignTitle, DateTime StartsUtc);
 public sealed record ScheduleMeetingRequest(string Subject, DateTime StartsUtc);
-public sealed record FinanceRow(Guid ObligationId, Guid CollaborationId, string CampaignTitle, string PayerName, string PayeeName, ObligationKind Kind,
-    decimal Amount, string Currency, DateOnly DueOn, ObligationStatus Status, int Revision, bool CanReport, bool CanConfirm);
-public sealed record FinanceDto(IReadOnlyList<FinanceRow> Rows, IReadOnlyList<MoneyTotal> Committed, IReadOnlyList<MoneyTotal> Paid,
-    IReadOnlyList<MoneyTotal> Outstanding, bool CanOpenCollaborations);
-
 /// <summary>Calendar and payment obligations across the workspace's collaborations.</summary>
 public sealed class RecordsService
 {
@@ -31,30 +26,6 @@ public sealed class RecordsService
         return await data.Meetings.AsNoTracking()
             .Where(m => m.Proposal.CreatorId == ws || m.Proposal.Campaign.OwnerId == ws).OrderBy(m => m.StartsUtc)
             .Select(m => new MeetingDto(m.ProposalId, m.Subject, m.Proposal.Campaign.Title, m.StartsUtc)).ToListAsync();
-    }
-
-    /// <summary>Every payment obligation the workspace is payer or payee of. Totals come from obligations, never proposal status.</summary>
-    public async Task<Result<FinanceDto>> FinanceAsync(ActorContext actor)
-    {
-        if (!actor.Has(Permissions.FinanceRead)) return Result.Forbidden();
-        var ws = actor.Workspace;
-        var rows = await data.Obligations.AsNoTracking().Where(o => o.PayerId == ws || o.PayeeId == ws)
-            .OrderBy(o => o.DueOn).ThenBy(o => o.Kind)
-            .Select(o => new FinanceRow(o.Id, o.CollaborationId, o.Collaboration.Proposal.Campaign.Title,
-                o.PayerId == o.Collaboration.OwnerId ? o.Collaboration.Owner.Name : o.Collaboration.Creator.Name,
-                o.PayeeId == o.Collaboration.OwnerId ? o.Collaboration.Owner.Name : o.Collaboration.Creator.Name,
-                o.Kind, o.Amount, o.Currency, o.DueOn, o.Status, o.Revision,
-                o.Status == ObligationStatus.Pending && o.PayerId == ws, o.Status == ObligationStatus.Reported && o.PayeeId == ws))
-            .ToListAsync();
-        rows = rows.Select(r => r with
-        {
-            CanReport = r.CanReport && actor.Has(Permissions.PaymentReport), CanConfirm = r.CanConfirm && actor.Has(Permissions.PaymentConfirm)
-        }).ToList();
-        static IReadOnlyList<MoneyTotal> Sum(IEnumerable<FinanceRow> list) =>
-            list.GroupBy(r => r.Currency).Select(g => new MoneyTotal(g.Sum(r => r.Amount), g.Key)).OrderBy(t => t.Currency).ToList();
-        var live = rows.Where(r => r.Status != ObligationStatus.Cancelled).ToList();
-        return new FinanceDto(rows, Sum(live), Sum(live.Where(r => r.Status == ObligationStatus.Paid)),
-            Sum(live.Where(r => r.Status != ObligationStatus.Paid)), actor.Has(Permissions.CollaborationRead));
     }
 
     public async Task<Result> ScheduleMeetingAsync(ActorContext actor, Guid proposalId, ScheduleMeetingRequest request)

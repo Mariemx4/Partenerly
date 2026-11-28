@@ -78,11 +78,7 @@ public sealed class SecurityFixTests(World w) : IClassFixture<World>
         var id = await w.NewDealAsync();
         Assert.True((await w.Counter(id, w.Brand, w.Terms(750m))).Succeeded);
         Assert.True((await w.Accept(id, w.Creator)).Succeeded);
-        foreach (var o in (await w.Collaboration(id)).Obligations)
-        {
-            Assert.True((await w.Call<CollaborationService, Result<Guid>>(s => s.RecordPaymentAsync(w.Brand, o.Id, o.Revision))).Succeeded);
-            Assert.True((await w.Call<CollaborationService, Result<Guid>>(s => s.RecordPaymentAsync(w.Creator, o.Id, o.Revision + 1))).Succeeded);
-        }
+        await w.PayAllAsync(id);
         var deal = await w.Details(id);
         Assert.Equal((DealStage.Accepted, 750m, 2), (deal.Stage, deal.Latest.Fee, deal.Versions.Count));
         var collaboration = await w.Collaboration(id);

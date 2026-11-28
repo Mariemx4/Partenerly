@@ -180,12 +180,20 @@ public sealed class FileService
         var submitted = !shared && await data.SubmissionFiles.AnyAsync(f => f.FileId == fileId
             && data.Submissions.Any(s => s.Id == f.SubmissionId && data.Deliverables.Any(d => d.Id == s.DeliverableId && d.CollaborationId == collaborationId)));
         if (!shared && !submitted) return Result.NotFound();
-        var file = await data.Files.AsNoTracking().SingleAsync(f => f.Id == fileId);
+        return await OpenAsync(actor, fileId, $"collaboration={collaborationId};source={(shared ? "shared" : "submission")}");
+    }
+
+    /// <summary>
+    /// Opens a file the caller has already authorized (its sharing record was checked) and audits the download.
+    /// Only images are shown inline; PDFs and videos always download.
+    /// </summary>
+    internal async Task<Result<FileDownload>> OpenAsync(ActorContext actor, Guid fileId, string auditDetails)
+    {
+        var file = await data.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fileId);
+        if (file == null) return Result.NotFound();
         var stream = await store.OpenAsync(file.StorageKey);
         if (stream == null) return Result.NotFound();
-        await audit.RecordNowAsync(actor.UserId, actor.WorkspaceId, actor.IpAddress, AuditActions.FileDownloaded, nameof(StoredFile), file.Id,
-            $"collaboration={collaborationId};source={(shared ? "shared" : "submission")}");
-        // Only images are shown inline; PDFs and videos always download.
+        await audit.RecordNowAsync(actor.UserId, actor.WorkspaceId, actor.IpAddress, AuditActions.FileDownloaded, nameof(StoredFile), file.Id, auditDetails);
         return new FileDownload(stream, file.ContentType, file.FileName, FileRules.IsImage(file.Kind), file.SizeBytes);
     }
 }

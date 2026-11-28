@@ -78,6 +78,8 @@ public sealed class ControllerConventionTests
             // V1 read-only pages: campaign edit form, a message thread, and the "coming in a later version" placeholders.
             // V2a: an authorized file download (audited, but it changes no business state).
             "Download",
+            // V2b: invoice preview and payment proof download (read-only).
+            "Invoice", "Proof",
             "Edit", "Thread", "Relationships", "Settings", "Future", "Clients", "Creators", "Reports", "Users", "Disputes", "Agencies" };
         foreach (var controller in Controllers)
         foreach (var action in Actions(controller))

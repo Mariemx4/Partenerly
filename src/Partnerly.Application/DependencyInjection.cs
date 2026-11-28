@@ -18,12 +18,13 @@ public static class DependencyInjection
         services.AddScoped(sp => new WorkspaceService(Data(sp), sp.GetRequiredService<ActorResolver>(), Clock(sp)));
         services.AddScoped(sp => new CampaignService(Data(sp), Clock(sp)));
         services.AddScoped(sp => new PartnershipService(Data(sp), Clock(sp), Audit(sp)));
-        services.AddScoped(sp => new CollaborationService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new CollaborationService(Data(sp), Clock(sp), sp.GetRequiredService<PaymentService>()));
         services.TryAddSingleton(new FileLimits());
         services.AddScoped(sp => new FileService(Data(sp), sp.GetRequiredService<IFileStore>(), sp.GetRequiredService<FileLimits>(), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new ContentService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
         services.AddScoped(sp => new CompletionService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new RecordsService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new PaymentService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
         services.AddScoped(sp => new AccessService(Data(sp), Audit(sp)));
         services.AddScoped(sp => new ModerationService(Data(sp), Audit(sp)));
         services.AddScoped(sp => new AccountAuditService(Audit(sp)));

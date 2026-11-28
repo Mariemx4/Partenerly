@@ -119,34 +119,6 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
     }
 
     [Fact]
-    public async Task Finance_read()
-    {
-        var id = await w.NewDealAsync(DealStage.Accepted);
-        Assert.Contains((await Records(s => s.FinanceAsync(w.BrandFinance))).Value!.Rows, r => r.CollaborationId == id);
-        Assert.Equal(ResultStatus.Forbidden, (await Records(s => s.FinanceAsync(w.BrandViewer))).Status);
-        Assert.DoesNotContain((await Records(s => s.FinanceAsync(w.Outsider))).Value!.Rows, r => r.CollaborationId == id);
-    }
-
-    [Fact]
-    public async Task Payment_report_and_confirm()
-    {
-        var id = await w.NewDealAsync(DealStage.Accepted);
-        var deposit = (await w.Collaboration(id)).Obligations.Single(o => o.Kind == ObligationKind.Deposit);
-        Assert.Equal(ResultStatus.Forbidden, (await Collabs(s => s.RecordPaymentAsync(w.BrandMarketing, deposit.Id, 0))).Status);
-        Assert.Equal(ResultStatus.Forbidden, (await Collabs(s => s.RecordPaymentAsync(Without(w.BrandFinance, Permissions.PaymentReport), deposit.Id, 0))).Status);
-        Assert.Equal(ResultStatus.NotFound, (await Collabs(s => s.RecordPaymentAsync(w.Outsider, deposit.Id, 0))).Status);
-        // The payee cannot confirm before the payer reports.
-        Assert.Equal(ResultStatus.ValidationFailed, (await Collabs(s => s.RecordPaymentAsync(w.Creator, deposit.Id, 0))).Status);
-        Assert.True((await Collabs(s => s.RecordPaymentAsync(w.BrandFinance, deposit.Id, 0))).Succeeded);
-        Assert.Equal(ResultStatus.Forbidden, (await Collabs(s => s.RecordPaymentAsync(Without(w.Creator, Permissions.PaymentConfirm), deposit.Id, 1))).Status);
-        Assert.True((await Collabs(s => s.RecordPaymentAsync(w.Creator, deposit.Id, 1))).Succeeded);
-        // Confirming twice is harmless.
-        Assert.True((await Collabs(s => s.RecordPaymentAsync(w.Creator, deposit.Id, 1))).Succeeded);
-        var row = (await Records(s => s.FinanceAsync(w.Creator))).Value!.Rows.Single(r => r.ObligationId == deposit.Id);
-        Assert.Equal((ObligationStatus.Paid, 450m, "TND"), (row.Status, row.Amount, row.Currency));
-    }
-
-    [Fact]
     public async Task Workspace_manage()
     {
         var update = new UpdateProfileRequest("Maison Test", "Tunis", "Skincare", "Bio", true);

@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Net.Http.Headers;
 using Partnerly.Application;
 using Partnerly.Domain;
 using Partnerly.Web.Models;
@@ -51,14 +50,7 @@ public sealed class CollaborationsController(CollaborationService collaborations
     {
         var result = await fileService.DownloadAsync(Actor, id, fileId);
         if (!result.Succeeded) return Show(result, _ => NotFound());
-        var file = result.Value!;
-        var disposition = new ContentDispositionHeaderValue(file.Inline ? "inline" : "attachment");
-        disposition.SetHttpFileName(file.FileName);
-        Response.Headers.ContentDisposition = disposition.ToString();
-        Response.Headers.XContentTypeOptions = "nosniff";
-        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
-        Response.Headers.CacheControl = "private, no-store";
-        return File(file.Content, file.ContentType, enableRangeProcessing: true);
+        return FileResponses.Send(this, result.Value!);
     }
 
     /// <summary>Brand side (content.approve, held by content managers). Only the latest, unreviewed submission can be decided.</summary>

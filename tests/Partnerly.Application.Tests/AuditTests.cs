@@ -55,12 +55,12 @@ public sealed class AuditTests(World w) : IClassFixture<World>
     {
         var id = await w.NewDealAsync(DealStage.Accepted);
         var deposit = (await w.Collaboration(id)).Obligations.First();
-        await w.Call<CollaborationService, Result<Guid>>(s => s.RecordPaymentAsync(w.BrandFinance, deposit.Id, deposit.Revision));
+        Assert.True((await w.Report(w.BrandFinance, deposit.Id, deposit.Revision)).Succeeded);
         var stage = (await Entries(AuditActions.ProposalStageChanged)).Single(a => a.EntityId == id.ToString() && a.Details == "from=Proposed;to=Accepted;version=1");
         Assert.Equal((w.Brand.UserId, w.Brand.WorkspaceId), (stage.UserId!.Value, stage.WorkspaceId!.Value));
         var payment = (await Entries(AuditActions.PaymentReported)).Single(a => a.EntityId == deposit.Id.ToString());
         Assert.Equal(w.BrandFinance.UserId, payment.UserId);
-        Assert.Contains($"collaboration={id}", payment.Details);
+        Assert.Contains("method=BankTransfer", payment.Details);
 
         await w.Call<ActorResolver, Result<Guid>>(r => r.SwitchAsync(w.Agency.UserId, w.Outsider.Workspace, "192.0.2.1"));
         Assert.Contains(await Entries(AuditActions.WorkspaceSwitchDenied), a => a.UserId == w.Agency.UserId && a.IpAddress == "192.0.2.1");

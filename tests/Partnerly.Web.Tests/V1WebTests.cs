@@ -32,6 +32,25 @@ internal static partial class Pages
 
     public static string Revision(string html) => RevisionField().Match(html).Groups[1].Value;
 
+    [GeneratedRegex("<form\\b[^>]*\\baction=\"(?<action>[^\"]+)\"[^>]*>(?<body>.*?)</form>", RegexOptions.Singleline)]
+    private static partial Regex FormTag();
+    [GeneratedRegex("<input type=\"hidden\" name=\"(?<name>[^\"]+)\" value=\"(?<value>[^\"]*)\"")]
+    private static partial Regex HiddenField();
+
+    /// <summary>
+    /// The first form whose action starts with <paramref name="actionPrefix"/>: its action and hidden fields (without the
+    /// antiforgery token, which PostForm adds). Null when the page offers no such form.
+    /// </summary>
+    public static (string Action, Dictionary<string, string> Fields)? Form(string html, string actionPrefix, int skip = 0)
+    {
+        var form = FormTag().Matches(html).Where(m => WebUtility.HtmlDecode(m.Groups["action"].Value).StartsWith(actionPrefix, StringComparison.Ordinal))
+            .Skip(skip).FirstOrDefault();
+        if (form == null) return null;
+        var fields = HiddenField().Matches(form.Groups["body"].Value).Where(m => m.Groups["name"].Value != "__RequestVerificationToken")
+            .ToDictionary(m => m.Groups["name"].Value, m => WebUtility.HtmlDecode(m.Groups["value"].Value));
+        return (WebUtility.HtmlDecode(form.Groups["action"].Value), fields);
+    }
+
     [GeneratedRegex("name=\"version\" value=\"(\\d+)\"")]
     private static partial Regex VersionField();
     public static string Version(string html) => VersionField().Match(html).Groups[1].Value;

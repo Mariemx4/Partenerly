@@ -111,4 +111,31 @@ public sealed class World : IAsyncLifetime
             Assert.True(r.Succeeded, r.Status.ToString());
             return r.Value!;
         });
+
+    /// <summary>The obligation as <paramref name="actor"/> sees it now (current revision and open report).</summary>
+    public async Task<ObligationDto> Obligation(Guid collaboration, Guid obligation, ActorContext? actor = null) =>
+        (await Collaboration(collaboration, actor ?? Brand)).Obligations.Single(o => o.Id == obligation);
+
+    public Task<Result> Report(ActorContext payer, Guid obligation, int revision, string reference = "TRF-001", UploadInput? proof = null) =>
+        Call<PaymentService, Result>(s => s.ReportAsync(payer, obligation, revision,
+            new ReportTransferRequest(PaymentMethod.BankTransfer, reference, Today, null), proof));
+
+    /// <summary>The payee confirms the open report of the obligation (read fresh).</summary>
+    public async Task<Result> ConfirmReceipt(Guid collaboration, Guid obligation, ActorContext? payee = null)
+    {
+        var o = await Obligation(collaboration, obligation, Creator);
+        return await Call<PaymentService, Result>(s => s.ConfirmAsync(payee ?? Creator, obligation, o.OpenReport!.Id, o.Revision));
+    }
+
+    /// <summary>Brand reports and creator confirms every obligation of the collaboration.</summary>
+    public async Task PayAllAsync(Guid collaboration)
+    {
+        foreach (var o in (await Collaboration(collaboration)).Obligations.Where(o => o.Status == ObligationStatus.Pending))
+        {
+            var reported = await Report(Brand, o.Id, o.Revision);
+            Assert.True(reported.Succeeded, reported.Message);
+            var confirmed = await ConfirmReceipt(collaboration, o.Id);
+            Assert.True(confirmed.Succeeded, confirmed.Message);
+        }
+    }
 }

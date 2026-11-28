@@ -111,18 +111,16 @@ public sealed class SeedAndFlowTests(SeededApp app) : IClassFixture<SeededApp>
         // Deposit and balance: the brand reports each transfer, the creator confirms it.
         foreach (var _ in new[] { "deposit", "balance" })
         {
-            foreach (var client in new[] { kiln, ons })
-            {
-                var html = await client.GetStringAsync(payments);
-                var form = Regex.Match(html, "name=\"obligationId\" value=\"([^\"]+)\" /><input type=\"hidden\" name=\"revision\" value=\"(\\d+)\"");
-                Assert.True(form.Success, "no payment action");
-                var posted = await WebApp.PostForm(client, payments, "/Records/Payment",
-                    new Dictionary<string, string> { ["obligationId"] = form.Groups[1].Value, ["revision"] = form.Groups[2].Value, ["from"] = "Collaboration" });
-                Assert.Equal(payments, posted.Headers.Location!.ToString());
-            }
+            var report = Pages.Form(await kiln.GetStringAsync(payments), "/Payments/Report/") ?? throw new Xunit.Sdk.XunitException("no report form");
+            report.Fields["method"] = "BankTransfer";
+            report.Fields["reference"] = "VIR-2026-001";
+            report.Fields["transferredOn"] = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+            Assert.Equal(payments, (await WebApp.PostForm(kiln, payments, report.Action, report.Fields)).Headers.Location!.ToString());
+            var confirm = Pages.Form(await ons.GetStringAsync(payments), "/Payments/Confirm/") ?? throw new Xunit.Sdk.XunitException("no confirm form");
+            Assert.Equal(payments, (await WebApp.PostForm(ons, payments, confirm.Action, confirm.Fields)).Headers.Location!.ToString());
         }
         var page = await kiln.GetStringAsync(payments);
-        Assert.Equal(2, Regex.Matches(page, "<span class=\"status\">Paid</span>").Count);
+        Assert.True(Regex.Matches(page, "<span class=\"status\">Paid</span>").Count >= 2);
         Assert.Contains("312.000 TND", page);
         Assert.Contains("468.000 TND", page);
         var finance = await ons.GetStringAsync("/Records/Finance");

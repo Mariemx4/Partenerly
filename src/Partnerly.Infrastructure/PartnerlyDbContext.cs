@@ -28,6 +28,10 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<Agreement> IPartnerlyData.Agreements => Set<Agreement>();
     DbSet<Deliverable> IPartnerlyData.Deliverables => Set<Deliverable>();
     DbSet<PaymentObligation> IPartnerlyData.Obligations => Set<PaymentObligation>();
+    DbSet<PaymentReport> IPartnerlyData.PaymentReports => Set<PaymentReport>();
+    DbSet<PaymentReportDecision> IPartnerlyData.PaymentDecisions => Set<PaymentReportDecision>();
+    DbSet<PaymentDispute> IPartnerlyData.PaymentDisputes => Set<PaymentDispute>();
+    DbSet<PaymentDisputeResolution> IPartnerlyData.DisputeResolutions => Set<PaymentDisputeResolution>();
     DbSet<Submission> IPartnerlyData.Submissions => Set<Submission>();
     DbSet<ContentReview> IPartnerlyData.ContentReviews => Set<ContentReview>();
     DbSet<Publication> IPartnerlyData.Publications => Set<Publication>();
@@ -229,8 +233,6 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             o.HasOne<Agreement>().WithMany().HasForeignKey(x => x.AgreementId).OnDelete(DeleteBehavior.Restrict);
             o.HasOne<Workspace>().WithMany().HasForeignKey(x => x.PayerId).OnDelete(DeleteBehavior.Restrict);
             o.HasOne<Workspace>().WithMany().HasForeignKey(x => x.PayeeId).OnDelete(DeleteBehavior.Restrict);
-            o.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ReportedByUserId).OnDelete(DeleteBehavior.Restrict);
-            o.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ConfirmedByUserId).OnDelete(DeleteBehavior.Restrict);
             o.Property(x => x.Amount).HasPrecision(12, 3);
             Currency(o.Property(x => x.Currency));
             o.Property(x => x.Kind).HasConversion(Snake<ObligationKind>()).HasMaxLength(16);
@@ -239,6 +241,50 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             o.HasIndex(x => new { x.AgreementId, x.Kind }).IsUnique();
             o.HasIndex(x => new { x.PayerId, x.Status });
             o.HasIndex(x => new { x.PayeeId, x.Status });
+        });
+        model.Entity<PaymentReport>(r =>
+        {
+            r.ToTable("PaymentReports");
+            r.HasOne<PaymentObligation>().WithMany().HasForeignKey(x => x.ObligationId);
+            r.HasOne(x => x.ProofFile).WithMany().HasForeignKey(x => x.ProofFileId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ReportedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ReportedByUserId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Method).HasConversion(Snake<PaymentMethod>()).HasMaxLength(16);
+            r.Property(x => x.Reference).HasMaxLength(PaymentReport.ReferenceMax);
+            r.Property(x => x.Note).HasMaxLength(PaymentReport.NoteMax);
+            r.HasIndex(x => new { x.ObligationId, x.CreatedUtc });
+        });
+        model.Entity<PaymentReportDecision>(d =>
+        {
+            d.ToTable("PaymentReportDecisions", t => t.HasCheckConstraint("CK_PaymentReportDecisions_Reason",
+                "\"Decision\" = 'confirmed' OR (\"Reason\" IS NOT NULL AND length(trim(\"Reason\")) > 0)"));
+            // The report id is the key: a report is answered exactly once, so a confirm racing a reject cannot both win.
+            d.HasKey(x => x.ReportId);
+            d.HasOne<PaymentReport>().WithOne().HasForeignKey<PaymentReportDecision>(x => x.ReportId);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.DecidedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Decision).HasConversion(Snake<PaymentDecision>()).HasMaxLength(16);
+            d.Property(x => x.Reason).HasMaxLength(PaymentDispute.ReasonMax);
+        });
+        model.Entity<PaymentDispute>(d =>
+        {
+            d.ToTable("PaymentDisputes");
+            d.HasOne<PaymentObligation>().WithMany().HasForeignKey(x => x.ObligationId);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.OpenedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.OpenedByUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Reason).HasMaxLength(PaymentDispute.ReasonMax);
+            d.Property(x => x.OpenedFrom).HasConversion(Snake<ObligationStatus>()).HasMaxLength(16);
+            d.HasIndex(x => new { x.ObligationId, x.CreatedUtc });
+        });
+        model.Entity<PaymentDisputeResolution>(r =>
+        {
+            r.ToTable("PaymentDisputeResolutions");
+            r.HasKey(x => x.DisputeId);
+            r.HasOne<PaymentDispute>().WithOne().HasForeignKey<PaymentDisputeResolution>(x => x.DisputeId);
+            r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ResolvedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ResolvedByUserId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Outcome).HasConversion(Snake<DisputeOutcome>()).HasMaxLength(16);
+            r.Property(x => x.Note).HasMaxLength(PaymentDispute.ReasonMax);
         });
         model.Entity<PartnershipReview>(r =>
         {

@@ -85,8 +85,9 @@ public enum ObligationKind { Deposit, Balance }
 public enum ObligationStatus { Pending, Reported, Paid, Disputed, Cancelled }
 
 /// <summary>
-/// What the payer owes the payee under an agreement. Partnerly only tracks it: the payer reports an off-platform transfer
-/// and the payee confirms receipt. Amounts are never edited.
+/// What the payer owes the payee under an agreement (one installment, exact amount). Partnerly only tracks it: the payer
+/// reports an off-platform transfer (<see cref="PaymentReport"/>) and the payee confirms or rejects it. Amounts are never
+/// edited; the status changes only through <see cref="PaymentRules"/>.
 /// </summary>
 public sealed class PaymentObligation
 {
@@ -102,32 +103,17 @@ public sealed class PaymentObligation
     public DateOnly DueOn { get; init; }
     public ObligationStatus Status { get; private set; } = ObligationStatus.Pending;
     public DateTime CreatedUtc { get; init; }
-    public DateTime? ReportedUtc { get; private set; }
-    public Guid? ReportedByUserId { get; private set; }
-    public DateTime? PaidUtc { get; private set; }
-    public Guid? ConfirmedByUserId { get; private set; }
+    /// <summary>Concurrency token: of a confirm and a reject (or two reports) sent at the same time, exactly one wins.</summary>
     public int Revision { get; private set; }
 
     public string Label(decimal depositPct) => Kind == ObligationKind.Deposit ? $"Deposit ({depositPct:0.##} %)" : "Balance";
 
-    /// <summary>The payer records an off-platform transfer.</summary>
-    public void Report(Guid actor, Guid userId, DateTime nowUtc)
-    {
-        if (actor != PayerId) throw new WorkflowException("Only the payer can report this transfer.");
-        if (Status != ObligationStatus.Pending) throw new WorkflowException("This payment is not awaiting a transfer.");
-        (Status, ReportedUtc, ReportedByUserId) = (ObligationStatus.Reported, nowUtc, userId);
-        Revision++;
-    }
+    public bool IsParty(Guid workspace) => workspace == PayerId || workspace == PayeeId;
 
-    /// <summary>The payee confirms receipt. Confirming an already paid obligation changes nothing (returns false).</summary>
-    public bool Confirm(Guid actor, Guid userId, DateTime nowUtc)
+    internal void MoveTo(ObligationStatus next)
     {
-        if (actor != PayeeId) throw new WorkflowException("Only the payee can confirm receipt.");
-        if (Status == ObligationStatus.Paid) return false;
-        if (Status != ObligationStatus.Reported) throw new WorkflowException("The payer has not reported this transfer yet.");
-        (Status, PaidUtc, ConfirmedByUserId) = (ObligationStatus.Paid, nowUtc, userId);
+        Status = next;
         Revision++;
-        return true;
     }
 }
 

@@ -1,0 +1,20 @@
+@* The prototype's paymentTable(): one row per obligation with its details dialog. *@
+@model PaymentTableView
+<div class="table"><table>
+    <thead><tr>@if (Model.ShowCampaign) { <th>Collaboration</th> }<th>Record</th><th>Payer → payee</th><th>Amount</th><th>Due</th><th>Status</th><th><span class="visually-hidden">Action</span></th></tr></thead>
+    <tbody>
+    @foreach (var o in Model.Rows)
+    {
+        <tr>
+            @if (Model.ShowCampaign) { <td data-label="Collaboration"><b>@o.CampaignTitle</b></td> }
+            <td data-label="Record">@o.Label</td>
+            <td data-label="Payer → payee">@o.PayerName → @o.PayeeName</td>
+            <td data-label="Amount">@Fmt.Money(o.Amount, o.Currency)</td>
+            <td data-label="Due">@Fmt.Date(o.DueOn)</td>
+            <td data-label="Status"><div class="row"><status-chip value="@Fmt.Status(o.Status)" />@if (o.Late) { <status-chip value="Late" /> }</div></td>
+            <td data-label=""><div class="row"><partial name="_Payment" model="new PaymentView(o, Model.Back)" />
+                @if (o.HasActions) { <small>Action needed</small> }</div></td>
+        </tr>
+    }
+    </tbody>
+</table></div>

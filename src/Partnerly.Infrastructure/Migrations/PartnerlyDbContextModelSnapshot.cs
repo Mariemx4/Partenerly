@@ -986,6 +986,77 @@ namespace Partnerly.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.PaymentDispute", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ObligationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OpenedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OpenedByWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OpenedFrom")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OpenedByUserId");
+
+                    b.HasIndex("OpenedByWorkspaceId");
+
+                    b.HasIndex("ObligationId", "CreatedUtc");
+
+                    b.ToTable("PaymentDisputes", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.PaymentDisputeResolution", b =>
+                {
+                    b.Property<Guid>("DisputeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ResolvedByWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ResolvedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DisputeId");
+
+                    b.HasIndex("ResolvedByUserId");
+
+                    b.HasIndex("ResolvedByWorkspaceId");
+
+                    b.ToTable("PaymentDisputeResolutions", (string)null);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.PaymentObligation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1000,9 +1071,6 @@ namespace Partnerly.Infrastructure.Migrations
                         .HasColumnType("numeric(12,3)");
 
                     b.Property<Guid>("CollaborationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("ConfirmedByUserId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedUtc")
@@ -1024,20 +1092,11 @@ namespace Partnerly.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
-                    b.Property<DateTime?>("PaidUtc")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<Guid>("PayeeId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("PayerId")
                         .HasColumnType("uuid");
-
-                    b.Property<Guid?>("ReportedByUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("ReportedUtc")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Revision")
                         .IsConcurrencyToken()
@@ -1052,10 +1111,6 @@ namespace Partnerly.Infrastructure.Migrations
 
                     b.HasIndex("CollaborationId");
 
-                    b.HasIndex("ConfirmedByUserId");
-
-                    b.HasIndex("ReportedByUserId");
-
                     b.HasIndex("AgreementId", "Kind")
                         .IsUnique();
 
@@ -1068,6 +1123,92 @@ namespace Partnerly.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_PaymentObligations_Amount", "\"Amount\" > 0");
 
                             t.HasCheckConstraint("CK_PaymentObligations_Parties", "\"PayerId\" <> \"PayeeId\"");
+                        });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.PaymentReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("ObligationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProofFileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("ReportedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReportedByWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("TransferredOn")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProofFileId");
+
+                    b.HasIndex("ReportedByUserId");
+
+                    b.HasIndex("ReportedByWorkspaceId");
+
+                    b.HasIndex("ObligationId", "CreatedUtc");
+
+                    b.ToTable("PaymentReports", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.PaymentReportDecision", b =>
+                {
+                    b.Property<Guid>("ReportId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DecidedByWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("DecidedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("ReportId");
+
+                    b.HasIndex("DecidedByUserId");
+
+                    b.HasIndex("DecidedByWorkspaceId");
+
+                    b.ToTable("PaymentReportDecisions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentReportDecisions_Reason", "\"Decision\" = 'confirmed' OR (\"Reason\" IS NOT NULL AND length(trim(\"Reason\")) > 0)");
                         });
                 });
 
@@ -3028,6 +3169,46 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Author");
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.PaymentDispute", b =>
+                {
+                    b.HasOne("Partnerly.Domain.PaymentObligation", null)
+                        .WithMany()
+                        .HasForeignKey("ObligationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("OpenedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("OpenedByWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.PaymentDisputeResolution", b =>
+                {
+                    b.HasOne("Partnerly.Domain.PaymentDispute", null)
+                        .WithOne()
+                        .HasForeignKey("Partnerly.Domain.PaymentDisputeResolution", "DisputeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.PaymentObligation", b =>
                 {
                     b.HasOne("Partnerly.Domain.Agreement", null)
@@ -3042,11 +3223,6 @@ namespace Partnerly.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
-                        .WithMany()
-                        .HasForeignKey("ConfirmedByUserId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Partnerly.Domain.Workspace", null)
                         .WithMany()
                         .HasForeignKey("PayeeId")
@@ -3059,12 +3235,54 @@ namespace Partnerly.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Collaboration");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.PaymentReport", b =>
+                {
+                    b.HasOne("Partnerly.Domain.PaymentObligation", null)
+                        .WithMany()
+                        .HasForeignKey("ObligationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.StoredFile", "ProofFile")
+                        .WithMany()
+                        .HasForeignKey("ProofFileId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
                         .WithMany()
                         .HasForeignKey("ReportedByUserId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("Collaboration");
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ReportedByWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ProofFile");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.PaymentReportDecision", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.PaymentReport", null)
+                        .WithOne()
+                        .HasForeignKey("Partnerly.Domain.PaymentReportDecision", "ReportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Partnerly.Domain.PerformanceReport", b =>

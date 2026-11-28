@@ -1,0 +1,92 @@
+@* The prototype's "Payment details" dialog: amount, status, the full report/dispute history and the actions this side may take. *@
+@model PaymentView
+@inject TimeProvider Clock
+@{
+    var o = Model.Obligation;
+    var back = Model.Back?.ToString();
+    var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
+    var open = o.OpenReport;
+    var dispute = o.OpenDispute;
+}
+<ui-dialog label="Details" title="@($"{o.Label} · {o.CampaignTitle}")">
+    <kv label="Amount" value="@Fmt.Money(o.Amount, o.Currency)" />
+    <kv label="Payer → payee" value="@($"{o.PayerName} → {o.PayeeName}")" />
+    <kv label="Due" value="@Fmt.Date(o.DueOn)" />
+    <kv label="Status" value="@Fmt.Status(o.Status)" />
+    @if (o.Reports.Count > 0 || o.Disputes.Count > 0)
+    {
+        <h3>History</h3>
+        @foreach (var r in o.Reports)
+        {
+            <div class="soft payment-record">
+                <div class="row between"><b>@Fmt.Method(r.Method) · @r.Reference</b><status-chip value="@Fmt.Decision(r.Decision)" /></div>
+                <small>Reported by @r.ReportedBy on @Fmt.DateTime(r.CreatedUtc) · transfer dated @Fmt.Date(r.TransferredOn)</small>
+                @if (r.Note != null) { <p class="preserve">@r.Note</p> }
+                @if (r.Proof != null) { <a class="btn text" asp-controller="Payments" asp-action="Proof" asp-route-id="@o.Id" asp-route-reportId="@r.Id">Proof: @r.Proof.FileName</a> }
+                @if (r.Decision == PaymentDecision.Rejected) { <p class="preserve"><small>Rejected by @r.DecidedBy: </small>@r.Reason</p> }
+                else if (r.Decision == PaymentDecision.Confirmed) { <small>Confirmed by @r.DecidedBy on @Fmt.DateTime(r.DecidedUtc!.Value)</small> }
+            </div>
+        }
+        @foreach (var x in o.Disputes)
+        {
+            <div class="soft payment-record">
+                <div class="row between"><b>Dispute opened by @x.OpenedBy</b><status-chip value="@Fmt.Outcome(x.Outcome)" /></div>
+                <small>@Fmt.DateTime(x.CreatedUtc)</small>
+                <p class="preserve">@x.Reason</p>
+                @if (x.Outcome != null) { <small>@x.ResolvedBy · @Fmt.DateTime(x.ResolvedUtc!.Value)@(x.Note != null ? $" · {x.Note}" : "")</small> }
+            </div>
+        }
+    }
+    @if (o.CanReport)
+    {
+        <h3>Report the transfer</h3>
+        <form method="post" asp-controller="Payments" asp-action="Report" asp-route-id="@o.Id" enctype="multipart/form-data">
+            <input type="hidden" name="revision" value="@o.Revision" /><input type="hidden" name="back" value="@back" />
+            <label>Method<select name="method"><option value="BankTransfer">Bank transfer</option><option value="Cash">Cash</option><option value="Other">Other</option></select></label>
+            <label>Reference<input name="reference" maxlength="120" required /></label>
+            <label>Transfer date<input type="date" name="transferredOn" value="@today.ToString("yyyy-MM-dd")" min="@o.AgreedOn.ToString("yyyy-MM-dd")" max="@today.ToString("yyyy-MM-dd")" required /></label>
+            <label>Note (optional)<textarea name="note" rows="2" maxlength="500"></textarea></label>
+            <label>Proof (optional · JPG, PNG, WEBP or PDF)<input type="file" name="proof" accept=".jpg,.jpeg,.png,.webp,.pdf" /></label>
+            <button class="btn" type="submit">Report transfer sent</button>
+        </form>
+    }
+    @if (o.CanDecide && open != null)
+    {
+        <h3>Did you receive @Fmt.Money(o.Amount, o.Currency)?</h3>
+        <form method="post" asp-controller="Payments" asp-action="Confirm" asp-route-id="@o.Id">
+            <input type="hidden" name="reportId" value="@open.Id" /><input type="hidden" name="revision" value="@o.Revision" /><input type="hidden" name="back" value="@back" />
+            <button class="btn" type="submit">Confirm receipt</button>
+        </form>
+        <form method="post" asp-controller="Payments" asp-action="Reject" asp-route-id="@o.Id">
+            <input type="hidden" name="reportId" value="@open.Id" /><input type="hidden" name="revision" value="@o.Revision" /><input type="hidden" name="back" value="@back" />
+            <label>Reason for rejecting<textarea name="reason" rows="2" maxlength="1000" required></textarea></label>
+            <button class="btn danger" type="submit">Reject report</button>
+        </form>
+    }
+    @if (o.CanMarkReceived && dispute != null)
+    {
+        <form method="post" asp-controller="Payments" asp-action="Resolve" asp-route-id="@o.Id">
+            <input type="hidden" name="disputeId" value="@dispute.Id" /><input type="hidden" name="revision" value="@o.Revision" /><input type="hidden" name="back" value="@back" />
+            <label>Note (optional)<textarea name="note" rows="2" maxlength="1000"></textarea></label>
+            <button class="btn" type="submit" name="outcome" value="Received">Confirm money received</button>
+        </form>
+    }
+    @if (o.CanWithdrawDispute && dispute != null)
+    {
+        <form method="post" asp-controller="Payments" asp-action="Resolve" asp-route-id="@o.Id">
+            <input type="hidden" name="disputeId" value="@dispute.Id" /><input type="hidden" name="revision" value="@o.Revision" /><input type="hidden" name="back" value="@back" />
+            <button class="btn secondary" type="submit" name="outcome" value="Withdrawn">Withdraw dispute</button>
+        </form>
+    }
+    @if (o.CanDispute)
+    {
+        <h3>Report a problem</h3>
+        <form method="post" asp-controller="Payments" asp-action="Dispute" asp-route-id="@o.Id">
+            <input type="hidden" name="revision" value="@o.Revision" /><input type="hidden" name="back" value="@back" />
+            <label>What is wrong with this payment?<textarea name="reason" rows="2" maxlength="1000" required></textarea></label>
+            <button class="btn text" type="submit">Open dispute</button>
+        </form>
+    }
+    <a class="btn text" asp-controller="Payments" asp-action="Invoice" asp-route-id="@o.Id">Invoice preview</a>
+    <small>Record only. Partnerly never holds or transfers funds.</small>
+</ui-dialog>

@@ -13,7 +13,7 @@ public sealed class V2aWorkspaceTests(World w) : IClassFixture<World>
         Assert.True((await w.Counter(id, w.Brand, w.Terms(800m))).Succeeded);
         Assert.True((await w.Accept(id, w.Creator)).Succeeded);
         var deposit = (await w.Collaboration(id)).Obligations.Single(o => o.Kind == ObligationKind.Deposit);
-        Assert.True((await Collabs(s => s.RecordPaymentAsync(w.Brand, deposit.Id, 0))).Succeeded);
+        Assert.True((await w.Report(w.Brand, deposit.Id, deposit.Revision)).Succeeded);
         Assert.True((await w.Call<RecordsService, Result>(s => s.ScheduleMeetingAsync(w.Creator, id,
             new ScheduleMeetingRequest("Kick-off", w.Db.Clock.GetUtcNow().UtcDateTime.AddDays(1))))).Succeeded);
         return id;

@@ -26,8 +26,6 @@ public sealed record DeliverableDto(Guid Id, string Title, string Type, string P
     public bool LastRound => SubmissionsLeft == 0;
     public bool RoundsUsedUp => Status == DeliverableStatus.ChangesRequested && SubmissionsLeft == 0;
 }
-public sealed record ObligationDto(Guid Id, ObligationKind Kind, string Label, decimal Amount, string Currency, DateOnly DueOn, ObligationStatus Status,
-    string PayerName, string PayeeName, int Revision, bool CanReport, bool CanConfirm, DateTime? ReportedUtc, DateTime? PaidUtc);
 public enum ActivityKind { Terms, Agreement, Content, Payment, Meeting, File, Status }
 /// <summary>One line of the read-only activity timeline. Built from records the viewer may see; never raw audit details.</summary>
 public sealed record ActivityDto(DateTime AtUtc, ActivityKind Kind, string Text);
@@ -70,13 +68,13 @@ public sealed class CollaborationService
 {
     private readonly IPartnerlyData data;
     private readonly TimeProvider clock;
-    private readonly IAuditLog audit;
+    private readonly PaymentService payments;
 
-    internal CollaborationService(IPartnerlyData data, TimeProvider clock, IAuditLog audit)
+    internal CollaborationService(IPartnerlyData data, TimeProvider clock, PaymentService payments)
     {
         this.data = data;
         this.clock = clock;
-        this.audit = audit;
+        this.payments = payments;
     }
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -114,7 +112,7 @@ public sealed class CollaborationService
         var today = DateOnly.FromDateTime(Now);
         var deliverables = await DeliverablesAsync(actor, c, agreement.Version.RevisionLimit, today);
         var seesPayments = actor.Has(Permissions.FinanceRead);
-        var obligations = seesPayments ? await ObligationsAsync(actor, c, agreement.Version.DepositPct) : [];
+        var obligations = seesPayments ? await payments.ForCollaborationAsync(actor, id) : [];
         var reviewed = await data.Reviews.AnyAsync(r => r.ProposalId == id && r.AuthorId == ws);
         var (completion, cancellations, reviews) = await EndingAsync(actor, c);
         var seesMeetings = actor.Has(Permissions.CalendarRead);
@@ -175,7 +173,7 @@ public sealed class CollaborationService
     /// viewer's role may read it (money only with finance.read/proposal.read, payments with finance.read, meetings with
     /// calendar.read). Names are workspaces, never individual users or IP addresses.
     /// </summary>
-    private async Task<IReadOnlyList<ActivityDto>> ActivityAsync(ActorContext actor, Collaboration c, bool money, bool payments, bool meetings)
+    private async Task<IReadOnlyList<ActivityDto>> ActivityAsync(ActorContext actor, Collaboration c, bool money, bool seesPayments, bool meetings)
     {
         string Name(Guid id) => id == c.OwnerId ? c.Owner.Name : c.Creator.Name;
         var items = new List<ActivityDto>();
@@ -186,12 +184,30 @@ public sealed class CollaborationService
                 + (money ? $" · {v.Fee:N3} {v.Currency}" : "")));
         foreach (var a in await data.Agreements.AsNoTracking().Where(a => a.CollaborationId == c.Id).Select(a => new { a.AcceptedUtc, a.AcceptedByWorkspaceId, a.RevisionNo, a.Version.VersionNo }).ToListAsync())
             items.Add(new(a.AcceptedUtc, ActivityKind.Agreement, $"{Name(a.AcceptedByWorkspaceId)} accepted v{a.VersionNo} · agreement revision {a.RevisionNo}"));
-        if (payments)
-            foreach (var o in await data.Obligations.AsNoTracking().Where(o => o.CollaborationId == c.Id).ToListAsync())
-            {
-                if (o.ReportedUtc is { } reported) items.Add(new(reported, ActivityKind.Payment, $"{Name(o.PayerId)} reported the {o.Kind.ToString().ToLowerInvariant()} transfer · {o.Amount:N3} {o.Currency}"));
-                if (o.PaidUtc is { } paid) items.Add(new(paid, ActivityKind.Payment, $"{Name(o.PayeeId)} confirmed receipt of the {o.Kind.ToString().ToLowerInvariant()}"));
-            }
+        if (seesPayments)
+        {
+            var obligations = await data.Obligations.AsNoTracking().Where(o => o.CollaborationId == c.Id).ToDictionaryAsync(o => o.Id);
+            var ids = obligations.Keys.ToList();
+            string What(Guid obligation) => obligations[obligation].Kind.ToString().ToLowerInvariant();
+            var reports = await data.PaymentReports.AsNoTracking().Where(r => ids.Contains(r.ObligationId)).ToListAsync();
+            foreach (var r in reports)
+                items.Add(new(r.CreatedUtc, ActivityKind.Payment, $"{Name(r.ReportedByWorkspaceId)} reported the {What(r.ObligationId)} transfer · {obligations[r.ObligationId].Amount:N3} {obligations[r.ObligationId].Currency}"));
+            var reportOf = reports.ToDictionary(r => r.Id, r => r.ObligationId);
+            var reportIds = reportOf.Keys.ToList();
+            foreach (var d in await data.PaymentDecisions.AsNoTracking().Where(d => reportIds.Contains(d.ReportId)).ToListAsync())
+                items.Add(new(d.DecidedUtc, ActivityKind.Payment, d.Decision == PaymentDecision.Confirmed
+                    ? $"{Name(d.DecidedByWorkspaceId)} confirmed receipt of the {What(reportOf[d.ReportId])}"
+                    : $"{Name(d.DecidedByWorkspaceId)} rejected the {What(reportOf[d.ReportId])} transfer report"));
+            var disputes = await data.PaymentDisputes.AsNoTracking().Where(d => ids.Contains(d.ObligationId)).ToListAsync();
+            foreach (var d in disputes)
+                items.Add(new(d.CreatedUtc, ActivityKind.Payment, $"{Name(d.OpenedByWorkspaceId)} disputed the {What(d.ObligationId)}"));
+            var disputeOf = disputes.ToDictionary(d => d.Id, d => d.ObligationId);
+            var disputeIds = disputeOf.Keys.ToList();
+            foreach (var r in await data.DisputeResolutions.AsNoTracking().Where(r => disputeIds.Contains(r.DisputeId)).ToListAsync())
+                items.Add(new(r.ResolvedUtc, ActivityKind.Payment, r.Outcome == DisputeOutcome.Received
+                    ? $"{Name(r.ResolvedByWorkspaceId)} confirmed receipt and closed the {What(disputeOf[r.DisputeId])} dispute"
+                    : $"{Name(r.ResolvedByWorkspaceId)} withdrew the {What(disputeOf[r.DisputeId])} dispute"));
+        }
         if (meetings)
             foreach (var m in await data.Meetings.AsNoTracking().Where(m => m.ProposalId == c.Id).ToListAsync())
                 items.Add(new(m.StartsUtc, ActivityKind.Meeting, $"Meeting: {m.Subject}"));
@@ -279,49 +295,5 @@ public sealed class CollaborationService
                 CanPublish: active && creatorSide && d.Status is DeliverableStatus.Approved or DeliverableStatus.Published && actor.Has(Permissions.ContentSubmit),
                 CanReport: creatorSide && d.Status == DeliverableStatus.Published && actor.Has(Permissions.ReportSubmit));
         }).ToList();
-    }
-
-    private async Task<IReadOnlyList<ObligationDto>> ObligationsAsync(ActorContext actor, Collaboration c, decimal depositPct)
-    {
-        var ws = actor.Workspace;
-        var rows = await data.Obligations.AsNoTracking().Where(o => o.CollaborationId == c.Id).OrderBy(o => o.DueOn).ThenBy(o => o.Kind).ToListAsync();
-        string Name(Guid id) => id == c.OwnerId ? c.Owner.Name : c.Creator.Name;
-        return rows.Select(o => new ObligationDto(o.Id, o.Kind, o.Label(depositPct), o.Amount, o.Currency, o.DueOn, o.Status, Name(o.PayerId), Name(o.PayeeId),
-            o.Revision,
-            CanReport: o.Status == ObligationStatus.Pending && o.PayerId == ws && actor.Has(Permissions.PaymentReport),
-            CanConfirm: o.Status == ObligationStatus.Reported && o.PayeeId == ws && actor.Has(Permissions.PaymentConfirm),
-            o.ReportedUtc, o.PaidUtc)).ToList();
-    }
-
-    /// <summary>
-    /// Interim V2a payment tracking per obligation: the payer reports an off-platform transfer (payment.report) and the
-    /// payee confirms receipt (payment.confirm). Confirming twice is harmless. Full reports (method, reference, proof,
-    /// rejection, disputes) arrive in V2b.
-    /// </summary>
-    public async Task<Result<Guid>> RecordPaymentAsync(ActorContext actor, Guid obligationId, int revision)
-    {
-        if (!actor.Has(Permissions.FinanceRead)) return Result.Forbidden();
-        var ws = actor.Workspace;
-        var o = await data.Obligations.Include(x => x.Collaboration).ThenInclude(c => c.Proposal).ThenInclude(p => p.Campaign)
-            .SingleOrDefaultAsync(x => x.Id == obligationId && (x.PayerId == ws || x.PayeeId == ws));
-        if (o == null) return Result.NotFound();
-        var payer = o.PayerId == ws;
-        if (!actor.Has(payer ? Permissions.PaymentReport : Permissions.PaymentConfirm)) return Result.Forbidden();
-        if (o.Status == ObligationStatus.Paid && !payer) return Result<Guid>.Ok(o.CollaborationId, "This payment is already confirmed.");
-        if (revision != o.Revision) return Result.Conflict("The payment was updated. Review its current status.");
-        try
-        {
-            if (payer) o.Report(ws, actor.UserId, Now);
-            else o.Confirm(ws, actor.UserId, Now);
-        }
-        catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
-        var title = o.Collaboration.Proposal.Campaign.Title;
-        PartnershipQueries.Notify(data, payer ? o.PayeeId : o.PayerId, o.CollaborationId,
-            payer ? $"{title}: a transfer of {o.Amount:N3} {o.Currency} was reported." : $"{title}: receipt of {o.Amount:N3} {o.Currency} was confirmed.");
-        audit.Record(actor, payer ? AuditActions.PaymentReported : AuditActions.PaymentConfirmed, nameof(PaymentObligation), o.Id,
-            $"collaboration={o.CollaborationId};kind={o.Kind};amount={o.Amount:0.###} {o.Currency}");
-        try { await data.SaveChangesAsync(); }
-        catch (DbUpdateConcurrencyException) { return Result.Conflict("The payment was already updated."); }
-        return Result<Guid>.Ok(o.CollaborationId, payer ? "Transfer reported. The payee will confirm receipt." : "Receipt confirmed.");
     }
 }

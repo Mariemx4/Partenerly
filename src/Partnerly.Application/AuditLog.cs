@@ -19,6 +19,9 @@ public static class AuditActions
     public const string AgreementCreated = "agreement.created";
     public const string PaymentReported = "payment.reported";
     public const string PaymentConfirmed = "payment.confirmed";
+    public const string PaymentRejected = "payment.rejected";
+    public const string PaymentDisputed = "payment.disputed";
+    public const string PaymentDisputeResolved = "payment.dispute_resolved";
     public const string ReviewWritten = "review.written";
     public const string ContentSubmitted = "content.submitted";
     public const string ContentReviewed = "content.reviewed";
