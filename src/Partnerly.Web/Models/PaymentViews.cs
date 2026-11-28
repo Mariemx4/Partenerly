@@ -7,3 +7,23 @@ public sealed record PaymentView(ObligationDto Obligation, Guid? Back);
 
 /// <summary>The prototype's paymentTable(): rows, where forms return to, and whether to show the collaboration column.</summary>
 public sealed record PaymentTableView(IReadOnlyList<ObligationDto> Rows, Guid? Back, bool ShowCampaign);
+
+/// <summary>The "Schedule event" dialog. The service validates every field (time zone list, HTTPS link, duration, future time).</summary>
+public sealed class MeetingForm
+{
+    public string? Title { get; set; }
+    public DateOnly Date { get; set; }
+    public TimeOnly Time { get; set; }
+    public int Duration { get; set; }
+    public string? TimeZone { get; set; }
+    public string? Link { get; set; }
+    public string? Agenda { get; set; }
+
+    public Partnerly.Domain.MeetingInput ToInput() => new(Title, Date, Time, Duration, TimeZone, Link, Agenda);
+}
+
+/// <summary>One meeting's details dialog and where its forms return to ("calendar" or "collaboration").</summary>
+public sealed record MeetingView(MeetingDto Meeting, string From);
+
+/// <summary>The schedule/reschedule fields, prefilled from a meeting version when rescheduling.</summary>
+public sealed record MeetingFieldsView(MeetingVersionDto? Current, DateOnly DefaultDate);

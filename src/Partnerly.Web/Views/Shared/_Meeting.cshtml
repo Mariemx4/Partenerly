@@ -1,0 +1,69 @@
+@* The prototype's event dialog: details, answer (accept/decline), reschedule (new version), cancel, and the version history. *@
+@model MeetingView
+@{
+    var m = Model.Meeting;
+    var v = m.Current;
+}
+<ui-dialog label="View" title="@v.Title">
+    <kv label="Collaboration" value="@($"{m.CampaignTitle} · with {m.PartnerName}")" />
+    <kv label="When" value="@Fmt.MeetingTime(v.LocalStart, v.TimeZone)" />
+    <kv label="Duration" value="@($"{v.DurationMinutes} min")" />
+    <kv label="Status" value="@m.StatusLabel" />
+    <kv label="Proposed by" value="@v.AuthorName" />
+    @if (v.Link != null)
+    {
+        <div class="line between"><small>Link</small><a href="@v.Link" rel="noopener noreferrer nofollow" target="_blank">Open meeting link</a></div>
+    }
+    @if (v.Agenda != null) { <h3>Agenda</h3><p class="preserve">@v.Agenda</p> }
+    @if (m.Status == MeetingStatus.Cancelled)
+    {
+        <div class="notice">Cancelled by @m.CancelledBy on @Fmt.DateTime(m.CancelledUtc!.Value)@(m.CancelReason != null ? $": {m.CancelReason}" : ".")</div>
+    }
+    @if (m.CanRespond)
+    {
+        <div class="row">
+            <form method="post" asp-controller="Records" asp-action="Rsvp" asp-route-id="@m.Id">
+                <input type="hidden" name="version" value="@m.VersionNo" /><input type="hidden" name="from" value="@Model.From" /><input type="hidden" name="collaboration" value="@m.CollaborationId" />
+                <button class="btn" type="submit" name="response" value="Accepted">Accept invitation</button>
+            </form>
+            <form method="post" asp-controller="Records" asp-action="Rsvp" asp-route-id="@m.Id">
+                <input type="hidden" name="version" value="@m.VersionNo" /><input type="hidden" name="from" value="@Model.From" /><input type="hidden" name="collaboration" value="@m.CollaborationId" />
+                <button class="btn secondary" type="submit" name="response" value="Declined">Decline</button>
+            </form>
+        </div>
+    }
+    else if (m.Status == MeetingStatus.Scheduled && m.ProposedByYou && m.Answer == null)
+    {
+        <p><small>Waiting for @m.PartnerName to answer this time.</small></p>
+    }
+    @if (m.CanReschedule)
+    {
+        <h3>Reschedule</h3>
+        <form method="post" asp-controller="Records" asp-action="Reschedule" asp-route-id="@m.Id">
+            <input type="hidden" name="revision" value="@m.Revision" /><input type="hidden" name="from" value="@Model.From" /><input type="hidden" name="collaboration" value="@m.CollaborationId" />
+            <partial name="_MeetingFields" model="new MeetingFieldsView(v, DateOnly.FromDateTime(v.LocalStart))" />
+            <button class="btn secondary" type="submit">Propose new time</button>
+        </form>
+    }
+    @if (m.CanCancel)
+    {
+        <form method="post" asp-controller="Records" asp-action="CancelMeeting" asp-route-id="@m.Id">
+            <input type="hidden" name="revision" value="@m.Revision" /><input type="hidden" name="from" value="@Model.From" /><input type="hidden" name="collaboration" value="@m.CollaborationId" />
+            <label>Reason (optional)<input name="reason" maxlength="500" /></label>
+            <button class="btn danger" type="submit">Cancel event</button>
+        </form>
+    }
+    @if (m.Versions.Count > 1 || m.Versions.Any(x => x.Answers.Count > 0))
+    {
+        <h3>History</h3>
+        @foreach (var x in m.Versions.Reverse())
+        {
+            <div class="soft payment-record">
+                <b>Version @x.VersionNo · @Fmt.MeetingTime(x.LocalStart, x.TimeZone)</b>
+                <small>Proposed by @x.AuthorName on @Fmt.DateTime(x.CreatedUtc)</small>
+                @foreach (var a in x.Answers) { <small>@a.WorkspaceName @(a.Response == RsvpResponse.Accepted ? "accepted" : "declined") · @Fmt.DateTime(a.RespondedUtc)</small> }
+            </div>
+        }
+    }
+    <small>Event recorded in Partnerly. No external invitation is sent.</small>
+</ui-dialog>

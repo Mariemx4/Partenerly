@@ -9,9 +9,10 @@ public enum NextStepKind { ReviewWork, AnswerOffer, SubmitWork, FindPartners, Pu
 public sealed record NextStep(NextStepKind Kind, Guid? ProposalId, string? CampaignTitle, string? PartnerName);
 public sealed record OverviewDto(CurrentWorkspaceDto Workspace, int Briefs, int Deals, int Unread, IReadOnlyList<ProposalSummary> Recent,
     int ActiveCollaborations, IReadOnlyList<MoneyTotal> Agreed, int AwaitingResponse, int ToReview, int ToSubmit, NextStep Next,
-    IReadOnlyList<MeetingDto> Upcoming, IReadOnlyList<CollaborationSummary> Active, bool CanSeeMoney, bool CanSeeProposals, bool CanSeeCollaborations,
+    IReadOnlyList<UpcomingMeetingDto> Upcoming, IReadOnlyList<CollaborationSummary> Active, bool CanSeeMoney, bool CanSeeProposals, bool CanSeeCollaborations,
     bool CanSeeCalendar);
 public sealed record MoneyTotal(decimal Amount, string Currency);
+public sealed record UpcomingMeetingDto(Guid CollaborationId, string Title, string CampaignTitle, DateTime StartsUtc, string TimeZone);
 public sealed record WorkspaceProfileDto(string Name, string City, string Specialty, string Bio, bool Listed);
 public sealed record UpdateProfileRequest(string Name, string City, string Specialty, string Bio, bool Listed);
 public sealed record FrameDto(string? WorkspaceName, WorkspaceType? Type, string? RoleName, IReadOnlyList<WorkspaceChoice> Workspaces, int Unread);
@@ -96,8 +97,10 @@ public sealed class WorkspaceService
 
         var next = await NextStepAsync(actor, visible, canRead, canCollab, now);
         var upcoming = actor.Has(Permissions.CalendarRead)
-            ? await data.Meetings.AsNoTracking().Where(m => (m.Proposal.CreatorId == ws || m.Proposal.Campaign.OwnerId == ws) && m.StartsUtc >= now)
-                .OrderBy(m => m.StartsUtc).Take(3).Select(m => new MeetingDto(m.ProposalId, m.Subject, m.Proposal.Campaign.Title, m.StartsUtc)).ToListAsync()
+            ? await data.Meetings.AsNoTracking().Where(m => (m.Collaboration.CreatorId == ws || m.Collaboration.OwnerId == ws) && m.StartsUtc >= now
+                    && m.Status == MeetingStatus.Scheduled)
+                .OrderBy(m => m.StartsUtc).Take(3)
+                .Select(m => new UpcomingMeetingDto(m.CollaborationId, m.Title, m.Collaboration.Proposal.Campaign.Title, m.StartsUtc, m.TimeZone)).ToListAsync()
             : [];
         return new OverviewDto(current, briefs, deals, unread, recent, activeCount, agreed, awaiting, toReview, toSubmit, next, upcoming, active,
             canMoney, canRead, canCollab, actor.Has(Permissions.CalendarRead));

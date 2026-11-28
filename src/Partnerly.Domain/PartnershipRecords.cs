@@ -101,15 +101,6 @@ public sealed class OfferDeliverable
     public string Title => $"{Quantity} × {Type} · {Platform}";
 }
 
-public sealed class PartnershipMeeting
-{
-    public long Id { get; set; }
-    public Guid ProposalId { get; set; }
-    public Proposal Proposal { get; set; } = null!;
-    public string Subject { get; set; } = "";
-    public DateTime StartsUtc { get; set; }
-}
-
 /// <summary>One review per side of a completed collaboration (1–5 stars + comment), shown on the reviewee's public profile.</summary>
 public sealed class PartnershipReview
 {

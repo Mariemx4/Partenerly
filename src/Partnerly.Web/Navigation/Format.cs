@@ -48,6 +48,19 @@ public static class Fmt
         _ => status.ToString()
     };
 
+    /// <summary>A meeting time in its own time zone: "Fri 5 Dec · 10:00 (Africa/Tunis)".</summary>
+    public static string MeetingTime(DateTime local, string zone) => local.ToString("ddd d MMM yyyy · HH:mm", En) + $" ({zone})";
+
+    public static string Kind(CalendarEventKind kind) => kind switch { CalendarEventKind.Deadline => "Due date", _ => kind.ToString() };
+
+    /// <summary>Calendar chip colour per event kind (CSS classes, never inline styles).</summary>
+    public static string EventClass(CalendarEventKind kind) => kind switch
+    {
+        CalendarEventKind.Deadline => "deadline",
+        CalendarEventKind.Publication => "publication",
+        _ => "meeting"
+    };
+
     public static string Method(PaymentMethod method) => method == PaymentMethod.BankTransfer ? "Bank transfer" : method.ToString();
 
     public static string Decision(PaymentDecision? decision) => decision switch

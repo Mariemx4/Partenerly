@@ -26,14 +26,9 @@
         <kv label="Brand" value="@d.OwnerName" /><kv label="Creator" value="@d.CreatorName" />
         <kv label="Started" value="@Fmt.Date(d.CreatedUtc)" />
         <div class="row">
-        @if (d.CanSchedule)
+        @if (d.CanSchedule && d.CanSeeMeetings)
         {
-            <ui-dialog label="Schedule meeting" title="Schedule a meeting">
-                <form method="post" asp-controller="Records" asp-action="Meeting" asp-route-id="@d.Id"><input type="hidden" name="from" value="Collaboration" />
-                    <label>Meeting title<input name="subject" maxlength="120" required /></label>
-                    <label>Starts (UTC)<input type="datetime-local" name="startsUtc" required /></label>
-                    <button class="btn" type="submit">Schedule meeting</button></form>
-            </ui-dialog>
+            <a class="btn secondary" asp-action="Details" asp-route-id="@d.Id" asp-route-tab="meetings">Schedule meeting</a>
         }
         </div>
     </div>

@@ -1,0 +1,21 @@
+@* Fields of the prototype's "Schedule event" dialog (title, date, time, duration, time zone, link, agenda). *@
+@model MeetingFieldsView
+@{
+    var v = Model.Current;
+    var date = v != null ? DateOnly.FromDateTime(v.LocalStart) : Model.DefaultDate;
+    var time = v?.LocalStart.ToString("HH:mm") ?? "10:00";
+    var zone = v?.TimeZone ?? MeetingRules.DefaultTimeZone;
+}
+<label>Event title<input name="title" maxlength="120" value="@v?.Title" required /></label>
+<div class="row fields-2">
+    <label>Date<input type="date" name="date" value="@date.ToString("yyyy-MM-dd")" required /></label>
+    <label>Time<input type="time" name="time" value="@time" required /></label>
+</div>
+<div class="row fields-2">
+    <label>Duration (minutes)<input type="number" name="duration" min="15" max="480" step="5" value="@(v?.DurationMinutes ?? 30)" required /></label>
+    <label>Time zone<select name="timeZone">
+        @foreach (var z in MeetingRules.TimeZones) { <option value="@z" selected="@(z == zone)">@z</option> }
+    </select></label>
+</div>
+<label>Meeting link (HTTPS, optional)<input type="url" name="link" maxlength="1800" placeholder="https://" value="@v?.Link" /></label>
+<label>Agenda (optional)<textarea name="agenda" rows="3" maxlength="2000">@v?.Agenda</textarea></label>

@@ -138,4 +138,16 @@ public sealed class World : IAsyncLifetime
             Assert.True(confirmed.Succeeded, confirmed.Message);
         }
     }
+
+    public MeetingInput Meeting(string title = "Kick-off", int daysAhead = 1, int hour = 10, string zone = MeetingRules.DefaultTimeZone, string? link = null) =>
+        new(title, Today.AddDays(daysAhead), new TimeOnly(hour, 0), 30, zone, link, "Shot list and dates");
+
+    /// <summary>Schedules a meeting as <paramref name="actor"/> and returns its id.</summary>
+    public async Task<Guid> ScheduleAsync(ActorContext actor, Guid collaboration, MeetingInput? input = null)
+    {
+        var before = (await Collaboration(collaboration, actor)).Meetings.Select(m => m.Id).ToHashSet();
+        var r = await Call<CalendarService, Result<Guid>>(s => s.ScheduleAsync(actor, collaboration, input ?? Meeting()));
+        Assert.True(r.Succeeded, r.Message);
+        return (await Collaboration(collaboration, actor)).Meetings.Single(m => !before.Contains(m.Id)).Id;
+    }
 }

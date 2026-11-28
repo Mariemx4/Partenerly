@@ -22,6 +22,10 @@ public static class AuditActions
     public const string PaymentRejected = "payment.rejected";
     public const string PaymentDisputed = "payment.disputed";
     public const string PaymentDisputeResolved = "payment.dispute_resolved";
+    public const string MeetingScheduled = "meeting.scheduled";
+    public const string MeetingRescheduled = "meeting.rescheduled";
+    public const string MeetingAnswered = "meeting.answered";
+    public const string MeetingCancelled = "meeting.cancelled";
     public const string ReviewWritten = "review.written";
     public const string ContentSubmitted = "content.submitted";
     public const string ContentReviewed = "content.reviewed";

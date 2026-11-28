@@ -69,9 +69,11 @@ public sealed class CollaborationService
     private readonly IPartnerlyData data;
     private readonly TimeProvider clock;
     private readonly PaymentService payments;
+    private readonly CalendarService calendar;
 
-    internal CollaborationService(IPartnerlyData data, TimeProvider clock, PaymentService payments)
+    internal CollaborationService(IPartnerlyData data, TimeProvider clock, PaymentService payments, CalendarService calendar)
     {
+        this.calendar = calendar;
         this.data = data;
         this.clock = clock;
         this.payments = payments;
@@ -116,10 +118,7 @@ public sealed class CollaborationService
         var reviewed = await data.Reviews.AnyAsync(r => r.ProposalId == id && r.AuthorId == ws);
         var (completion, cancellations, reviews) = await EndingAsync(actor, c);
         var seesMeetings = actor.Has(Permissions.CalendarRead);
-        var meetings = seesMeetings
-            ? await data.Meetings.AsNoTracking().Where(m => m.ProposalId == id).OrderBy(m => m.StartsUtc)
-                .Select(m => new MeetingDto(m.ProposalId, m.Subject, c.Proposal.Campaign.Title, m.StartsUtc)).ToListAsync()
-            : [];
+        var meetings = seesMeetings ? await calendar.ForCollaborationAsync(actor, id) : [];
         var activity = await ActivityAsync(actor, c, money, seesPayments, seesMeetings);
         var shared = await data.CollaborationFiles.AsNoTracking().Where(f => f.CollaborationId == id).OrderByDescending(f => f.SharedUtc)
             .Select(f => new { f.File, f.SharedByWorkspaceId }).ToListAsync();
@@ -209,8 +208,17 @@ public sealed class CollaborationService
                     : $"{Name(r.ResolvedByWorkspaceId)} withdrew the {What(disputeOf[r.DisputeId])} dispute"));
         }
         if (meetings)
-            foreach (var m in await data.Meetings.AsNoTracking().Where(m => m.ProposalId == c.Id).ToListAsync())
-                items.Add(new(m.StartsUtc, ActivityKind.Meeting, $"Meeting: {m.Subject}"));
+        {
+            var ids = await data.Meetings.AsNoTracking().Where(m => m.CollaborationId == c.Id).Select(m => m.Id).ToListAsync();
+            foreach (var v in await data.MeetingVersions.AsNoTracking().Where(v => ids.Contains(v.MeetingId)).ToListAsync())
+                items.Add(new(v.CreatedUtc, ActivityKind.Meeting, v.VersionNo == 1
+                    ? $"{Name(v.AuthorWorkspaceId)} scheduled “{v.Title}”"
+                    : $"{Name(v.AuthorWorkspaceId)} rescheduled “{v.Title}” (version {v.VersionNo})"));
+            foreach (var r in await data.MeetingRsvps.AsNoTracking().Where(r => ids.Contains(r.MeetingId)).ToListAsync())
+                items.Add(new(r.RespondedUtc, ActivityKind.Meeting, $"{Name(r.WorkspaceId)} {(r.Response == RsvpResponse.Accepted ? "accepted" : "declined")} a meeting invitation"));
+            foreach (var m in await data.Meetings.AsNoTracking().Where(m => m.CollaborationId == c.Id && m.CancelledUtc != null).ToListAsync())
+                items.Add(new(m.CancelledUtc!.Value, ActivityKind.Meeting, $"{Name(m.CancelledByWorkspaceId!.Value)} cancelled “{m.Title}”"));
+        }
         await AddContentActivityAsync(actor, c, items, Name);
         foreach (var d in await data.CompletionDecisions.AsNoTracking().Where(d => d.CollaborationId == c.Id).ToListAsync())
             items.Add(new(d.ConfirmedUtc, ActivityKind.Status, $"{Name(d.PartyWorkspaceId)} confirmed completion"));

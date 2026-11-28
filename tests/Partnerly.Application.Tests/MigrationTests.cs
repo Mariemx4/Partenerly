@@ -98,7 +98,7 @@ public sealed class MigrationTests(LegacyDb legacy) : IClassFixture<LegacyDb>
         Assert.Equal(LegacyDb.Brand, await Db.Data(d => d.Messages.Select(m => m.SenderId).SingleAsync()));
         Assert.Equal(LegacyDb.Creator, await Db.Data(d => d.Notifications.Select(n => n.RecipientId).SingleAsync()));
         Assert.Equal(LegacyDb.Creator, await Db.Data(d => d.Reviews.Select(r => r.SubjectId).SingleAsync()));
-        Assert.Equal(LegacyDb.Proposal, await Db.Data(d => d.Meetings.Select(m => m.ProposalId).SingleAsync()));
+        Assert.Equal(LegacyDb.Proposal, await Db.Data(d => d.Meetings.Select(m => m.CollaborationId).SingleAsync()));
         var grant = await Db.Data(d => d.Grants.SingleAsync());
         Assert.Equal((LegacyDb.Brand, LegacyDb.Agency, true), (grant.OwnerId, grant.DelegateId, grant.Accepted));
     }

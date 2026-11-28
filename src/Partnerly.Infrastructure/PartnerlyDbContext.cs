@@ -42,7 +42,9 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<CompletionDecision> IPartnerlyData.CompletionDecisions => Set<CompletionDecision>();
     DbSet<CancellationRequest> IPartnerlyData.CancellationRequests => Set<CancellationRequest>();
     DbSet<CancellationDecision> IPartnerlyData.CancellationDecisions => Set<CancellationDecision>();
-    DbSet<PartnershipMeeting> IPartnerlyData.Meetings => Set<PartnershipMeeting>();
+    DbSet<Meeting> IPartnerlyData.Meetings => Set<Meeting>();
+    DbSet<MeetingVersion> IPartnerlyData.MeetingVersions => Set<MeetingVersion>();
+    DbSet<MeetingRsvp> IPartnerlyData.MeetingRsvps => Set<MeetingRsvp>();
     DbSet<PartnershipReview> IPartnerlyData.Reviews => Set<PartnershipReview>();
     DbSet<Campaign> IPartnerlyData.Campaigns => Set<Campaign>();
     DbSet<Proposal> IPartnerlyData.Proposals => Set<Proposal>();
@@ -65,7 +67,6 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
         // Table names predate the explicit IPartnerlyData sets; keep them stable.
         model.Entity<CampaignGrant>().ToTable("Grants");
         model.Entity<OfferVersion>().ToTable("OfferVersions");
-        model.Entity<PartnershipMeeting>().ToTable("Meetings");
         model.Entity<PartnershipReview>().ToTable("Reviews");
         model.Entity<Campaign>().ToTable("Campaigns");
         model.Entity<Proposal>().ToTable("Proposals");
@@ -337,7 +338,43 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             p.Property(x => x.Revision).IsConcurrencyToken();
             p.HasIndex(x => new { x.CampaignId, x.CreatorId }).IsUnique();
         });
-        model.Entity<PartnershipMeeting>().HasOne(x => x.Proposal).WithMany().HasForeignKey(x => x.ProposalId);
+        model.Entity<Meeting>(m =>
+        {
+            m.ToTable("Meetings", t => t.HasCheckConstraint("CK_Meetings_Times", "\"EndsUtc\" > \"StartsUtc\""));
+            m.HasOne(x => x.Collaboration).WithMany().HasForeignKey(x => x.CollaborationId);
+            m.HasOne<Workspace>().WithMany().HasForeignKey(x => x.OrganizerWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            m.HasOne<Workspace>().WithMany().HasForeignKey(x => x.CancelledByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            m.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.OrganizerUserId).OnDelete(DeleteBehavior.Restrict);
+            m.Property(x => x.Title).HasMaxLength(MeetingRules.TitleMax);
+            m.Property(x => x.TimeZone).HasMaxLength(40);
+            m.Property(x => x.CancelReason).HasMaxLength(MeetingRules.ReasonMax);
+            m.Property(x => x.Status).HasConversion(Snake<MeetingStatus>()).HasMaxLength(16);
+            // Reschedules, answers and cancellations of the same meeting never overwrite each other.
+            m.Property(x => x.Revision).IsConcurrencyToken();
+            m.HasIndex(x => new { x.CollaborationId, x.StartsUtc });
+        });
+        model.Entity<MeetingVersion>(v =>
+        {
+            v.ToTable("MeetingVersions", t => t.HasCheckConstraint("CK_MeetingVersions_Duration", "\"DurationMinutes\" > 0"));
+            v.HasKey(x => new { x.MeetingId, x.VersionNo });
+            v.HasOne<Meeting>().WithMany().HasForeignKey(x => x.MeetingId);
+            v.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AuthorWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            v.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+            v.Property(x => x.Title).HasMaxLength(MeetingRules.TitleMax);
+            v.Property(x => x.TimeZone).HasMaxLength(40);
+            v.Property(x => x.Link).HasMaxLength(ContentRules.LinkMax);
+            v.Property(x => x.Agenda).HasMaxLength(MeetingRules.AgendaMax);
+        });
+        model.Entity<MeetingRsvp>(r =>
+        {
+            r.ToTable("MeetingRsvps");
+            // One answer per party per version: an old version's answer is history, a new version needs a new one.
+            r.HasKey(x => new { x.MeetingId, x.VersionNo, x.WorkspaceId });
+            r.HasOne<MeetingVersion>().WithMany().HasForeignKey(x => new { x.MeetingId, x.VersionNo });
+            r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Response).HasConversion(Snake<RsvpResponse>()).HasMaxLength(16);
+        });
         model.Entity<WorkspaceMessage>(m =>
         {
             m.HasOne<Proposal>().WithMany().HasForeignKey(x => x.ProposalId);

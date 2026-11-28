@@ -447,3 +447,15 @@ dialog .dialog-close {
 .history > .line { padding-left: 12px; border-left: 2px solid var(--line); }
 .smallprint { font-size: .9em; color: var(--muted); margin: 4px 0; }
 .ui-dialog .notice { margin-bottom: 10px; }
+
+/* V2b: payment and meeting history records, filters and the calendar month grid (links, not buttons). */
+.payment-record { padding: 10px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; box-shadow: none; }
+.payment-record p { margin: 4px 0 0; }
+.filters { align-items: flex-end; }
+.filters label { min-width: 160px; }
+.fields-2 > label { flex: 1 1 140px; min-width: 0; }
+a.day { color: inherit; text-decoration: none; }
+a.day:focus-visible { outline: 2px solid var(--ink, #1c1c1a); outline-offset: -2px; }
+.day.blank { background: #fafaf7; }
+.event.deadline { background: #f3e6cf; }
+.event.publication { background: #dfe7f3; }

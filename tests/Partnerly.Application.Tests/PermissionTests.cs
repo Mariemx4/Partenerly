@@ -11,7 +11,7 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
 
     private Task<T> Campaigns<T>(Func<CampaignService, Task<T>> f) => w.Call(f);
     private Task<T> Deals<T>(Func<PartnershipService, Task<T>> f) => w.Call(f);
-    private Task<T> Records<T>(Func<RecordsService, Task<T>> f) => w.Call(f);
+    private Task<T> Calendar<T>(Func<CalendarService, Task<T>> f) => w.Call(f);
     private Task<T> Collabs<T>(Func<CollaborationService, Task<T>> f) => w.Call(f);
 
     [Fact]
@@ -109,13 +109,13 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
     public async Task Calendar_read_and_manage()
     {
         var id = await w.NewDealAsync(DealStage.Accepted);
-        var meeting = new ScheduleMeetingRequest("Kick-off", w.Db.Clock.GetUtcNow().UtcDateTime.AddDays(2));
-        Assert.Equal(ResultStatus.Forbidden, (await Records(s => s.ScheduleMeetingAsync(w.BrandViewer, id, meeting))).Status);
-        Assert.Equal(ResultStatus.NotFound, (await Records(s => s.ScheduleMeetingAsync(w.Outsider, id, meeting))).Status);
-        Assert.True((await Records(s => s.ScheduleMeetingAsync(w.Creator, id, meeting))).Succeeded);
-        Assert.Contains((await Records(s => s.CalendarAsync(w.BrandViewer))).Value!, m => m.ProposalId == id);
-        Assert.Equal(ResultStatus.Forbidden, (await Records(s => s.CalendarAsync(w.BrandFinance))).Status);
-        Assert.DoesNotContain((await Records(s => s.CalendarAsync(w.Outsider))).Value!, m => m.ProposalId == id);
+        var meeting = w.Meeting(daysAhead: 2);
+        Assert.Equal(ResultStatus.Forbidden, (await Calendar(s => s.ScheduleAsync(w.BrandViewer, id, meeting))).Status);
+        Assert.Equal(ResultStatus.NotFound, (await Calendar(s => s.ScheduleAsync(w.Outsider, id, meeting))).Status);
+        Assert.True((await Calendar(s => s.ScheduleAsync(w.Creator, id, meeting))).Succeeded);
+        Assert.Contains((await Calendar(s => s.CalendarAsync(w.BrandViewer))).Value!.Agenda, e => e.CollaborationId == id && e.Kind == CalendarEventKind.Meeting);
+        Assert.Equal(ResultStatus.Forbidden, (await Calendar(s => s.CalendarAsync(w.BrandFinance))).Status);
+        Assert.DoesNotContain((await Calendar(s => s.CalendarAsync(w.Outsider))).Value!.Agenda, e => e.CollaborationId == id);
     }
 
     [Fact]

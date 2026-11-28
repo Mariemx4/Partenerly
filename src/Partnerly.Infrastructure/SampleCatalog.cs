@@ -22,9 +22,9 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
     private sealed record Offer(Guid Id, Guid CampaignId, Guid CreatorId, string Pitch, decimal Fee, decimal DepositPct, int RevisionLimit,
         string UsageRights, int UsageDays, int DurationDays, OfferItem[] Deliverables);
     private sealed record Message(Guid ProposalId, Guid SenderId, string Body, int HoursAgo);
-    private sealed record Meeting(Guid ProposalId, string Subject, int DaysAhead);
+    private sealed record SeedMeeting(Guid ProposalId, string Subject, int DaysAhead);
     private sealed record Catalog(WorkspaceSeed[] Workspaces, UserSeed[] Users, AdminSeed[] PlatformAdmins,
-        Brief[] Campaigns, Offer[] Proposals, Message[] Messages, Meeting[] Meetings);
+        Brief[] Campaigns, Offer[] Proposals, Message[] Messages, SeedMeeting[] Meetings);
 
     private IPartnerlyData Db => context;
 
@@ -122,7 +122,15 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
             foreach (var message in catalog.Messages)
                 Db.Messages.Add(new WorkspaceMessage { ProposalId = message.ProposalId, SenderId = message.SenderId, Body = message.Body, SentUtc = now.AddHours(-message.HoursAgo) });
             foreach (var meeting in catalog.Meetings)
-                Db.Meetings.Add(new PartnershipMeeting { ProposalId = meeting.ProposalId, Subject = meeting.Subject, StartsUtc = now.Date.AddDays(meeting.DaysAhead).AddHours(10) });
+            {
+                var collaboration = accepted.Select(a => a.Proposal).Single(p => p.Id == meeting.ProposalId);
+                var date = DateOnly.FromDateTime(now).AddDays(meeting.DaysAhead);
+                var (scheduled, version) = MeetingRules.Schedule(
+                    await Db.Collaborations.SingleAsync(c => c.Id == collaboration.Id), collaboration.OwnerId, null,
+                    new MeetingInput(meeting.Subject, date, new TimeOnly(10, 0), 45, MeetingRules.DefaultTimeZone, null, null), now);
+                Db.Meetings.Add(scheduled);
+                Db.MeetingVersions.Add(version);
+            }
             await context.SaveChangesAsync();
         }
         await tx.CommitAsync();

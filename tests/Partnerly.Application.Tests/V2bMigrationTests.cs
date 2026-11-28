@@ -72,3 +72,45 @@ public sealed class V2bPaymentMigrationTests(World w) : IClassFixture<World>
         await Assert.ThrowsAsync<PostgresException>(() => Exec($"""DELETE FROM "PaymentReports" WHERE "ObligationId" = '{deposit.Id}'"""));
     }
 }
+
+public sealed class V2bMeetingMigrationTests(World w) : IClassFixture<World>
+{
+    private const string PaymentReports = "20261127172838_PaymentReports";
+
+    private async Task<T> Scalar<T>(string sql)
+    {
+        await using var conn = new NpgsqlConnection(w.Db.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return (T)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    [Fact]
+    public async Task Meetings_become_versioned_and_survive_up_down_up()
+    {
+        var id = await w.NewDealAsync(DealStage.Accepted);
+        var kept = await w.ScheduleAsync(w.Brand, id, w.Meeting("Kick-off", daysAhead: 2));
+        var dropped = await w.ScheduleAsync(w.Brand, id, w.Meeting("Dropped", daysAhead: 3));
+        var m = (await w.Collaboration(id)).Meetings.Single(x => x.Id == dropped);
+        Assert.True((await w.Call<CalendarService, Result<Guid>>(s => s.CancelAsync(w.Brand, dropped, m.Revision, null))).Succeeded);
+
+        await using var scope = w.Db.Scope();
+        var context = scope.ServiceProvider.GetRequiredService<PartnerlyDbContext>();
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(PaymentReports);
+        // Down: one V2a row per scheduled meeting.
+        Assert.Equal(1L, await Scalar<long>($"""SELECT count(*) FROM "Meetings" WHERE "ProposalId" = '{id}' AND "Subject" = 'Kick-off'"""));
+        Assert.Equal(0L, await Scalar<long>($"""SELECT count(*) FROM "Meetings" WHERE "Subject" = 'Dropped'"""));
+        Assert.Equal(0L, await Scalar<long>("""SELECT count(*) FROM information_schema.tables WHERE table_name IN ('MeetingVersions','MeetingRsvps','LegacyMeetings')"""));
+
+        await migrator.MigrateAsync();
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+        Assert.Equal(1L, await Scalar<long>($"""SELECT count(*) FROM "Meetings" m JOIN "MeetingVersions" v ON v."MeetingId" = m."Id" WHERE m."CollaborationId" = '{id}' AND v."VersionNo" = 1 AND v."Title" = 'Kick-off'"""));
+        Assert.Equal(0L, await Scalar<long>("""SELECT count(*) FROM information_schema.tables WHERE table_name = 'LegacyMeetings'"""));
+        // The migrated meeting works like any other: the creator can answer it.
+        var migrated = (await w.Collaboration(id, w.Creator)).Meetings.Single();
+        Assert.Equal(("Kick-off", true), (migrated.Current.Title, migrated.CanRespond));
+        Assert.True((await w.Call<CalendarService, Result<Guid>>(s => s.RespondAsync(w.Creator, migrated.Id, 1, RsvpResponse.Accepted))).Succeeded);
+        _ = kept;
+    }
+}

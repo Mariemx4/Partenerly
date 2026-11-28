@@ -1,18 +1,80 @@
-@model IReadOnlyList<MeetingDto>
-@{ ViewData["Title"] = "Calendar"; ViewData["Nav"] = "calendar"; }
-<page-head title="Calendar." lead="Meetings scheduled from your active partnerships. A full calendar view arrives in V2." />
-@if (Model.Count == 0)
-{
-    <empty-state text="Schedule a meeting from an active collaboration to see it here." />
+@model CalendarDto
+@{
+    ViewData["Title"] = "Calendar";
+    ViewData["Nav"] = "calendar";
+    var view = ViewData["View"]?.ToString() ?? "month";
+    var first = new DateOnly(Model.Year, Model.Month, 1);
+    var prev = first.AddMonths(-1);
+    var next = first.AddMonths(1);
+    var offset = ((int)first.DayOfWeek + 6) % 7;
+    var days = DateTime.DaysInMonth(Model.Year, Model.Month);
+    var meetings = Model.Meetings.ToDictionary(m => m.Id);
+    var en = System.Globalization.CultureInfo.GetCultureInfo("en-GB");
 }
-@foreach (var group in Model.GroupBy(m => m.StartsUtc.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))))
-{
-    <h2>@group.Key</h2>
-    @foreach (var meeting in group)
+<div class="row">
+    <a class="btn @(view == "month" ? "green" : "secondary")" asp-action="Calendar" asp-route-year="@Model.Year" asp-route-month="@Model.Month" aria-current="@(view == "month" ? "true" : null)">Month</a>
+    <a class="btn @(view == "agenda" ? "green" : "secondary")" asp-action="Calendar" asp-route-view="agenda" aria-current="@(view == "agenda" ? "true" : null)">Agenda</a>
+</div>
+<div class="gap"></div>
+<page-head title="Calendar." lead="Meetings, deadlines and publication dates of your collaborations.">
+    @if (Model.CanManage && Model.Schedulable.Count > 0)
     {
-        <line-row name="@meeting.Subject" detail="@($"{meeting.CampaignTitle} · {Fmt.DateTime(meeting.StartsUtc)}")" avatar="false">
-            <a class="btn text" asp-controller="Collaborations" asp-action="Details" asp-route-id="@meeting.ProposalId">View</a>
+        <ui-dialog label="+ New event" title="Schedule event" button="secondary">
+            <form method="post" asp-action="Meeting">
+                <input type="hidden" name="from" value="calendar" />
+                <label>Collaboration<select name="id" required>
+                    @foreach (var c in Model.Schedulable) { <option value="@c.Id">@c.Title · @c.PartnerName</option> }
+                </select></label>
+                <partial name="_MeetingFields" model="new MeetingFieldsView(null, Model.Day)" />
+                <p><small>The other party of the collaboration is invited and answers in Partnerly.</small></p>
+                <button class="btn" type="submit">Schedule event</button>
+            </form>
+        </ui-dialog>
+    }
+</page-head>
+@if (view == "agenda")
+{
+    @if (Model.Agenda.Count == 0) { <empty-state text="Nothing coming up. Meetings and due dates of your collaborations appear here." /> }
+    @foreach (var e in Model.Agenda)
+    {
+        <line-row name="@e.Title" detail="@($"{Fmt.Date(e.Date)}{(e.Time != null ? " · " + e.Time : "")} · {Fmt.Kind(e.Kind)} · {e.CampaignTitle}")" avatar="false">
+            <status-chip value="@e.Status" />
+            @if (e.MeetingId is { } id && meetings.TryGetValue(id, out var m)) { <partial name="_Meeting" model='new MeetingView(m, "calendar")' /> }
+            else { <a class="btn secondary" asp-controller="Collaborations" asp-action="Details" asp-route-id="@e.CollaborationId" asp-route-tab="deliverables">View</a> }
         </line-row>
     }
+}
+else
+{
+    <div class="row between">
+        <a class="btn secondary" asp-action="Calendar" asp-route-year="@prev.Year" asp-route-month="@prev.Month" aria-label="Previous month">‹</a>
+        <h2>@first.ToString("MMMM yyyy", en)</h2>
+        <a class="btn secondary" asp-action="Calendar" asp-route-year="@next.Year" asp-route-month="@next.Month" aria-label="Next month">›</a>
+    </div>
     <div class="gap"></div>
+    <div class="calendar" role="grid" aria-label="@first.ToString("MMMM yyyy", en)">
+        @foreach (var w in new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }) { <div class="weekday" role="columnheader">@w</div> }
+        @for (var i = 0; i < offset; i++) { <div class="day blank" aria-hidden="true"></div> }
+        @for (var i = 1; i <= days; i++)
+        {
+            var date = new DateOnly(Model.Year, Model.Month, i);
+            var on = date == Model.Day;
+            <a class="day @(on ? "on" : "")" asp-action="Calendar" asp-route-day="@date.ToString("yyyy-MM-dd")" aria-current="@(on ? "date" : null)"
+               aria-label="@date.ToString("d MMMM", en)">
+                <b>@i</b>
+                @foreach (var e in Model.On(date)) { <span class="event @Fmt.EventClass(e.Kind)">@e.Title</span> }
+            </a>
+        }
+    </div>
+    <div class="gap"></div>
+    <h2>@Model.Day.ToString("dddd d MMMM", en)</h2>
+    @if (!Model.On(Model.Day).Any()) { <empty-state text="No events for this date." /> }
+    @foreach (var e in Model.On(Model.Day))
+    {
+        <line-row name="@e.Title" detail="@($"{e.CampaignTitle}{(e.Time != null ? " · " + e.Time : "")}")" avatar="false">
+            <status-chip value="@e.Status" />
+            @if (e.MeetingId is { } id && meetings.TryGetValue(id, out var m)) { <partial name="_Meeting" model='new MeetingView(m, "calendar")' /> }
+            else { <a class="btn secondary" asp-controller="Collaborations" asp-action="Details" asp-route-id="@e.CollaborationId" asp-route-tab="deliverables">View</a> }
+        </line-row>
+    }
 }

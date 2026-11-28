@@ -46,7 +46,9 @@ internal interface IPartnerlyData
     DbSet<CompletionDecision> CompletionDecisions { get; }
     DbSet<CancellationRequest> CancellationRequests { get; }
     DbSet<CancellationDecision> CancellationDecisions { get; }
-    DbSet<PartnershipMeeting> Meetings { get; }
+    DbSet<Meeting> Meetings { get; }
+    DbSet<MeetingVersion> MeetingVersions { get; }
+    DbSet<MeetingRsvp> MeetingRsvps { get; }
     DbSet<PartnershipReview> Reviews { get; }
     DbSet<Campaign> Campaigns { get; }
     DbSet<Proposal> Proposals { get; }

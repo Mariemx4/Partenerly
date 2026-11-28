@@ -14,8 +14,7 @@ public sealed class V2aWorkspaceTests(World w) : IClassFixture<World>
         Assert.True((await w.Accept(id, w.Creator)).Succeeded);
         var deposit = (await w.Collaboration(id)).Obligations.Single(o => o.Kind == ObligationKind.Deposit);
         Assert.True((await w.Report(w.Brand, deposit.Id, deposit.Revision)).Succeeded);
-        Assert.True((await w.Call<RecordsService, Result>(s => s.ScheduleMeetingAsync(w.Creator, id,
-            new ScheduleMeetingRequest("Kick-off", w.Db.Clock.GetUtcNow().UtcDateTime.AddDays(1))))).Succeeded);
+        await w.ScheduleAsync(w.Creator, id);
         return id;
     }
 
@@ -28,7 +27,7 @@ public sealed class V2aWorkspaceTests(World w) : IClassFixture<World>
         Assert.Contains(activity, a => a.Kind == ActivityKind.Terms && a.Text == "Maison Test sent counteroffer v2 · 800.000 TND");
         Assert.Contains(activity, a => a.Kind == ActivityKind.Agreement && a.Text.StartsWith("Lina Test accepted v2"));
         Assert.Contains(activity, a => a.Kind == ActivityKind.Payment && a.Text == "Maison Test reported the deposit transfer · 400.000 TND");
-        Assert.Contains(activity, a => a.Kind == ActivityKind.Meeting && a.Text == "Meeting: Kick-off");
+        Assert.Contains(activity, a => a.Kind == ActivityKind.Meeting && a.Text == "Lina Test scheduled “Kick-off”");
         Assert.Equal(activity.OrderByDescending(a => a.AtUtc).Select(a => a.Text), activity.Select(a => a.Text));
     }
 

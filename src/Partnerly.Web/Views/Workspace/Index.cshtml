@@ -73,7 +73,7 @@
         @if (Model.Upcoming.Count == 0) { <p><small>No meetings scheduled.</small></p> }
         @foreach (var m in Model.Upcoming)
         {
-            <line-row name="@m.Subject" detail="@($"{m.CampaignTitle} · {Fmt.DateTime(m.StartsUtc)}")" />
+            <line-row name="@m.Title" detail="@($"{m.CampaignTitle} · {Fmt.MeetingTime(MeetingRules.Local(m.StartsUtc, m.TimeZone), m.TimeZone)}")" />
         }
         <div class="gap"></div>
         <div class="soft"><h3>Build your network.</h3><p>Find professionals aligned with your creative vision.</p>
