@@ -59,6 +59,19 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
                 Id = seed.Id, Name = seed.Name, Type = seed.Type, City = seed.City, Specialty = seed.Specialty, Bio = seed.Bio,
                 Photo = seed.Photo, CreatedBy = userIds[owner.Email], CreatedUtc = now
             });
+            // Demo profile details (self-reported followers, indicative rates) so Discover filters have something to filter.
+            var category = seed.Specialty.StartsWith("Beauty") ? "Beauty" : seed.Specialty.Contains("photograph", StringComparison.OrdinalIgnoreCase) ? "Photography"
+                : seed.Specialty.Contains("Food") ? "Food" : seed.Specialty.Contains("skincare") ? "Beauty" : "Home";
+            Db.WorkspaceCategories.Add(new WorkspaceCategory { WorkspaceId = seed.Id, Category = category });
+            Db.WorkspaceLanguages.AddRange(new[] { "ar", "fr" }.Select(code => new WorkspaceLanguage { WorkspaceId = seed.Id, Code = code }));
+            if (seed.Type == WorkspaceType.Creator)
+            {
+                var handle = seed.Name.ToLowerInvariant().Replace(' ', '.');
+                var followers = seed.Name.StartsWith("Lina") ? 48_200L : 12_900L;
+                Db.SocialAccounts.Add(ProfileRules.Social(seed.Id, "Instagram", handle, $"https://instagram.com/{handle}", followers, null, DateOnly.FromDateTime(now), now));
+                Db.RateCard.Add(ProfileRules.Rate(seed.Id, "Instagram Reel", seed.Name.StartsWith("Lina") ? 650m : 420m, now));
+                Db.RateCard.Add(ProfileRules.Rate(seed.Id, "3 Instagram Stories", seed.Name.StartsWith("Lina") ? 300m : 180m, now));
+            }
         }
         await context.SaveChangesAsync();
 

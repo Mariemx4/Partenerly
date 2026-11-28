@@ -122,10 +122,10 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
     public async Task Workspace_manage()
     {
         var update = new UpdateProfileRequest("Maison Test", "Tunis", "Skincare", "Bio", true);
-        Assert.Equal(ResultStatus.Forbidden, (await w.Call<WorkspaceService, Result>(s => s.UpdateProfileAsync(w.BrandMarketing, update))).Status);
-        Assert.Equal(ResultStatus.Forbidden, (await w.Call<WorkspaceService, Result<WorkspaceProfileDto>>(s => s.GetProfileAsync(w.BrandViewer))).Status);
-        Assert.True((await w.Call<WorkspaceService, Result>(s => s.UpdateProfileAsync(w.Brand, update))).Succeeded);
-        Assert.Equal(ResultStatus.ValidationFailed, (await w.Call<WorkspaceService, Result>(s => s.UpdateProfileAsync(w.Brand, update with { Bio = new string('x', 1501) }))).Status);
+        Assert.Equal(ResultStatus.Forbidden, (await w.Call<ProfileService, Result>(s => s.UpdateAsync(w.BrandMarketing, update))).Status);
+        Assert.Equal(ResultStatus.Forbidden, (await w.Call<ProfileService, Result<MyProfileDto>>(s => s.GetMineAsync(w.BrandViewer))).Status);
+        Assert.True((await w.Call<ProfileService, Result>(s => s.UpdateAsync(w.Brand, update))).Succeeded);
+        Assert.Equal(ResultStatus.ValidationFailed, (await w.Call<ProfileService, Result>(s => s.UpdateAsync(w.Brand, update with { Bio = new string('x', 1501) }))).Status);
     }
 
     [Fact]

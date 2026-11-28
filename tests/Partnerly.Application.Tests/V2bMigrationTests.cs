@@ -164,3 +164,35 @@ public sealed class V2bNotificationMigrationTests(World w) : IClassFixture<World
         Assert.True(owner.Single(n => n.Id == legacy).IsRead);
     }
 }
+
+public sealed class V2bProfileMigrationTests(World w) : IClassFixture<World>
+{
+    private const string Notifications = "20261128";
+
+    private async Task<long> Count(string sql)
+    {
+        await using var conn = new NpgsqlConnection(w.Db.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return (long)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    [Fact]
+    public async Task Profile_tables_are_added_without_touching_existing_workspaces_up_down_up()
+    {
+        Assert.True((await w.Call<ProfileService, Result>(s => s.AddSocialAsync(w.Creator,
+            new AddSocialRequest("Instagram", "lina", "https://instagram.example/lina", 10, null)))).Succeeded);
+        await using var scope = w.Db.Scope();
+        var context = scope.ServiceProvider.GetRequiredService<PartnerlyDbContext>();
+        var migrator = context.GetService<IMigrator>();
+        var previous = context.Database.GetMigrations().TakeWhile(m => !m.EndsWith("_ProfilesAndRelationships")).Last();
+        Assert.StartsWith(Notifications, previous);
+        var workspaces = await Count("""SELECT count(*) FROM "Workspaces" """);
+        await migrator.MigrateAsync(previous);
+        Assert.Equal(workspaces, await Count("""SELECT count(*) FROM "Workspaces" """));
+        Assert.Equal(0L, await Count("""SELECT count(*) FROM information_schema.tables WHERE table_name IN ('SocialAccounts','SavedProfiles','RateCardItems')"""));
+        await migrator.MigrateAsync();
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+        Assert.Equal(workspaces, await Count("""SELECT count(*) FROM "Workspaces" WHERE "ShowRates" """));
+    }
+}

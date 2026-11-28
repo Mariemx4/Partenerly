@@ -13,8 +13,6 @@ public sealed record OverviewDto(CurrentWorkspaceDto Workspace, int Briefs, int 
     bool CanSeeCalendar);
 public sealed record MoneyTotal(decimal Amount, string Currency);
 public sealed record UpcomingMeetingDto(Guid CollaborationId, string Title, string CampaignTitle, DateTime StartsUtc, string TimeZone);
-public sealed record WorkspaceProfileDto(string Name, string City, string Specialty, string Bio, bool Listed);
-public sealed record UpdateProfileRequest(string Name, string City, string Specialty, string Bio, bool Listed);
 public sealed record FrameDto(string? WorkspaceName, WorkspaceType? Type, string? RoleName, IReadOnlyList<WorkspaceChoice> Workspaces, int Unread);
 
 /// <summary>The current workspace: identity, overview, profile and notifications.</summary>
@@ -128,28 +126,5 @@ public sealed class WorkspaceService
             && !await data.Campaigns.AnyAsync(c => c.OwnerId == ws && c.IsOpen && !c.IsDraft))
             return new NextStep(NextStepKind.PublishCampaign, null, null, null);
         return new NextStep(NextStepKind.FindPartners, null, null, null);
-    }
-
-    public async Task<Result<WorkspaceProfileDto>> GetProfileAsync(ActorContext actor)
-    {
-        if (!actor.Has(Permissions.WorkspaceManage)) return Result.Forbidden();
-        return await data.Workspaces.AsNoTracking().Where(w => w.Id == actor.WorkspaceId)
-            .Select(w => new WorkspaceProfileDto(w.Name, w.City, w.Specialty, w.Bio, w.Listed)).SingleAsync();
-    }
-
-    public async Task<Result> UpdateProfileAsync(ActorContext actor, UpdateProfileRequest request)
-    {
-        if (!actor.Has(Permissions.WorkspaceManage)) return Result.Forbidden();
-        var name = request.Name?.Trim() ?? "";
-        var city = request.City?.Trim() ?? "";
-        var specialty = request.Specialty?.Trim() ?? "";
-        var bio = request.Bio?.Trim() ?? "";
-        if (name.Length is 0 or > Workspace.NameMax || city.Length is 0 or > Workspace.CityMax
-            || specialty.Length is 0 or > Workspace.SpecialtyMax || bio.Length is 0 or > Workspace.BioMax)
-            return Result.Invalid("Complete every field within its length limit.");
-        var workspace = await data.Workspaces.SingleAsync(w => w.Id == actor.WorkspaceId);
-        (workspace.Name, workspace.City, workspace.Specialty, workspace.Bio, workspace.Listed) = (name, city, specialty, bio, request.Listed);
-        await data.SaveChangesAsync();
-        return Result.Ok("Your profile was saved.");
     }
 }

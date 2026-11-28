@@ -54,6 +54,13 @@ internal interface IPartnerlyData
     DbSet<Proposal> Proposals { get; }
     DbSet<WorkspaceMessage> Messages { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<WorkspaceCategory> WorkspaceCategories { get; }
+    DbSet<WorkspaceLanguage> WorkspaceLanguages { get; }
+    DbSet<SocialAccount> SocialAccounts { get; }
+    DbSet<PortfolioItem> PortfolioItems { get; }
+    DbSet<RateCardItem> RateCard { get; }
+    DbSet<SavedProfile> SavedProfiles { get; }
+    DbSet<UserPreference> UserPreferences { get; }
     DbSet<NotificationRead> NotificationReads { get; }
     DbSet<AuditEntry> AuditEntries { get; }
     IQueryable<AccountRecord> Accounts { get; }
@@ -63,4 +70,6 @@ internal interface IPartnerlyData
     /// <summary>Row-locks the workspace for the rest of the transaction (serializes membership changes).</summary>
     Task LockWorkspaceAsync(Guid workspaceId);
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    /// <summary>Removes a profile entry (never used for history tables, which reject DELETE in the database).</summary>
+    Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry Remove(object entity);
 }

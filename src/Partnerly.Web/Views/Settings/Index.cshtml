@@ -1,0 +1,73 @@
+@model Partnerly.Web.Controllers.SettingsPage
+@{
+    var tabs = new List<(string, string)> { ("account", "Account & security"), ("notifications", "Notifications") };
+    if (Model.Workspace != null) tabs.Add(("workspace", "Workspace"));
+    var p = Model.Preferences;
+}
+<page-head title="Settings." lead="Manage your sign-in, privacy and preferences." />
+<nav class="tabs" aria-label="Settings sections">
+    @foreach (var (key, label) in tabs)
+    {
+        <a class="tab @(Model.Tab == key ? "on" : "")" asp-action="Index" asp-route-tab="@(key == "account" ? null : key)" aria-current="@(Model.Tab == key ? "page" : null)">@label</a>
+    }
+</nav>
+@if (Model.Tab == "notifications")
+{
+    <form method="post" asp-action="Preferences" class="panel">
+        <h2>Email notifications</h2>
+        <p><small>In-app notifications are always on. Your email choices are saved for when email notifications are switched on; nothing is emailed yet.</small></p>
+        <label class="check"><input type="checkbox" name="proposals" value="true" checked="@p.Proposals" /> Proposals and offers</label>
+        <label class="check"><input type="checkbox" name="content" value="true" checked="@p.Content" /> Content reviews and results</label>
+        <label class="check"><input type="checkbox" name="payments" value="true" checked="@p.Payments" /> Payments (only if your role sees finances)</label>
+        <label class="check"><input type="checkbox" name="meetings" value="true" checked="@p.Meetings" /> Meetings</label>
+        <label class="check"><input type="checkbox" name="messages" value="true" checked="@p.Messages" /> Messages</label>
+        <button class="btn" type="submit">Save preferences</button>
+    </form>
+}
+else if (Model.Tab == "workspace" && Model.Workspace is { } w)
+{
+    <form method="post" asp-action="Workspace" class="panel">
+        <h2>@w.Name</h2>
+        <label class="check"><input type="checkbox" name="listed" value="true" checked="@w.Listed" /> Public profile: show this workspace in Discover</label>
+        <input type="hidden" name="listed" value="false" />
+        @if (w.Type == WorkspaceType.Creator)
+        {
+            <label class="check"><input type="checkbox" name="showRates" value="true" checked="@w.ShowRates" /> Show starting rates on the public profile</label>
+        }
+        else
+        {
+            <input type="hidden" name="showRates" value="@(w.ShowRates ? "true" : "false")" />
+        }
+        <input type="hidden" name="showRates" value="false" />
+        <label>Business contact email (private, shared only in collaborations later)<input type="email" name="contactEmail" maxlength="254" value="@w.ContactEmail" /></label>
+        <p><small>Profile details, photos, socials, portfolio and rates are edited on <a asp-controller="Workspace" asp-action="Profile">My profile</a>.</small></p>
+        <button class="btn" type="submit">Save workspace settings</button>
+    </form>
+}
+else
+{
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div class="notice" role="alert">
+            @foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <p>@e.ErrorMessage</p> }
+        </div>
+    }
+    <div class="split">
+        <form method="post" asp-action="Email" class="panel">
+            <h2>Sign-in email</h2>
+            <p><small>Current: @Model.Email</small></p>
+            <label>New email<input type="email" name="NewEmail" maxlength="254" value="@Model.EmailChange.NewEmail" required autocomplete="email" /></label>
+            <label>Current password<input type="password" name="CurrentPassword" maxlength="256" required autocomplete="current-password" /></label>
+            <p><small>We send a confirmation link to the new address and tell the current one.</small></p>
+            <button class="btn secondary" type="submit">Change email</button>
+        </form>
+        <form method="post" asp-action="Password" class="panel">
+            <h2>Password</h2>
+            <label>Current password<input type="password" name="CurrentPassword" maxlength="256" required autocomplete="current-password" /></label>
+            <label>New password<input type="password" name="NewPassword" maxlength="256" minlength="10" required autocomplete="new-password" /></label>
+            <label>Repeat new password<input type="password" name="ConfirmPassword" maxlength="256" minlength="10" required autocomplete="new-password" /></label>
+            <p><small>At least 10 characters. Your other sessions are signed out.</small></p>
+            <button class="btn" type="submit">Change password</button>
+        </form>
+    </div>
+}

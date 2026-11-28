@@ -61,6 +61,10 @@ public static class Fmt
         _ => "meeting"
     };
 
+    /// <summary>Self-reported follower count: 12.4K, 1.2M.</summary>
+    public static string Followers(long n) => n >= 1_000_000 ? (n / 1_000_000d).ToString("0.#", CultureInfo.InvariantCulture) + "M"
+        : n >= 1_000 ? (n / 1_000d).ToString("0.#", CultureInfo.InvariantCulture) + "K" : n.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>Short category label for a notification kind.</summary>
     public static string Notice(string kind) => kind.Split('.')[0] switch
     {

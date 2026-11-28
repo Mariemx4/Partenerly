@@ -24,6 +24,8 @@ public static class DependencyInjection
         services.AddScoped(sp => new ContentService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
         services.AddScoped(sp => new CompletionService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new NotificationService(Data(sp), Clock(sp)));
+        services.AddScoped(sp => new ProfileService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
+        services.AddScoped(sp => new RelationshipService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new CalendarService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new PaymentService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
         services.AddScoped(sp => new AccessService(Data(sp), Audit(sp)));

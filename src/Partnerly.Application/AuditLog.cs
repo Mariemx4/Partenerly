@@ -26,6 +26,11 @@ public static class AuditActions
     public const string MeetingRescheduled = "meeting.rescheduled";
     public const string MeetingAnswered = "meeting.answered";
     public const string MeetingCancelled = "meeting.cancelled";
+    public const string ProfileUpdated = "profile.updated";
+    public const string WorkspaceSettingsChanged = "workspace.settings_changed";
+    public const string PasswordChanged = "account.password_changed";
+    public const string EmailChangeRequested = "account.email_change_requested";
+    public const string EmailChanged = "account.email_changed";
     public const string ReviewWritten = "review.written";
     public const string ContentSubmitted = "content.submitted";
     public const string ContentReviewed = "content.reviewed";

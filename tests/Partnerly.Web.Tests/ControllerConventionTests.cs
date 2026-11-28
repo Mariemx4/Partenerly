@@ -80,6 +80,8 @@ public sealed class ControllerConventionTests
             "Download",
             // V2b: invoice preview and payment proof download (read-only).
             "Invoice", "Proof",
+            // V2b B4: public profile images and the email-change confirmation page (the change itself is a POST).
+            "Image", "ConfirmEmail",
             "Edit", "Thread", "Relationships", "Settings", "Future", "Clients", "Creators", "Reports", "Users", "Disputes", "Agencies" };
         foreach (var controller in Controllers)
         foreach (var action in Actions(controller))

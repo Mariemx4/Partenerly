@@ -183,6 +183,15 @@ public sealed class FileService
         return await OpenAsync(actor, fileId, $"collaboration={collaborationId};source={(shared ? "shared" : "submission")}");
     }
 
+    /// <summary>A public profile image (the caller checked that the profile is public). Not audited: anyone may view it.</summary>
+    internal async Task<Result<FileDownload>> OpenPublicAsync(Guid fileId)
+    {
+        var file = await data.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fileId);
+        if (file == null || !FileRules.IsImage(file.Kind)) return Result.NotFound();
+        var stream = await store.OpenAsync(file.StorageKey);
+        return stream == null ? Result.NotFound() : new FileDownload(stream, file.ContentType, file.FileName, true, file.SizeBytes);
+    }
+
     /// <summary>
     /// Opens a file the caller has already authorized (its sharing record was checked) and audits the download.
     /// Only images are shown inline; PDFs and videos always download.

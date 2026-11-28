@@ -1,0 +1,59 @@
+@model RelationshipsDto
+@{
+    ViewData["Title"] = "Relationships";
+    var tab = ViewData["Tab"]?.ToString() ?? "saved";
+    var tabs = new List<(string, string)> { ("saved", "Saved partners") };
+    if (Model.CanSeePartnerships) { tabs.Add(("partners", "Past partners")); tabs.Add(("reviews", "Reviews")); }
+    if (!tabs.Any(t => t.Item1 == tab)) tab = "saved";
+}
+<page-head title="Relationships." lead="Organize your professional network and repeat partnerships." />
+<nav class="tabs" aria-label="Relationship sections">
+    @foreach (var (key, label) in tabs)
+    {
+        <a class="tab @(tab == key ? "on" : "")" asp-action="Index" asp-route-tab="@(key == "saved" ? null : key)" aria-current="@(tab == key ? "page" : null)">@label</a>
+    }
+</nav>
+@if (tab == "partners")
+{
+    @if (Model.PastPartners.Count == 0) { <empty-state text="Completed collaborations appear here." /> }
+    @foreach (var x in Model.PastPartners)
+    {
+        <line-row name="@x.PartnerName" detail="@($"{x.CampaignTitle}{(x.CompletedUtc is { } at ? " · completed " + Fmt.Date(at) : "")}")">
+            <a class="btn text" asp-controller="Collaborations" asp-action="Details" asp-route-id="@x.CollaborationId">Collaboration</a>
+            @if (x.PartnerIsPublic) { <a class="btn secondary" asp-controller="Discover" asp-action="Details" asp-route-id="@x.PartnerId">View profile</a> }
+        </line-row>
+    }
+}
+else if (tab == "reviews")
+{
+    @foreach (var id in Model.AwaitingYourReview)
+    {
+        var x = Model.PastPartners.First(p => p.CollaborationId == id);
+        <line-row name="@x.CampaignTitle" detail="@($"Feedback pending for {x.PartnerName}")" avatar="false">
+            <a class="btn secondary" asp-controller="Collaborations" asp-action="Details" asp-route-id="@id">Leave review</a>
+        </line-row>
+    }
+    @if (Model.Reviews.Count == 0 && Model.AwaitingYourReview.Count == 0) { <empty-state text="Reviews of completed collaborations appear here." /> }
+    @foreach (var r in Model.Reviews)
+    {
+        <line-row name="@($"{(r.Given ? "You → " + r.OtherName : r.OtherName + " → you")} · {r.Stars}/5")" detail="@($"{r.CampaignTitle} · {r.Comment}")" avatar="false">
+            <status-chip value="@(r.Given ? "Given" : "Received")" />
+        </line-row>
+    }
+}
+else
+{
+    @if (Model.Saved.Count == 0)
+    {
+        <empty-state text="Your shortlist is empty. Save profiles in Discover." />
+    }
+    else
+    {
+        <div class="grid">
+            @for (var i = 0; i < Model.Saved.Count; i++)
+            {
+                <partial name="_ProfileCard" model='new ProfileCardView(Model.Saved[i], i, Model.CanSave ? true : null, Url.Action("Index"))' />
+            }
+        </div>
+    }
+}

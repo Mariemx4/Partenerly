@@ -223,10 +223,10 @@ public sealed class V1DemoDisabledTests(DemoDisabledApp app) : IClassFixture<Dem
 public sealed class V1RoleMenuTests(WebApp app) : IClassFixture<WebApp>
 {
     [Theory]
-    [InlineData("finance", "overview finances notifications future")]
-    [InlineData("viewer", "overview discover campaigns proposals collaborations calendar relationships notifications future")]
-    [InlineData("content_manager", "overview discover messages collaborations calendar relationships notifications future")]
-    [InlineData("marketing_manager", "overview discover campaigns proposals messages collaborations calendar relationships notifications future")]
+    [InlineData("finance", "overview finances notifications settings future")]
+    [InlineData("viewer", "overview discover campaigns proposals collaborations calendar relationships notifications settings future")]
+    [InlineData("content_manager", "overview discover messages collaborations calendar relationships notifications settings future")]
+    [InlineData("marketing_manager", "overview discover campaigns proposals messages collaborations calendar relationships notifications settings future")]
     public async Task Brand_staff_see_only_what_their_role_allows(string role, string expected)
     {
         var (_, workspace, _) = await app.CreateOwnerAsync(WorkspaceType.Brand);

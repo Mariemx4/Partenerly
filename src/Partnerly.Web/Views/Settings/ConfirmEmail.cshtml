@@ -1,0 +1,15 @@
+@model Partnerly.Web.Controllers.ConfirmEmailView
+@{ ViewData["Nav"] = "settings"; }
+<page-head title="Confirm your new email." lead="Your sign-in email changes once you confirm." />
+@if (Model.Email == null)
+{
+    <div class="notice">@Partnerly.Web.Controllers.SettingsController.EmailInvalidMessage</div>
+}
+else
+{
+    <form method="post" asp-action="ConfirmEmail" class="panel">
+        <input type="hidden" name="target" value="@Model.Target" /><input type="hidden" name="code" value="@Model.Code" />
+        <p>Use <b>@Model.Email</b> to sign in from now on?</p>
+        <button class="btn" type="submit">Confirm new email</button>
+    </form>
+}

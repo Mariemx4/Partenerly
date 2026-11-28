@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Partnerly.Application;
 using Partnerly.Domain;
 using Partnerly.Web.Models;
@@ -7,7 +8,7 @@ using Partnerly.Web.Security;
 
 namespace Partnerly.Web.Controllers;
 
-public sealed class WorkspaceController(WorkspaceService workspaces, WorkspaceSwitcher switcher, NotificationService notifications) : PartnerlyController
+public sealed class WorkspaceController(WorkspaceService workspaces, WorkspaceSwitcher switcher, NotificationService notifications, ProfileService profiles) : PartnerlyController
 {
     [RequireWorkspace]
     public async Task<IActionResult> Index() => Show(await workspaces.OverviewAsync(Actor), View);
@@ -23,19 +24,54 @@ public sealed class WorkspaceController(WorkspaceService workspaces, WorkspaceSw
         return switched ? RedirectToAction(nameof(Index)) : NotFound();
     }
 
+    private static readonly string[] ProfileTabs = ["about", "socials", "portfolio", "rates"];
+
     [HttpGet, RequirePermission(Permissions.WorkspaceManage)]
-    public async Task<IActionResult> Profile() => Show(await workspaces.GetProfileAsync(Actor), p => View(new ProfileForm
-    {
-        Name = p.Name, City = p.City, Specialty = p.Specialty, Bio = p.Bio, Listed = p.Listed
-    }));
+    public async Task<IActionResult> Profile(string? tab) => Show(await profiles.GetMineAsync(Actor), p => View(new MyProfilePage(p, ProfileForm.From(p), Tab(tab, p))));
 
     [HttpPost, RequirePermission(Permissions.WorkspaceManage)]
     public async Task<IActionResult> Profile(ProfileForm form)
     {
-        if (!ModelState.IsValid) return View(form);
-        var result = await workspaces.UpdateProfileAsync(Actor, new UpdateProfileRequest(form.Name, form.City, form.Specialty, form.Bio, form.Listed));
+        if (!ModelState.IsValid)
+            return Show(await profiles.GetMineAsync(Actor), p => View(new MyProfilePage(p, form, "about")));
+        var result = await profiles.UpdateAsync(Actor, new UpdateProfileRequest(form.Name, form.City, form.Specialty, form.Bio, form.Listed, form.Categories, form.Languages));
         return After(result, () => RedirectToAction(nameof(Profile)));
     }
+
+    /// <summary>Avatar or cover image (images only, V2a upload rules).</summary>
+    [HttpPost, RequirePermission(Permissions.WorkspaceManage), EnableRateLimiting(RateLimits.Uploads)]
+    [RequestSizeLimit(UploadLimits.MaxRequestBytes), RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.MaxRequestBytes)]
+    public async Task<IActionResult> ProfileImage(ProfileImage kind, IFormFile? image) =>
+        After(await profiles.SetImageAsync(Actor, kind, UploadLimits.Inputs(image == null ? null : [image]).SingleOrDefault()), () => RedirectToAction(nameof(Profile)));
+
+    [HttpPost, RequirePermission(Permissions.WorkspaceManage)]
+    public async Task<IActionResult> AddSocial(string? platform, string? handle, string? url, long? followers, DateOnly? measuredOn) =>
+        After(await profiles.AddSocialAsync(Actor, new AddSocialRequest(platform, handle, url, followers, measuredOn)), () => RedirectToAction(nameof(Profile), new { tab = "socials" }));
+
+    [HttpPost, RequirePermission(Permissions.WorkspaceManage)]
+    public async Task<IActionResult> RemoveSocial(Guid itemId) =>
+        After(await profiles.RemoveSocialAsync(Actor, itemId), () => RedirectToAction(nameof(Profile), new { tab = "socials" }));
+
+    [HttpPost, RequirePermission(Permissions.WorkspaceManage), EnableRateLimiting(RateLimits.Uploads)]
+    [RequestSizeLimit(UploadLimits.MaxRequestBytes), RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.MaxRequestBytes)]
+    public async Task<IActionResult> AddPortfolio(string? title, string? description, string? url, IFormFile? image) =>
+        After(await profiles.AddPortfolioAsync(Actor, new AddPortfolioRequest(title, description, url), UploadLimits.Inputs(image == null ? null : [image]).SingleOrDefault()),
+            () => RedirectToAction(nameof(Profile), new { tab = "portfolio" }));
+
+    [HttpPost, RequirePermission(Permissions.WorkspaceManage)]
+    public async Task<IActionResult> RemovePortfolio(Guid itemId) =>
+        After(await profiles.RemovePortfolioAsync(Actor, itemId), () => RedirectToAction(nameof(Profile), new { tab = "portfolio" }));
+
+    [HttpPost, RequirePermission(Permissions.WorkspaceManage)]
+    public async Task<IActionResult> AddRate(string? service, decimal amount) =>
+        After(await profiles.AddRateAsync(Actor, service, amount), () => RedirectToAction(nameof(Profile), new { tab = "rates" }));
+
+    [HttpPost, RequirePermission(Permissions.WorkspaceManage)]
+    public async Task<IActionResult> RemoveRate(Guid itemId) =>
+        After(await profiles.RemoveRateAsync(Actor, itemId), () => RedirectToAction(nameof(Profile), new { tab = "rates" }));
+
+    private static string Tab(string? tab, MyProfileDto p) =>
+        tab != null && ProfileTabs.Contains(tab) && (tab != "rates" || p.Type == WorkspaceType.Creator) ? tab : "about";
 
     [RequireWorkspace]
     public async Task<IActionResult> Notifications() => Show(await notifications.ListAsync(Actor), View);

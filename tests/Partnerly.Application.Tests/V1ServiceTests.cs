@@ -73,9 +73,9 @@ public sealed class V1ServiceTests(World w) : IClassFixture<World>
         Assert.Equal(ResultStatus.NotFound, (await Deals(s => s.ProposeAsync(w.Brand, request with { CreatorId = w.Agency.Workspace }))).Status);
         // New workspaces start unlisted: a creator outside the directory cannot be targeted.
         var listing = new UpdateProfileRequest("Lina Test", "Tunis", "Beauty", "Morning routines.", Listed: false);
-        Assert.True((await w.Call<WorkspaceService, Result>(s => s.UpdateProfileAsync(w.Creator, listing))).Succeeded);
+        Assert.True((await w.Call<ProfileService, Result>(s => s.UpdateAsync(w.Creator, listing))).Succeeded);
         Assert.Equal(ResultStatus.NotFound, (await Deals(s => s.ProposeAsync(w.Brand, request))).Status);
-        Assert.True((await w.Call<WorkspaceService, Result>(s => s.UpdateProfileAsync(w.Creator, listing with { Listed = true }))).Succeeded);
+        Assert.True((await w.Call<ProfileService, Result>(s => s.UpdateAsync(w.Creator, listing with { Listed = true }))).Succeeded);
         var sent = await Deals(s => s.ProposeAsync(w.BrandMarketing, request));
         Assert.True(sent.Succeeded, sent.Message);
         Assert.Equal(ResultStatus.Conflict, (await Deals(s => s.ProposeAsync(w.Brand, request))).Status);

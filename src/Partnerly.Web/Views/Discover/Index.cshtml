@@ -1,9 +1,12 @@
 @model Partnerly.Web.Controllers.DiscoverPage
+@inject CurrentActor Current
 @{
     var s = Model.Search;
     var title = s.Type switch { WorkspaceType.Creator => "Discover creators.", WorkspaceType.Brand => "Discover brands.", WorkspaceType.Agency => "Discover agencies.", _ => "Discover." };
     ViewData["Title"] = title.TrimEnd('.');
     ViewData["Nav"] = "discover";
+    var f = s.Filter ?? new DirectoryFilter();
+    var here = Context.Request.Path + Context.Request.QueryString;
 }
 <div class="@(Model.InWorkspace ? "discover" : "publicbody")">
 <page-head title="@(Model.InWorkspace ? title : "Find your people.")" lead="Find professionals who fit your next partnership." />
@@ -17,10 +20,41 @@
 <form class="row filters" method="get" asp-action="Index" role="search">
     <input type="hidden" name="kind" value="@s.Type" />
     @if (s.Category != null) { <input type="hidden" name="category" value="@s.Category" /> }
+    @if (f.Category != null) { <input type="hidden" name="fcategory" value="@f.Category" /> }
+    @if (f.City != null) { <input type="hidden" name="city" value="@f.City" /> }
+    @if (f.Language != null) { <input type="hidden" name="language" value="@f.Language" /> }
+    @if (f.MinFollowers != null) { <input type="hidden" name="minFollowers" value="@f.MinFollowers" /> }
+    @if (f.MaxFollowers != null) { <input type="hidden" name="maxFollowers" value="@f.MaxFollowers" /> }
+    @if (f.MinRate != null) { <input type="hidden" name="minRate" value="@f.MinRate" /> }
+    @if (f.MaxRate != null) { <input type="hidden" name="maxRate" value="@f.MaxRate" /> }
     <label for="directory-search" class="visually-hidden">Search by name, specialty or city</label>
     <input id="directory-search" type="search" name="q" value="@s.Query" maxlength="100" placeholder="Search by name, specialty or city" />
     <button class="btn secondary" type="submit">Search</button>
 </form>
+<div class="smallgap"></div>
+<div class="row">
+    <ui-dialog label="@(f.IsEmpty ? "Filters" : "Filters (on)")" title="Refine discovery">
+        <form method="get" asp-action="Index">
+            <input type="hidden" name="kind" value="@s.Type" /><input type="hidden" name="q" value="@s.Query" />
+            <label>Category<select name="fcategory"><option value="">Any category</option>
+                @foreach (var c in ProfileRules.Categories) { <option value="@c" selected="@(c == f.Category)">@c</option> }</select></label>
+            <label>City<input name="city" maxlength="80" value="@f.City" placeholder="e.g. Tunis" /></label>
+            <label>Language<select name="language"><option value="">Any language</option>
+                @foreach (var (code, name) in ProfileRules.Languages) { <option value="@code" selected="@(code == f.Language)">@name</option> }</select></label>
+            <div class="row fields-2">
+                <label>Followers from<input type="number" name="minFollowers" min="0" step="1" value="@f.MinFollowers" /></label>
+                <label>Followers up to<input type="number" name="maxFollowers" min="0" step="1" value="@f.MaxFollowers" /></label>
+            </div>
+            <div class="row fields-2">
+                <label>Starting rate from (TND)<input type="number" name="minRate" min="0" step="0.001" value="@f.MinRate" /></label>
+                <label>Starting rate up to (TND)<input type="number" name="maxRate" min="0" step="0.001" value="@f.MaxRate" /></label>
+            </div>
+            <p><small>Follower counts are self-reported by each profile. Rate filters only match creators who show their rates.</small></p>
+            <div class="row"><button class="btn" type="submit">Apply filters</button><a class="btn text" asp-action="Index" asp-route-kind="@s.Type">Clear</a></div>
+        </form>
+    </ui-dialog>
+    @if (!f.IsEmpty) { <a class="btn text" asp-action="Index" asp-route-kind="@s.Type" asp-route-q="@s.Query">Clear filters</a> }
+</div>
 <div class="smallgap"></div>
 @if (s.Categories is { Count: > 0 } categories)
 {
@@ -43,7 +77,12 @@
 else
 {
     <div class="grid">
-        @for (var i = 0; i < s.Results.Count; i++) { <partial name="_ProfileCard" model="(s.Results[i], i)" /> }
+        @for (var i = 0; i < s.Results.Count; i++)
+        {
+            var r = s.Results[i];
+            bool? saved = Model.CanSave && s.Saved != null && r.Id != Current.Actor?.WorkspaceId ? s.Saved.Contains(r.Id) : null;
+            <partial name="_ProfileCard" model="new ProfileCardView(r, i, saved, here)" />
+        }
     </div>
 }
 </div>

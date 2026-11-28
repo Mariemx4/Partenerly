@@ -37,12 +37,12 @@ public static class Menu
     private static NavItem Collaborations => new("collaborations", "Collaborations", "Collaborations", "Index", "work", Permissions.CollaborationRead);
     private static NavItem Calendar => new("calendar", "Calendar", "Records", "Calendar", "calendar", Permissions.CalendarRead);
     private static NavItem Finances(string label) => new("finances", label, "Records", "Finance", "finances", Permissions.FinanceRead);
-    private static NavItem Relationships => Soon("relationships", "Relationships", "relationships", Permissions.CollaborationRead);
+    private static NavItem Relationships => new("relationships", "Relationships", "Relationships", "Index", "relationships", Permissions.CollaborationRead);
     private static NavItem Team => new("team", "Team", "Members", "Index", "team", Permissions.TeamInvite);
     private static NavItem Access(string label) => new("access", label, "Access", "Index", "access", Permissions.MandateManage);
     private static NavItem Notifications => new("notifications", "Notifications", "Workspace", "Notifications", "bell", null, MobileOnly: true);
     private static NavItem Profile => new("profile", "My profile", "Workspace", "Profile", "profile", Permissions.WorkspaceManage);
-    private static NavItem Settings => Soon("settings", "Settings", "settings", Permissions.WorkspaceManage);
+    private static NavItem Settings => new("settings", "Settings", "Settings", "Index", "settings", null);
     private static NavItem Future => Soon("future", "Future features", "future", null);
 
     private static NavItem Soon(string key, string label, string icon, string? permission) =>

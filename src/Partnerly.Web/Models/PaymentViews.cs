@@ -27,3 +27,9 @@ public sealed record MeetingView(MeetingDto Meeting, string From);
 
 /// <summary>The schedule/reschedule fields, prefilled from a meeting version when rescheduling.</summary>
 public sealed record MeetingFieldsView(MeetingVersionDto? Current, DateOnly DefaultDate);
+
+/// <summary>Cover + avatar of a profile; <see cref="Large"/> adds the big avatar under the cover (profile pages).</summary>
+public sealed record ProfileImagesView(Guid Id, string Name, bool HasAvatar, bool HasCover, int Variant, bool Large);
+
+/// <summary>A directory card; <see cref="Saved"/> is null when the viewer cannot save profiles.</summary>
+public sealed record ProfileCardView(DirectoryProfile Profile, int Index, bool? Saved, string? ReturnUrl);

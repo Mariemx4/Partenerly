@@ -7,12 +7,14 @@
     ViewData["Title"] = p.Name;
     ViewData["Nav"] = "discover";
     var creator = p.Type == WorkspaceType.Creator;
+    var tabs = new List<(string, string)> { ("about", "About"), ("socials", "Social accounts"), ("portfolio", "Portfolio") };
+    if (creator && d.Rates is { Count: > 0 }) tabs.Add(("rates", "Rate card"));
+    tabs.Add(("reviews", $"Reviews ({d.Reviews.Count})"));
 }
 <div class="@(Model.InWorkspace ? "discover" : "publicbody")">
 <a class="btn text" asp-action="Index" asp-route-kind="@p.Type">← Back</a>
 <div class="gap"></div>
-<partial name="_Cover" model="(p.Id, 0)" />
-<div class="profileavatar"><avatar name="@p.Name" /></div>
+<partial name="_ProfileImages" model="new ProfileImagesView(p.Id, p.Name, p.HasAvatar, p.HasCover, 0, true)" />
 <page-head title="@p.Name" lead="@($"{p.Specialty} · {p.City}")">
     @if (Model.CanPropose)
     {
@@ -38,17 +40,57 @@
     {
         <a class="btn" asp-controller="Account" asp-action="Register">Connect</a>
     }
+    @if (Model.Saved is { } saved)
+    {
+        <form method="post" asp-controller="Relationships" asp-action="@(saved ? "Unsave" : "Save")" asp-route-id="@p.Id">
+            <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+            <button class="btn secondary" type="submit">@(saved ? "♥ Saved" : "♡ Save profile")</button>
+        </form>
+    }
 </page-head>
 <div class="metrics">
+    @if (creator) { <stat-tile label="Followers" value="@(p.Followers is > 0 ? Fmt.Followers(p.Followers.Value) : "—")" note="Self-reported" /> }
     <stat-tile label="Partnerships" value="@d.Partnerships.ToString()" note="Completed on Partnerly" />
     <stat-tile label="Rating" value="@(d.Rating is { } r ? $"{r:0.0}/5" : "—")" note="@($"{d.Reviews.Count} review{(d.Reviews.Count == 1 ? "" : "s")}")" />
-    <stat-tile label="Availability" value="Open" note="@p.Type.ToString()" />
+    @if (!creator) { <stat-tile label="Availability" value="Open" note="@p.Type.ToString()" /> }
 </div>
 <nav class="tabs" aria-label="Profile sections">
-    <a class="tab @(Model.Tab == "about" ? "on" : "")" asp-action="Details" asp-route-id="@p.Id" aria-current="@(Model.Tab == "about" ? "page" : null)">About</a>
-    <a class="tab @(Model.Tab == "reviews" ? "on" : "")" asp-action="Details" asp-route-id="@p.Id" asp-route-tab="reviews" aria-current="@(Model.Tab == "reviews" ? "page" : null)">Reviews (@d.Reviews.Count)</a>
+    @foreach (var (key, label) in tabs)
+    {
+        <a class="tab @(Model.Tab == key ? "on" : "")" asp-action="Details" asp-route-id="@p.Id" asp-route-tab="@(key == "about" ? null : key)" aria-current="@(Model.Tab == key ? "page" : null)">@label</a>
+    }
 </nav>
-@if (Model.Tab == "reviews")
+@if (Model.Tab == "socials")
+{
+    @if (d.Socials is not { Count: > 0 }) { <empty-state text="No social accounts listed yet." /> }
+    @foreach (var x in d.Socials ?? [])
+    {
+        <line-row name="@($"{x.Platform} · @{x.Handle}")" detail="@(x.Followers is { } n ? $"{Fmt.Followers(n)} followers · counted {Fmt.Date(x.MeasuredOn!.Value)}" : "Followers not given")" avatar="false">
+            <status-chip value="Self-reported" tone="pending" />
+            <a class="btn text" href="@x.Url" rel="noopener noreferrer nofollow" target="_blank">Open</a>
+        </line-row>
+    }
+}
+else if (Model.Tab == "portfolio")
+{
+    @if (d.Portfolio is not { Count: > 0 }) { <empty-state text="No portfolio items yet." /> }
+    <div class="grid">
+    @foreach (var x in d.Portfolio ?? [])
+    {
+        <article class="profilecard">
+            @if (x.HasImage) { <div class="cover"><img class="cover-img" src="@Url.Action("Image", new { id = p.Id, kind = "portfolio", item = x.Id })" alt="@x.Title" /></div> }
+            <div class="profilebody"><b>@x.Title</b>@if (x.Description != null) { <p class="preserve">@x.Description</p> }
+                @if (x.ExternalUrl != null) { <a class="btn text" href="@x.ExternalUrl" rel="noopener noreferrer nofollow" target="_blank">View work</a> }</div>
+        </article>
+    }
+    </div>
+}
+else if (Model.Tab == "rates" && creator)
+{
+    @foreach (var rate in d.Rates ?? []) { <kv label="@rate.Service" value="@Fmt.Money(rate.Amount, rate.Currency)" /> }
+    <small>Indicative starting rates, not an offer. Terms are agreed in a proposal.</small>
+}
+else if (Model.Tab == "reviews")
 {
     @if (d.Reviews.Count == 0) { <empty-state text="No reviews yet." /> }
     @foreach (var review in d.Reviews)
@@ -59,7 +101,10 @@
 else
 {
     <div class="split">
-        <div><h2>About @p.Name</h2><p class="preserve">@d.Bio</p></div>
+        <div><h2>About @p.Name</h2><p class="preserve">@d.Bio</p>
+            @if (d.Categories is { Count: > 0 }) { <h3>Categories</h3><div class="row">@foreach (var c in d.Categories) { <status-chip value="@c" /> }</div> }
+            @if (d.Languages is { Count: > 0 }) { <h3>Languages</h3><p>@string.Join(", ", d.Languages)</p> }
+        </div>
         @if (!creator && Model.InWorkspace)
         {
             <div class="soft"><h3>Open campaigns</h3>

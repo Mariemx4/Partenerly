@@ -1,0 +1,14 @@
+@* Cover and avatar of a profile: the uploaded images (served by /Discover/Image after the public check) or the illustration. *@
+@model ProfileImagesView
+@if (Model.HasCover)
+{
+    <div class="cover"><img class="cover-img" src="@Url.Action("Image", "Discover", new { id = Model.Id, kind = "cover" })" alt="" /></div>
+}
+else
+{
+    <partial name="_Cover" model="(Model.Id, Model.Variant)" />
+}
+@if (Model.Large)
+{
+    <div class="profileavatar">@if (Model.HasAvatar) { <img class="avatar avatar-img" src="@Url.Action("Image", "Discover", new { id = Model.Id, kind = "avatar" })" alt="@Model.Name" /> } else { <avatar name="@Model.Name" /> }</div>
+}

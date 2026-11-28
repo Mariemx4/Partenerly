@@ -1,12 +1,135 @@
-@model ProfileForm
-@{ ViewData["Title"] = "My profile"; ViewData["Nav"] = "profile"; }
-<page-head title="My profile." lead="What other workspaces see in the directory." />
-<form method="post" asp-action="Profile" class="panel">
-    <partial name="_Errors" />
-    <field asp-for="Name" />
-    <field asp-for="City" />
-    <field asp-for="Specialty" />
-    <field asp-for="Bio" type="textarea" rows="5" />
-    <label class="check"><input asp-for="Listed" /> Show in the public directory</label>
-    <button class="btn" type="submit">Save profile</button>
-</form>
+@model MyProfilePage
+@inject TimeProvider Clock
+@{
+    ViewData["Title"] = "My profile";
+    ViewData["Nav"] = "profile";
+    var p = Model.Profile;
+    var f = Model.Form;
+    var creator = p.Type == WorkspaceType.Creator;
+    var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
+    var tabs = new List<(string, string)> { ("about", "About"), ("socials", "Social accounts"), ("portfolio", "Portfolio") };
+    if (creator) tabs.Add(("rates", "Rate card"));
+}
+<partial name="_ProfileImages" model="new ProfileImagesView(p.Id, p.Name, p.HasAvatar, p.HasCover, 0, true)" />
+<page-head title="@p.Name" lead="@($"{p.Specialty} · {p.City}")">
+    <status-chip value="@(p.Listed ? "Public profile" : "Private profile")" tone="@(p.Listed ? "" : "pending")" />
+    @if (p.Listed) { <a class="btn secondary" asp-controller="Discover" asp-action="Details" asp-route-id="@p.Id">View public profile</a> }
+</page-head>
+<div class="metrics">
+    @if (creator) { <stat-tile label="Followers" value="@(p.Followers is > 0 ? Fmt.Followers(p.Followers.Value) : "—")" note="Self-reported" /> }
+    <stat-tile label="Portfolio" value="@p.Portfolio.Count.ToString()" note="Selected work" />
+    <stat-tile label="Visibility" value="@(p.Listed ? "Public" : "Private")" note="@(p.Listed ? "Shown in Discover" : "Hidden from Discover")" />
+</div>
+<nav class="tabs" aria-label="Profile sections">
+    @foreach (var (key, label) in tabs)
+    {
+        <a class="tab @(Model.Tab == key ? "on" : "")" asp-action="Profile" asp-route-tab="@(key == "about" ? null : key)" aria-current="@(Model.Tab == key ? "page" : null)">@label</a>
+    }
+</nav>
+@if (Model.Tab == "socials")
+{
+    @foreach (var x in p.Socials)
+    {
+        <line-row name="@($"{x.Platform} · @{x.Handle}")" detail="@(x.Followers is { } n ? $"{Fmt.Followers(n)} followers · counted {Fmt.Date(x.MeasuredOn!.Value)}" : "Followers not given")" avatar="false">
+            <status-chip value="Self-reported" tone="pending" />
+            <form method="post" asp-action="RemoveSocial"><input type="hidden" name="itemId" value="@x.Id" /><button class="btn text" type="submit">Remove</button></form>
+        </line-row>
+    }
+    @if (p.Socials.Count == 0) { <empty-state text="Add the accounts partners should look at." /> }
+    <div class="gap"></div>
+    <form method="post" asp-action="AddSocial" class="panel">
+        <h2>Add a social account</h2>
+        <div class="row fields-2">
+            <label>Platform<select name="platform">@foreach (var x in ProfileRules.Platforms) { <option value="@x">@x</option> }</select></label>
+            <label>Handle<input name="handle" maxlength="60" required placeholder="studio.lina" /></label>
+        </div>
+        <label>Profile link (HTTPS)<input type="url" name="url" maxlength="1800" required placeholder="https://" /></label>
+        <div class="row fields-2">
+            <label>Followers (optional)<input type="number" name="followers" min="0" step="1" /></label>
+            <label>Counted on<input type="date" name="measuredOn" value="@today.ToString("yyyy-MM-dd")" max="@today.ToString("yyyy-MM-dd")" /></label>
+        </div>
+        <p><small>Follower counts are self-reported and shown as such. Partnerly never connects to the platform.</small></p>
+        <button class="btn" type="submit">Add account</button>
+    </form>
+}
+else if (Model.Tab == "portfolio")
+{
+    <div class="grid">
+    @foreach (var x in p.Portfolio)
+    {
+        <article class="profilecard">
+            @if (x.HasImage) { <div class="cover"><img class="cover-img" src="@Url.Action("Image", "Discover", new { id = p.Id, kind = "portfolio", item = x.Id })" alt="@x.Title" /></div> }
+            <div class="profilebody"><b>@x.Title</b>@if (x.Description != null) { <p class="preserve">@x.Description</p> }
+                <div class="row between">@if (x.ExternalUrl != null) { <a class="btn text" href="@x.ExternalUrl" rel="noopener noreferrer nofollow" target="_blank">View work</a> }
+                    <form method="post" asp-action="RemovePortfolio"><input type="hidden" name="itemId" value="@x.Id" /><button class="btn text" type="submit">Remove</button></form></div>
+            </div>
+        </article>
+    }
+    </div>
+    @if (p.Portfolio.Count == 0) { <empty-state text="Show up to twelve pieces of selected work." /> }
+    <div class="gap"></div>
+    <form method="post" asp-action="AddPortfolio" enctype="multipart/form-data" class="panel">
+        <h2>Add work</h2>
+        <label>Title<input name="title" maxlength="100" required /></label>
+        <label>Description (optional)<textarea name="description" rows="2" maxlength="500"></textarea></label>
+        <label>Link (HTTPS, optional)<input type="url" name="url" maxlength="1800" placeholder="https://" /></label>
+        <label>Image (optional · JPG, PNG or WEBP)<input type="file" name="image" accept=".jpg,.jpeg,.png,.webp" /></label>
+        <button class="btn" type="submit">Add to portfolio</button>
+    </form>
+}
+else if (Model.Tab == "rates" && creator)
+{
+    @foreach (var r in p.Rates)
+    {
+        <line-row name="@r.Service" detail="@Fmt.Money(r.Amount, r.Currency)" avatar="false">
+            <form method="post" asp-action="RemoveRate"><input type="hidden" name="itemId" value="@r.Id" /><button class="btn text" type="submit">Remove</button></form>
+        </line-row>
+    }
+    @if (p.Rates.Count == 0) { <empty-state text="List indicative starting rates for your services." /> }
+    <p><small>@(p.ShowRates ? "Your rates are shown on your public profile." : "Your rates are private.") Change this in <a asp-controller="Settings" asp-action="Index" asp-route-tab="workspace">Settings</a>.</small></p>
+    <form method="post" asp-action="AddRate" class="panel">
+        <h2>Add a rate</h2>
+        <div class="row fields-2">
+            <label>Service<input name="service" maxlength="80" required placeholder="Instagram Reel" /></label>
+            <label>Starting at (TND)<input type="number" name="amount" min="0.001" step="0.001" required /></label>
+        </div>
+        <button class="btn" type="submit">Add rate</button>
+    </form>
+}
+else
+{
+    <div class="split">
+        <form method="post" asp-action="Profile" class="panel">
+            <partial name="_Errors" />
+            <h2>About</h2>
+            <label>Name<input name="Name" maxlength="80" value="@f.Name" required /></label>
+            <label>City<input name="City" maxlength="80" value="@f.City" required /></label>
+            <label>Specialty<input name="Specialty" maxlength="100" value="@f.Specialty" required /></label>
+            <label>Biography<textarea name="Bio" rows="5" maxlength="1500" required>@f.Bio</textarea></label>
+            <fieldset><legend>Categories (up to 5)</legend><div class="row">
+                @foreach (var c in ProfileRules.Categories) { <label class="check"><input type="checkbox" name="Categories" value="@c" checked="@f.Categories.Contains(c)" /> @c</label> }
+            </div></fieldset>
+            <fieldset><legend>Languages</legend><div class="row">
+                @foreach (var (code, name) in ProfileRules.Languages) { <label class="check"><input type="checkbox" name="Languages" value="@code" checked="@f.Languages.Contains(code)" /> @name</label> }
+            </div></fieldset>
+            <label class="check"><input type="checkbox" name="Listed" value="true" checked="@f.Listed" /> Public profile: show me in Discover</label>
+            <input type="hidden" name="Listed" value="false" />
+            <button class="btn" type="submit">Save profile</button>
+        </form>
+        <div class="rail">
+            <form method="post" asp-action="ProfileImage" enctype="multipart/form-data" class="soft">
+                <h3>Profile photo</h3>
+                <input type="hidden" name="kind" value="Avatar" />
+                <label>Image (JPG, PNG or WEBP)<input type="file" name="image" accept=".jpg,.jpeg,.png,.webp" required /></label>
+                <button class="btn secondary" type="submit">Upload photo</button>
+            </form>
+            <div class="gap"></div>
+            <form method="post" asp-action="ProfileImage" enctype="multipart/form-data" class="soft">
+                <h3>Cover image</h3>
+                <input type="hidden" name="kind" value="Cover" />
+                <label>Image (JPG, PNG or WEBP)<input type="file" name="image" accept=".jpg,.jpeg,.png,.webp" required /></label>
+                <button class="btn secondary" type="submit">Upload cover</button>
+            </form>
+        </div>
+    </div>
+}

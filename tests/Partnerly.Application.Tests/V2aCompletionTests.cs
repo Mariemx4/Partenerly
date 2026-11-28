@@ -145,7 +145,7 @@ public sealed class V2aCompletionTests(World w) : IClassFixture<World>
         var reviews = (await w.Collaboration(id)).Reviews;
         Assert.Equal(2, reviews.Count);
         Assert.Contains(reviews, r => r.AuthorName == "Maison Test" && r.SubjectName == "Lina Test" && r.Stars == 5);
-        Assert.True((await w.Call<WorkspaceService, Result>(s => s.UpdateProfileAsync(w.Creator,
+        Assert.True((await w.Call<ProfileService, Result>(s => s.UpdateAsync(w.Creator,
             new UpdateProfileRequest("Lina Test", "Tunis", "Beauty", "Morning routines.", Listed: true)))).Succeeded);
         var profile = (await w.Call<DirectoryService, Result<DirectoryProfileDetails>>(s => s.GetAsync(w.Creator.Workspace))).Value!;
         Assert.Contains(profile.Reviews, r => r.AuthorName == "Maison Test" && r.Comment == "Clear, on time, lovely light.");

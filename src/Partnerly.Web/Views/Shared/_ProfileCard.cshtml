@@ -1,12 +1,25 @@
-@model (DirectoryProfile Profile, int Index)
+@model ProfileCardView
 @{ var p = Model.Profile; }
 <article class="profilecard">
-    <partial name="_Cover" model="(p.Id, Model.Index)" />
-    <div class="profilebody"><avatar name="@p.Name" />
-        <div class="row between"><h3>@p.Name</h3><status-chip value="@p.Type.ToString()" /></div>
+    <partial name="_ProfileImages" model="new ProfileImagesView(p.Id, p.Name, p.HasAvatar, p.HasCover, Model.Index, false)" />
+    <div class="profilebody">@if (p.HasAvatar) { <img class="avatar avatar-img" src="@Url.Action("Image", "Discover", new { id = p.Id, kind = "avatar" })" alt="" /> } else { <avatar name="@p.Name" /> }
+        <div class="row between"><h3>@p.Name</h3>
+            @if (Model.Saved is { } saved)
+            {
+                <form method="post" asp-controller="Relationships" asp-action="@(saved ? "Unsave" : "Save")" asp-route-id="@p.Id">
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    <button class="btn text" type="submit" aria-label="@(saved ? $"Remove {p.Name} from saved profiles" : $"Save {p.Name}")">@(saved ? "♥ Saved" : "♡ Save")</button>
+                </form>
+            }
+            else { <status-chip value="@p.Type.ToString()" /> }
+        </div>
         <small>@p.Specialty · @p.City</small>
         <p>@(p.Bio.Length > 140 ? p.Bio[..140] + "…" : p.Bio)</p>
-        <div class="row between"><small>@(p.Type == WorkspaceType.Creator ? "Rate on request" : "Budget varies")</small>
+        @if (p.Type == WorkspaceType.Creator)
+        {
+            <div class="profilemeta"><div><b>@(p.Followers is > 0 ? Fmt.Followers(p.Followers.Value) : "—")</b><br /><small>Followers · self-reported</small></div></div>
+        }
+        <div class="row between"><small>@(p.FromRate is { } rate ? $"From {Fmt.Money(rate, Money.DefaultCurrency)}" : p.Type == WorkspaceType.Creator ? "Rate on request" : "Budget varies")</small>
             <a class="btn secondary" asp-controller="Discover" asp-action="Details" asp-route-id="@p.Id" aria-label="@($"View profile of {p.Name}")">View profile →</a></div>
     </div>
 </article>

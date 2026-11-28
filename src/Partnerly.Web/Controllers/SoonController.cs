@@ -13,12 +13,6 @@ public sealed record ComingSoon(string Title, string Lead, string Version, IRead
 /// </summary>
 public sealed class SoonController : PartnerlyController
 {
-    [HttpGet, RequirePermission(Permissions.CollaborationRead)]
-    public IActionResult Relationships() => Page("relationships", new("Relationships.", "Past partners, saved profiles and repeat collaborations.", "V2"));
-
-    [HttpGet, RequirePermission(Permissions.WorkspaceManage)]
-    public IActionResult Settings() => Page("settings", new("Settings.", "Account, notifications, social links and security preferences.", "V2"));
-
     [HttpGet, RequireWorkspace]
     public IActionResult Future() => Page("future", new("What comes next.", "Advanced features are separated from the MVP for approval.", "a later version",
     [

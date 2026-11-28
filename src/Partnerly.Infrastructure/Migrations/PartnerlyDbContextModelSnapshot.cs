@@ -1640,6 +1640,46 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("PlatformAdmins", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.PortfolioItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ExternalUrl")
+                        .HasMaxLength(1800)
+                        .HasColumnType("character varying(1800)");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FileId");
+
+                    b.HasIndex("WorkspaceId", "SortOrder");
+
+                    b.ToTable("PortfolioItems", (string)null);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Proposal", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1733,6 +1773,45 @@ namespace Partnerly.Infrastructure.Migrations
                     b.HasIndex("DeliverableId", "CreatedUtc");
 
                     b.ToTable("Publications", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.RateCardItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("TND")
+                        .IsFixedLength();
+
+                    b.Property<string>("Service")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.ToTable("RateCardItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RateCardItems_Amount", "\"Amount\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("Partnerly.Domain.RolePermission", b =>
@@ -2588,6 +2667,76 @@ namespace Partnerly.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.SavedProfile", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SavedWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SavedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("SavedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("WorkspaceId", "SavedWorkspaceId");
+
+                    b.HasIndex("SavedByUserId");
+
+                    b.HasIndex("SavedWorkspaceId");
+
+                    b.ToTable("SavedProfiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SavedProfiles_NotSelf", "\"WorkspaceId\" <> \"SavedWorkspaceId\"");
+                        });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.SocialAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("Followers")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Handle")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateOnly?>("MeasuredOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(1800)
+                        .HasColumnType("character varying(1800)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "Platform", "Handle")
+                        .IsUnique();
+
+                    b.ToTable("SocialAccounts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SocialAccounts_Followers", "\"Followers\" IS NULL OR \"Followers\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Partnerly.Domain.StoredFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2712,10 +2861,41 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("SubmissionFiles", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.UserPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("EmailContent")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EmailMeetings")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EmailMessages")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EmailPayments")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EmailProposals")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserPreferences", (string)null);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Workspace", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AvatarFileId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Bio")
@@ -2727,6 +2907,13 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<Guid?>("CoverFileId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid");
@@ -2749,6 +2936,11 @@ namespace Partnerly.Infrastructure.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<bool>("ShowRates")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("Specialty")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -2766,11 +2958,45 @@ namespace Partnerly.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AvatarFileId");
+
+                    b.HasIndex("CoverFileId");
+
                     b.HasIndex("CreatedBy");
 
                     b.HasIndex("Listed", "HiddenByModerator");
 
                     b.ToTable("Workspaces", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.WorkspaceCategory", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("WorkspaceId", "Category");
+
+                    b.HasIndex("Category");
+
+                    b.ToTable("WorkspaceCategories", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.WorkspaceLanguage", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.HasKey("WorkspaceId", "Code");
+
+                    b.ToTable("WorkspaceLanguages", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.WorkspaceMessage", b =>
@@ -3536,6 +3762,20 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.PortfolioItem", b =>
+                {
+                    b.HasOne("Partnerly.Domain.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Proposal", b =>
                 {
                     b.HasOne("Partnerly.Domain.Campaign", "Campaign")
@@ -3575,6 +3815,15 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.RateCardItem", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.RolePermission", b =>
                 {
                     b.HasOne("Partnerly.Domain.Permission", null)
@@ -3586,6 +3835,36 @@ namespace Partnerly.Infrastructure.Migrations
                     b.HasOne("Partnerly.Domain.WorkspaceRole", null)
                         .WithMany("Permissions")
                         .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.SavedProfile", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("SavedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("SavedWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.SocialAccount", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -3641,12 +3920,49 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("File");
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.UserPreference", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Workspace", b =>
                 {
+                    b.HasOne("Partnerly.Domain.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("AvatarFileId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("CoverFileId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.WorkspaceCategory", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.WorkspaceLanguage", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

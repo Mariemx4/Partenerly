@@ -36,7 +36,16 @@ public sealed class ProfileForm
     [Required, StringLength(Workspace.SpecialtyMax)] public string Specialty { get; set; } = "";
     [Required, StringLength(Workspace.BioMax)] public string Bio { get; set; } = "";
     [Display(Name = "Show in discovery")] public bool Listed { get; set; }
+    public List<string> Categories { get; set; } = [];
+    public List<string> Languages { get; set; } = [];
+
+    public static ProfileForm From(Partnerly.Application.MyProfileDto p) => new()
+    {
+        Name = p.Name, City = p.City, Specialty = p.Specialty, Bio = p.Bio, Listed = p.Listed, Categories = p.Categories.ToList(), Languages = p.Languages.ToList()
+    };
 }
+
+public sealed record MyProfilePage(Partnerly.Application.MyProfileDto Profile, ProfileForm Form, string Tab);
 
 public sealed class CampaignForm
 {

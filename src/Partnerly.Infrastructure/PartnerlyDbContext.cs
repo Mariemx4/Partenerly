@@ -50,6 +50,13 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<Proposal> IPartnerlyData.Proposals => Set<Proposal>();
     DbSet<Notification> IPartnerlyData.Notifications => Set<Notification>();
     DbSet<NotificationRead> IPartnerlyData.NotificationReads => Set<NotificationRead>();
+    DbSet<WorkspaceCategory> IPartnerlyData.WorkspaceCategories => Set<WorkspaceCategory>();
+    DbSet<WorkspaceLanguage> IPartnerlyData.WorkspaceLanguages => Set<WorkspaceLanguage>();
+    DbSet<SocialAccount> IPartnerlyData.SocialAccounts => Set<SocialAccount>();
+    DbSet<PortfolioItem> IPartnerlyData.PortfolioItems => Set<PortfolioItem>();
+    DbSet<RateCardItem> IPartnerlyData.RateCard => Set<RateCardItem>();
+    DbSet<SavedProfile> IPartnerlyData.SavedProfiles => Set<SavedProfile>();
+    DbSet<UserPreference> IPartnerlyData.UserPreferences => Set<UserPreference>();
     DbSet<WorkspaceMessage> IPartnerlyData.Messages => Set<WorkspaceMessage>();
     DbSet<AuditEntry> IPartnerlyData.AuditEntries => Set<AuditEntry>();
     IQueryable<AccountRecord> IPartnerlyData.Accounts => Users.AsNoTracking()
@@ -424,6 +431,66 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             w.Property(x => x.Photo).HasMaxLength(300);
             w.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
             w.HasIndex(x => new { x.Listed, x.HiddenByModerator });
+            w.Property(x => x.ContactEmail).HasMaxLength(Workspace.EmailMax);
+            w.Property(x => x.ShowRates).HasDefaultValue(true);
+            w.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.AvatarFileId).OnDelete(DeleteBehavior.Restrict);
+            w.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.CoverFileId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<WorkspaceCategory>(c =>
+        {
+            c.ToTable("WorkspaceCategories");
+            c.HasKey(x => new { x.WorkspaceId, x.Category });
+            c.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId);
+            c.Property(x => x.Category).HasMaxLength(40);
+            c.HasIndex(x => x.Category);
+        });
+        model.Entity<WorkspaceLanguage>(l =>
+        {
+            l.ToTable("WorkspaceLanguages");
+            l.HasKey(x => new { x.WorkspaceId, x.Code });
+            l.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId);
+            l.Property(x => x.Code).HasMaxLength(8);
+        });
+        model.Entity<SocialAccount>(s =>
+        {
+            s.ToTable("SocialAccounts", t => t.HasCheckConstraint("CK_SocialAccounts_Followers", "\"Followers\" IS NULL OR \"Followers\" >= 0"));
+            s.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId);
+            s.Property(x => x.Platform).HasMaxLength(20);
+            s.Property(x => x.Handle).HasMaxLength(SocialAccount.HandleMax);
+            s.Property(x => x.Url).HasMaxLength(ContentRules.LinkMax);
+            s.HasIndex(x => new { x.WorkspaceId, x.Platform, x.Handle }).IsUnique();
+        });
+        model.Entity<PortfolioItem>(p =>
+        {
+            p.ToTable("PortfolioItems");
+            p.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId);
+            p.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
+            p.Property(x => x.Title).HasMaxLength(PortfolioItem.TitleMax);
+            p.Property(x => x.Description).HasMaxLength(PortfolioItem.DescriptionMax);
+            p.Property(x => x.ExternalUrl).HasMaxLength(ContentRules.LinkMax);
+            p.HasIndex(x => new { x.WorkspaceId, x.SortOrder });
+        });
+        model.Entity<RateCardItem>(r =>
+        {
+            r.ToTable("RateCardItems", t => t.HasCheckConstraint("CK_RateCardItems_Amount", "\"Amount\" > 0"));
+            r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId);
+            r.Property(x => x.Service).HasMaxLength(RateCardItem.ServiceMax);
+            r.Property(x => x.Amount).HasPrecision(12, 3);
+            Currency(r.Property(x => x.Currency));
+        });
+        model.Entity<SavedProfile>(s =>
+        {
+            s.ToTable("SavedProfiles", t => t.HasCheckConstraint("CK_SavedProfiles_NotSelf", "\"WorkspaceId\" <> \"SavedWorkspaceId\""));
+            s.HasKey(x => new { x.WorkspaceId, x.SavedWorkspaceId });
+            s.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId);
+            s.HasOne<Workspace>().WithMany().HasForeignKey(x => x.SavedWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            s.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.SavedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<UserPreference>(u =>
+        {
+            u.ToTable("UserPreferences");
+            u.HasKey(x => x.UserId);
+            u.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId);
         });
         model.Entity<Permission>(p =>
         {
