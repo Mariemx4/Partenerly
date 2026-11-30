@@ -1,81 +1,156 @@
 # Partnerly
 
-A local partnership-management application for independent creators, brands and agencies. Publish a campaign, negotiate terms, exchange messages, submit work, approve delivery and track the agreed fee. Accounts are ASP.NET Core Identity users; each user can be a member of one or more workspaces (brand, creator or agency) with a role that grants permissions.
+Partnerly is a partnership-management application for **brands, independent creators and agencies**. Discover partners, publish campaigns, negotiate versioned offers, manage delivery and track off-platform payments in one shared workspace.
 
-## Run everything in Docker
+Built with **ASP.NET Core MVC / Razor on .NET 10**, **ASP.NET Core Identity**, **EF Core** and **PostgreSQL 16**. The application is a modular monolith with Domain, Application, Infrastructure and Web layers.
 
-1. Extract the whole ZIP. Open **Partnerly.sln** in **Visual Studio 2026** with the **ASP.NET and web development** workload. Start Docker Desktop using Linux containers.
-2. Open **View → Terminal**. Change to the folder containing `compose.yaml`.
-3. Run `docker compose up --build -d`. The first build downloads the .NET images and packages. The web host applies EF migrations (an existing database is upgraded in place) and loads the local catalog automatically.
-4. Open **http://localhost:5080**. Use **http://localhost:8025** for confirmation and recovery emails. All mail stays in the local Mailpit inbox.
+**Current milestone: V4a — platform governance.** The code is suitable for local evaluation and repository publication. Public production launch still requires the open items in the [security checklist](docs/security.md#pre-launch-checklist-not-finished-in-v0). Production configuration is included; it does not close those launch requirements by itself.
 
-Use `docker compose logs -f web` to follow startup and `docker compose ps` to see the container health check. Use `docker compose down` at the end of the session. The named PostgreSQL volume preserves your data. After source edits, run the same build command again.
+## Features
 
-## Debug with the purple Visual Studio Run button
-
-1. If the full stack is running, use `docker compose stop web` to free port 5080.
-2. In the solution directory run `docker compose up -d db mail`.
-3. In Solution Explorer, right-click **Partnerly.Web → Set as Startup Project**.
-4. Choose the **Partnerly** launch profile and press **F5**. Visual Studio runs the web project with breakpoints and Hot Reload. PostgreSQL and Mailpit run in Docker, using the same data as the full-container route.
-
-| Local service | Address |
+| Area | Available in V4a |
 | --- | --- |
-| Web application | http://localhost:5080 |
-| Development inbox | http://localhost:8025 |
-| PostgreSQL 16 | localhost:5434 · database/user `partnerly` · password `local-partnerly` |
-| Development SMTP | localhost:1025 |
+| Accounts and teams | Confirmed email, password recovery, multiple workspaces, predefined roles, email-bound team invitations and per-request access checks |
+| Discovery | Public profiles, categories, social accounts, portfolio, optional rates, saved profiles and reviewed verification badges |
+| Partnerships | Campaigns, proposals and counteroffers, immutable agreement versions, messages, deliverables, private uploads, review and publication records, completion and cancellation |
+| Finance | Manual transfer reports, payee confirmation/rejection, proof files, payment and agency-fee disputes, staff escalation and reasoned resolutions; TND amounts with three decimal places |
+| Agencies | Versioned client mandates, client approval, scoped permissions, employee assignments, separate agency fees, finances and reports |
+| Governance | TOTP MFA and single-use recovery codes, password re-authentication, private reports/evidence, moderation queue, verification, independent user/workspace suspension and an audited staff log reader |
+| Notifications | In-app partnership, mandate, fee, assignment and governance events, filtered against each reader's current permissions |
 
-## Walk through a partnership
+Partnerly does **not** move money or provide payment processing, paid checkout, e-signatures or live social analytics. Plan prices in the design documents are proposals. Notification email delivery and account export/deletion are V4b work; account confirmation and password-recovery mail already work locally through Mailpit.
 
-Open two browser profiles, or a normal window and a private window. Sign in through **Sign in** in each. Development fixtures use the password **PartnerlyLocal!26**.
+## Quick start with Docker
 
-| Workspace | Local sign-in | What to try |
+Install Git and Docker Desktop with Linux containers, or Docker Engine with the Compose plugin. The container build includes the .NET SDK; a host SDK is only needed for local development and tests.
+
+```sh
+git clone https://github.com/Mariemx4/Partenerly.git
+cd Partenerly
+docker compose up --build -d
+```
+
+| Service | Local address |
+| --- | --- |
+| Application | [http://localhost:5080](http://localhost:5080) |
+| Mailpit inbox | [http://localhost:8025](http://localhost:8025) |
+| PostgreSQL | `127.0.0.1:5434`, database/user `partnerly`, password `local-partnerly` |
+| Development SMTP | `127.0.0.1:1025` |
+
+Startup applies EF migrations and loads fictional Development fixtures. Use `docker compose ps` and `docker compose logs -f web` to check startup. After editing source, run `docker compose up --build -d` again.
+
+Stop services with `docker compose down`. Database, uploaded files and data-protection keys persist in named volumes. Do not remove those volumes if you need to keep your data. The included credentials and demo accounts are for local Development only.
+
+## Local development
+
+Install a stable **.NET 10 SDK** compatible with [global.json](global.json). Visual Studio 2026 with the ASP.NET and web development workload is optional; the CLI works without Visual Studio.
+
+```sh
+docker compose up -d db mail
+docker compose stop web
+dotnet restore Partnerly.sln
+dotnet run --project src/Partnerly.Web --launch-profile Partnerly
+```
+
+The `Partnerly` profile opens port 5080 and uses the same database as the local Docker web app. In Visual Studio, select `Partnerly.Web` as the startup project and use that profile with F5.
+
+### Isolated V4a preview
+
+Use a separate database for UI review so the Docker app's business data stays independent. Create the preview database once:
+
+```sh
+docker compose up -d db mail
+docker compose exec -T db createdb -U partnerly partnerly_v4a_preview
+dotnet run --project src/Partnerly.Web --launch-profile V4aPreview
+```
+
+Open [http://127.0.0.1:5085](http://127.0.0.1:5085). This profile uses `partnerly_v4a_preview` and separate private file storage. If the database already exists, skip `createdb`. Only one preview process can listen on port 5085 at a time.
+
+## Demo and staff access
+
+Use separate browser profiles to try both parties of a partnership. All seeded accounts use the local password **`PartnerlyLocal!26`**.
+
+| Account | Email | Suggested workflow |
 | --- | --- | --- |
-| Maison Bloom | maison@partnerly.example | Publish a skincare brief or review the existing collaboration. |
-| Lina Studio | lina@partnerly.example | Open the winter skincare partnership, its messages and scheduled review. |
-| Atelier Sable | kiln@partnerly.example | Review offers on the ceramics brief. |
-| Ons Visuals | ons@partnerly.example | Apply to “From wheel to table” and propose a fee. |
-| Grain Collective | grain@partnerly.example | Accept an invitation to publish briefs for a client. |
-| Platform admin (no workspace) | admin@partnerly.example | Open **Directory moderation** and hide or restore a profile. |
+| Maison Bloom | `maison@partnerly.example` | Campaigns, offers, content approvals and payer transfer reports |
+| Lina Studio | `lina@partnerly.example` | Creator submissions, payment confirmation and profile reports |
+| Atelier Sable | `kiln@partnerly.example` | Brand campaign and proposal workflows |
+| Ons Visuals | `ons@partnerly.example` | Creator applications and deliverables |
+| Grain Collective | `grain@partnerly.example` | Client mandates, assignments, client scope and agency fees |
+| Platform administrator | `admin@partnerly.example` | Moderation, account review, verification, suspension and audit log |
 
-For a new account, choose **Get started**, register, open the confirmation in Mailpit, then sign in. Choose a workspace type during registration; you become its owner. New profiles start private. Complete **My profile** and enable **Show in the public directory** to publish one.
+The Development sign-in page has demo buttons. The **Admin demo button** bypasses MFA only while both Development and `Demo:Enabled` are active. Ordinary staff password sign-in does not grant staff access until MFA is enrolled and that sign-in completes its second factor.
 
-Owners invite teammates from **Team members** (brand and agency workspaces). The invitee signs in with the invited email and opens the link from Mailpit within 7 days. Someone with several memberships changes workspace from **Switch workspace**.
+For real staff access:
 
-## Find the right file
+1. Register an individual account and confirm its email. Registration never grants platform powers.
+2. From the deployed application directory, an authorized operator can grant the existing moderator role:
 
-| To change | Start here |
+   ```sh
+   dotnet Partnerly.Web.dll grant-moderator moderator@example.com
+   ```
+
+3. Open `/Security`, confirm the password, enrol a TOTP authenticator and store the recovery codes securely. Codes are shown once.
+4. Sign out, then sign in with the password and authenticator or a recovery code. Sensitive staff actions also require password confirmation within five minutes.
+
+New accounts confirm email through Mailpit locally. Workspace owners can invite brand/agency teammates, switch between memberships, and request verification under Settings → Workspace. Verification comes from staff review of private documents, never a plan or payment.
+
+## Build, test and publish artifacts
+
+```sh
+docker compose up -d db
+dotnet restore Partnerly.sln
+dotnet build Partnerly.sln -c Release --no-restore
+dotnet test Partnerly.sln --no-restore
+dotnet publish src/Partnerly.Web/Partnerly.Web.csproj -c Release -o artifacts/publish
+```
+
+Tests use throwaway PostgreSQL databases and require a test role allowed to create/drop databases. The default is the local Compose server; set `PARTNERLY_TEST_POSTGRES` to a dedicated test server connection string to override it. Never point tests at production credentials or a production server.
+
+- Domain tests cover workflow, role and invitation rules.
+- Application tests cover allowed/denied service access, privacy, concurrency, append-only history and EF migration upgrades/downgrades.
+- HTTP tests run the real application against disposable databases and cover authentication, MFA, CSRF, headers, permissions, payment/reporting flows and suspension.
+
+V4a verification: **390 tests passed, zero build warnings**. Browser checks covered 375, 600, 1050 and 1440 px, including the governance pages, settings and verification request screen, with no observed horizontal overflow or CSP errors. These are recorded milestone results, not an automated CI status badge.
+
+The publish command creates an application artifact; it does not configure hosting, TLS, secrets, SMTP or backups.
+
+## Production deployment status
+
+[compose.prod.yaml](compose.prod.yaml) provides the production-shaped stack: non-root web container, unexposed PostgreSQL, persistent files/keys, Docker secrets and a loopback-only web port for a TLS reverse proxy. Required secrets and configuration are documented in [Security → Production deployment](docs/security.md#production-deployment-composeprodyaml).
+
+Before exposing the application publicly, complete the open [pre-launch checklist](docs/security.md#pre-launch-checklist-not-finished-in-v0), particularly:
+
+- SMTP authentication/TLS and reliable notification email delivery.
+- Malware scanning/quarantine of uploads and separate least-privilege runtime/migration database credentials.
+- Tested database **and file-volume** backups/restores, retention/privacy policy and account data export/deletion.
+- Immediate session revocation after credential changes, dependency/container scanning and deployment monitoring.
+- Hosting decisions for encryption at rest, centralized alerts and distributed rate limits, plus an external penetration test.
+
+Production startup refuses Development demo/seed settings, the local database password, missing required secrets and unsafe host/origin settings. These checks complement the checklist. Do not publish Development ports, credentials, demo accounts, uploaded documents or key material on a public server.
+
+EF migrations are the schema authority. They preserve pre-existing business data during tested upgrades. Downgrades that would delete newly written V4 governance/dispute history are refused; use a verified backup/restore procedure instead. See the [database guide](database/README.md).
+
+## Project map
+
+| Location | Purpose |
 | --- | --- |
-| Landing page and responsive layout | `src/Partnerly.Web/Views/Home/Index.cshtml`, `Views/Shared/_Layout.cshtml`, `wwwroot/css/` |
-| Form fields and validation | `src/Partnerly.Web/Models/Forms.cs` |
-| What each page does | The matching controller and the view folder with the same name |
-| Proposal lifecycle and transfer rules | `src/Partnerly.Domain/Proposal.cs` |
-| Use cases, permission checks and DTOs | `src/Partnerly.Application/*Service.cs` |
-| Who is acting (workspace, role, permissions) | `src/Partnerly.Application/ActorResolver.cs`, `src/Partnerly.Web/Security/Authorization.cs` |
-| Roles and permissions | `src/Partnerly.Domain/RoleCatalog.cs` (generated from `docs/architecture/02-database/002_seed_roles.sql`) |
-| Security headers, rate limits, startup checks | `src/Partnerly.Web/Security/` and `src/Partnerly.Web/Program.cs` |
-| Identity, table relationships and migrations | `src/Partnerly.Infrastructure/PartnerlyDbContext.cs` and `Migrations/` |
-| Realistic local records and photo sources | `database/seed/catalog.json` and `database/README.md` |
-| Service ports and container startup | `compose.yaml` (development), `compose.prod.yaml` (production), `Dockerfile` and `src/Partnerly.Web/Properties/launchSettings.json` |
-| Planned data model and approved visual design | `docs/architecture/` and `docs/design/Partnerly-Responsive.html` |
+| [src/Partnerly.Domain](src/Partnerly.Domain) | Entities, permissions and pure workflow rules |
+| [src/Partnerly.Application](src/Partnerly.Application) | Use cases, authorization checks, audit and read models |
+| [src/Partnerly.Infrastructure](src/Partnerly.Infrastructure) | Identity, EF mappings/migrations and private file storage |
+| [src/Partnerly.Web](src/Partnerly.Web) | MVC controllers, Razor views, security middleware and configuration |
+| [tests](tests) | Domain, application/database and HTTP regression suites |
+| [database/README.md](database/README.md) | Local fixtures, generated SQL reference and migration workflow |
+| [docs/architecture.md](docs/architecture.md) | Implemented architecture through V4a |
+| [docs/security.md](docs/security.md) | Security controls and launch checklist |
+| [docs/architecture/README.md](docs/architecture/README.md) | Planned UML/ERD/workflow model; deliberately broader than the implementation |
+| [docs/design/Partnerly-Responsive.html](docs/design/Partnerly-Responsive.html) | Approved interactive visual prototype |
 
-Read [Architecture](docs/architecture.md) for workspaces, memberships, permissions and the `ActorContext`, and [Security](docs/security.md) for the controls and the pre-launch checklist. [Acceptance walkthrough](docs/acceptance.md) follows the main workflow across accounts.
+## Troubleshooting
 
-## Run the automated checks
-
-Start the database first with `docker compose up -d db`, then use **Test → Run All Tests** in Visual Studio or run `dotnet test Partnerly.sln`. Each database test class creates and drops its own temporary database on that server (set `PARTNERLY_TEST_POSTGRES` to use another server).
-
-- `Partnerly.Domain.Tests`: proposal stage rules, invitation and role rules.
-- `Partnerly.Application.Tests`: every permission (allowed and denied), security fixes, audit entries, data migration from the pre-workspace schema, role seed.
-- `Partnerly.Web.Tests`: the real app in memory: every action has a permission or is public, web/API parity, headers, HTTPS/HSTS, rate limits, lockout, Production startup checks, seed accounts and the full proposal flow.
-
-## Common setup issues
-
-- **Port 5080 is occupied.** Choose either the web container or the Visual Studio process. Stop the other before starting.
-- **The database is unavailable in Visual Studio.** Run `docker compose ps`. The database should be healthy and mapped to port 5434.
-- **A confirmation email does not appear.** Check the local inbox and `docker compose logs mail`. Use **Resend confirmation** on the sign-in page.
-- **The SDK is unavailable.** Install the .NET 10 SDK using Visual Studio Installer, then reopen the solution.
-- **A changed seed entry does not appear.** Accounts, workspaces and memberships are added when missing; campaign fixtures load once. See the database guide before changing an existing database.
-- **`dotnet tool restore` refuses `.config/dotnet-tools.json`.** Files extracted from a downloaded ZIP carry a Windows "downloaded from the internet" mark. Unblock the extracted folder (file Properties → Unblock), then retry.
-
-The included credentials, HTTP URLs and local SMTP are for development on your computer only. For a server, use `compose.prod.yaml` with Docker secrets as described in [docs/security.md](docs/security.md#production-deployment-composeprodyaml); the app refuses to start in Production with development settings.
+- **Port already occupied:** stop the other web container/process, or use the isolated preview profile.
+- **Database connection failed:** inspect `docker compose ps` and `docker compose logs db`; the host development port is 5434.
+- **Email missing locally:** open Mailpit on port 8025 and check `docker compose logs mail`. Use Resend confirmation from sign-in.
+- **Staff page refused:** enrol MFA, then sign out and complete a new two-factor sign-in. Workspace ownership never grants staff powers.
+- **Seed changes do not appear:** fixtures are idempotent and preserve user edits; business fixtures load once. See the database guide.
+- **Windows blocks the EF tool manifest after ZIP download:** review the source, unblock `.config/dotnet-tools.json` in File Properties, then retry `dotnet tool restore`.

@@ -1,4 +1,6 @@
 # Relational and physical architecture
+
+> **Planned schema, not the application database.** This reference includes future V4b entities. The running V4a application uses PostgreSQL 16, ASP.NET Core Identity and EF Core migrations; see the [actual database guide](../../../database/README.md) and [implemented architecture](../../architecture.md). Never apply this folder's SQL to an application database.
 ## Decisions
 - PostgreSQL 15+, schema `partnerly`; UUID primary keys, explicit FKs, normalized junctions. Workspace-type composite keys prevent invalid role/profile links. TND numeric(14,3) avoids binary floating point; currency fixed to TND in MVP. Use `timestamptz` for instants, local dates for business deadlines, IANA display timezone for calendar. JSONB only for flexible demographics/audit snapshots, not core relationships.
 - Brand and Creator are the contracting parties; an agency acts on behalf of one party via active mandate. Campaign ownership remains Brand even if agency creates it. A creator-only agency can negotiate with any brand; do not require an agency mandate from the counterparty. Scope is represented workspace + relevant resource participants. Employee attribution is immutable via actor_contexts; user identity derives from membership. Do not delete historical memberships.
@@ -6,18 +8,18 @@
 - Foreign keys default to NO ACTION: archive/revoke rather than hard-delete records. Plan a privacy retention/anonymization process with legal review; immutable business/audit records must not retain unnecessary personal data. Do not store payment credentials, raw invitation tokens, raw refresh tokens or plaintext passwords.
 - Full text search can be added via generated tsvector/GIN after real query patterns are measured; present indexed filters on workspace type/location/verification. Review indexes using EXPLAIN on realistic data; redundant FK indexes can be consolidated before production.
 
-## Execute locally
-Fresh development database only. Requires PostgreSQL 15+ client and server; run as migration owner (not public application role).
+## Optional: inspect the draft in a disposable scratch database
+These commands exercise only the historical draft model. They are not installation instructions for Partnerly. Run from `docs/architecture` against a new, empty scratch database on a disposable PostgreSQL server; never use the application or production database.
 ```bash
-createdb partnerly_dev
-psql -X -v ON_ERROR_STOP=1 -d partnerly_dev -f 02-database/001_schema.sql
-psql -X -v ON_ERROR_STOP=1 -d partnerly_dev -f 02-database/002_seed_roles.sql
-psql -X -v ON_ERROR_STOP=1 -d partnerly_dev -f 04-validation/smoke-test.sql
+createdb partnerly_model_scratch
+psql -X -v ON_ERROR_STOP=1 -d partnerly_model_scratch -f 02-database/001_schema.sql
+psql -X -v ON_ERROR_STOP=1 -d partnerly_model_scratch -f 02-database/002_seed_roles.sql
+psql -X -v ON_ERROR_STOP=1 -d partnerly_model_scratch -f 04-validation/smoke-test.sql
 ```
 These migrations are intentionally one-time, not idempotent. Never drop a production schema to rerun them. Set up restricted DB roles and a trusted backend authorization layer before exposing the API. The migration has no production RLS policies; do not connect a browser directly to tables. All SQL statements below use parameter binding. Read `03-workflows/security.md` for mandatory policies.
 
 ## Physical ER diagrams
-Each `.mmd` file describes a module; outside entities are shown as stubs. Composite FK labels name the local key columns. Physical multiplicity is approximate for composite unique keys; SQL constraints and UML business cardinalities take precedence. SQL is the authoritative physical schema. The following diagrams are also embedded for Markdown viewers with Mermaid support.
+Each `.mmd` file describes a module; outside entities are shown as stubs. Composite FK labels name the local key columns. Physical multiplicity is approximate for composite unique keys; SQL constraints and UML business cardinalities take precedence. The draft SQL defines this proposed model; application EF migrations define the implemented schema. The following diagrams are also embedded for Markdown viewers with Mermaid support.
 
 ### Identity
 ```mermaid

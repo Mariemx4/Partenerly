@@ -1,29 +1,34 @@
-# Partnerly | V3.1 architecture baseline
+# Partnerly architecture reference
 
-> **Planned model; implemented parts live in `src/Partnerly.Infrastructure/Migrations`.**
-> This folder is the 76-table design draft. The running application implements a subset (workspaces, memberships, roles,
-> permissions, invitations, platform admins, audit log plus the campaign/proposal tables) through EF Core migrations, which are
-> the only source of truth for the schema. Never run `02-database/*.sql` against the application database.
-> Identity stays with ASP.NET Core Identity, so the draft's `auth_identities`, `auth_tokens` and `sessions` tables are not used.
-> See [../architecture.md](../architecture.md) for what is built and [../security.md](../security.md) for the controls.
+This directory contains the **V3.1 planned domain/database model**, including concepts beyond the running application. The implementation now reaches **V4a governance**. Use [the implemented architecture](../architecture.md) and [EF Core migrations](../../src/Partnerly.Infrastructure/Migrations) to understand the actual application schema and services.
 
-**Design package — draft for validation** • PostgreSQL 15+ • English • Tunisia/TND
+**Do not run `02-database/*.sql` against an application database.** Those files describe a separate draft schema. ASP.NET Core Identity owns authentication; the draft `auth_identities`, `auth_tokens` and `sessions` tables are not the application's authentication store.
 
-This package uses `Partnerly-V3.1-Integrated.html` (inspected in this conversation) plus the explicitly discussed universal login, individual memberships, team management for both brands/agencies, and agency mandates. The prototype is a functional reference, not a reliable data model. This is a new architecture proposal; no prototype has been edited. The login role selector and demo account switching must not be copied into production.
+## Reading order
 
-## Recommended reading order
-1. `01-uml/README.md` — eight domain class diagrams; conceptual behavior, multiplicities and mapping. Separate `.mmd` files are editable Mermaid source.
-2. `02-database/README.md` — relational decisions, SQL setup and module inventory; ten ERD source files (one per module), with cross-module references. `data-dictionary.md` is the full column/constraint reference.
-3. `03-workflows/` — login, team, agency, partnership, content, calendar, financial and governance rules, including transaction boundaries and permission checks.
-4. `04-validation/` — feature coverage, acceptance tests, SQL smoke-test script and open decisions. Do not mark this as production-ready.
+1. [Implemented architecture](../architecture.md): the .NET 10 MVC monolith, layers, workspaces, ActorContext, services and implemented V0–V4a workflows.
+2. [Security](../security.md): current controls, production configuration and open pre-launch requirements.
+3. [Conceptual UML](01-uml/README.md): eight domain diagrams and editable Mermaid sources, including planned entities.
+4. [Planned relational model](02-database/README.md): ten ERD modules, draft constraints and the data dictionary.
+5. [Workflow rules](03-workflows): identity, agencies, negotiation, delivery, communication, finance, moderation and subscription intent.
+6. [Design validation notes](04-validation): historical draft checks, coverage and open decisions; these are not a current production certification.
 
-## Deliverables
-- 8 conceptual class diagrams, 10 physical ER diagrams, 76 relational tables, 166 FK declarations and 175 explicit indexes.
-- PostgreSQL migration and role/permission seed; proposed prices kept out of the published catalog.
-- Backend authorization contract and transaction/validation guidance. No live DB, app server, frontend rewrite, real auth provider or payment integration.
+## Implemented versus planned
 
-## Architecture direction
-A modular monolith with a single PostgreSQL database is the recommended starting point. Modules: Identity, Profiles, Agency, Campaigns, Negotiation, Collaboration, Communication, Finance, Governance, Subscriptions. Backend services own transaction boundaries; object storage holds binaries. Use an authentication provider or secure password hashing, never shared organization logins. Public landing/how-it-works are content screens, not tables; dashboard numbers are queries. Agency and team management are in MVP. Payment tracking is manual. Native video, automatic social ingestion, AI matching, formal e-signature and payment processing are deferred. Subscription limits and exact prices are proposals, not enforced commercial commitments.
+| Available through V4a | Still planned / deferred |
+| --- | --- |
+| Identity accounts, workspace memberships, roles, invitations and staff MFA | Terms-version acceptance, account export and deletion |
+| Discovery, profiles, campaigns and versioned partnership agreements | Enforced plan/subscription limits and any billing provider |
+| Deliverables, private uploads, messages, meetings, manual payments and reviews | Malware scanning, email notification delivery and the remaining launch hardening |
+| Client mandates, scoped agency work, assignments, agency fees and reports | Social API integrations, e-signature, automatic payment processing and native apps |
+| Moderation cases, verification, independent suspension, audit browsing and workspace notifications | Hosting-dependent operational controls listed in the security checklist |
 
-## Status and verification
-Static schema inspection passed FK target/column, referenced unique-key and dependency-order checks plus index identifier uniqueness. PostgreSQL executable was not available in the environment: migrations and smoke tests have not been run against a PostgreSQL instance. Class/ERD sources are editable; rendered layouts have not been visually verified. Read the outstanding invariants before writing implementation prompts. All files are drafts for user review.
+The draft package describes 76 relational tables and uses PostgreSQL 15+ terminology. The application runs PostgreSQL 16 and has deliberate differences: Identity-managed authentication, three-decimal TND amounts, separate immutable decision/version records and distinct agency-fee tables. Do not copy the draft's table count, SQL layout or proposed prices into deployment assumptions.
+
+## Design and validation
+
+[Partnerly-Responsive.html](../design/Partnerly-Responsive.html) is the approved visual reference. Its demo role switching and illustrative prices are prototype behavior, not production authorization or published pricing.
+
+The runnable V4a application was verified with **390 passing tests and zero build warnings**. Governance, settings and verification screens were checked at 375, 600, 1050 and 1440 px. This does not imply that every entity or operation in these planning diagrams is implemented, or that the open security checklist is complete.
+
+For database changes, follow [the migration workflow](../../database/README.md#migration-workflow). For setup, tests, demo accounts and deployment status, use [the root README](../../README.md).
