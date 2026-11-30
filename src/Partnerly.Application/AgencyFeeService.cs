@@ -159,6 +159,7 @@ public sealed class AgencyFeeService
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.AgencyFees.Add(fee);
+        NotificationService.Workspace(data, fee.ClientId, NotificationKinds.AgencyFeeRecorded, "Your agency recorded a fee. Review it in your finances.", fee.Id, Now);
         audit.Record(actor, AuditActions.AgencyFeeRecorded, nameof(AgencyFee), fee.Id,
             $"mandate={mandate.Id};version={fee.MandateVersionId};client={fee.ClientId};kind={fee.Kind};amount={fee.Amount:0.###} {fee.Currency}");
         await data.SaveChangesAsync();
@@ -183,6 +184,7 @@ public sealed class AgencyFeeService
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.AgencyFeeReports.Add(report);
+        NotificationService.Workspace(data, fee.AgencyId, NotificationKinds.AgencyFeeReported, "A client reported an agency-fee transfer.", fee.Id, Now);
         audit.Record(actor, AuditActions.AgencyFeeReported, nameof(AgencyFee), fee.Id, $"report={report.Id};amount={fee.Amount:0.###} {fee.Currency};method={report.Method}");
         if (!await SaveAsync()) return Result.Conflict("This fee was updated at the same time. Review its current status.");
         return Result.Ok("Transfer reported. The agency will confirm or reject it.");
@@ -215,6 +217,8 @@ public sealed class AgencyFeeService
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.AgencyFeeDecisions.Add(answer);
         var confirmed = decision == PaymentDecision.Confirmed;
+        NotificationService.Workspace(data, fee.ClientId, confirmed ? NotificationKinds.AgencyFeeConfirmed : NotificationKinds.AgencyFeeRejected,
+            confirmed ? "Your agency confirmed receipt of a fee transfer." : "Your agency rejected a fee transfer report. Review it in your finances.", fee.Id, Now);
         audit.Record(actor, confirmed ? AuditActions.AgencyFeeConfirmed : AuditActions.AgencyFeeRejected, nameof(AgencyFee), fee.Id,
             $"report={report.Id};amount={fee.Amount:0.###} {fee.Currency}");
         if (!await SaveAsync()) return Result.Conflict("This report was answered at the same time. Review the fee's current status.");

@@ -29,10 +29,20 @@ public sealed class NotificationService
         var ws = actor.Workspace;
         var user = actor.UserId;
         var kinds = NotificationKinds.Readable(actor.Permissions);
+        var personal = NotificationKinds.Personal.ToArray();
+        var direct = actor.IsDirect;
+        var agency = actor.WorkspaceType == WorkspaceType.Agency;
+        var owner = actor.IsAgencyOwner;
+        var membership = actor.MembershipId;
         // Partnership notifications: only while the workspace is still a party. Workspace-level ones (V4a): the kind's
         // permission. Personal ones: only the member they are addressed to.
         return data.Notifications.Where(n => n.RecipientId == ws && kinds.Contains(n.Kind)
             && (n.RecipientUserId == null || n.RecipientUserId == user)
+            && (!personal.Contains(n.Kind) || n.RecipientUserId == user)
+            && (!n.Kind.StartsWith("mandate.") || (direct && data.Mandates.Any(m => (m.Id == n.ResourceId || data.MandateVersions.Any(v => v.Id == n.ResourceId && v.MandateId == m.Id))
+                && (m.ClientId == ws || (m.AgencyId == ws && (owner || data.ClientAssignments.Any(a => a.MembershipId == membership && a.MandateId == m.Id && a.Active)))))))
+            && (!n.Kind.StartsWith("agency_fee.") || (direct && data.AgencyFees.Any(f => f.Id == n.ResourceId && (f.ClientId == ws || (agency && f.AgencyId == ws
+                && (owner || data.ClientAssignments.Any(a => a.MembershipId == membership && a.MandateId == f.MandateId && a.Active)))))))
             && (n.ProposalId == null || data.Proposals.Any(p => p.Id == n.ProposalId && (p.CreatorId == ws || p.Campaign.OwnerId == ws))));
     }
 

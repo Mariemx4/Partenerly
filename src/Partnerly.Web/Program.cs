@@ -129,6 +129,7 @@ services.AddControllersWithViews(options => options.Filters.Add(new AutoValidate
 services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(options =>
     options.TextEncoderSettings = new System.Text.Encodings.Web.TextEncoderSettings(System.Text.Unicode.UnicodeRanges.All));
 
+builder.Services.AddHostedService<MandateExpiryWorker>();
 var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {

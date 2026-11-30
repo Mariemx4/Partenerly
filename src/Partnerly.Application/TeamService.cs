@@ -157,11 +157,13 @@ public sealed class TeamService
                     { MembershipId = member.Id, MandateId = id, AgencyId = ws, AssignedByUserId = actor.UserId, AssignedUtc = now });
             else (row.Active, row.AssignedByUserId, row.AssignedUtc, row.RemovedUtc) = (true, actor.UserId, now, null);
             audit.Record(actor, AuditActions.ClientAssigned, nameof(Membership), member.Id, $"mandate={id}");
+            NotificationService.Workspace(data, ws, NotificationKinds.AssignmentAdded, "You were assigned to a client workspace.", id, Now, member.UserId);
         }
         foreach (var row in existing.Where(a => a.Active && !wanted.Contains(a.MandateId)))
         {
             (row.Active, row.RemovedUtc) = (false, now);
             audit.Record(actor, AuditActions.ClientUnassigned, nameof(Membership), member.Id, $"mandate={row.MandateId}");
+            NotificationService.Workspace(data, ws, NotificationKinds.AssignmentRemoved, "Your client workspace assignment was removed.", row.MandateId, Now, member.UserId);
         }
         await data.SaveChangesAsync();
         await tx.CommitAsync();
@@ -273,6 +275,7 @@ public sealed class TeamService
             });
             audit.Record(membership.UserId, invitation.WorkspaceId, ip, AuditActions.ClientAssigned, nameof(Membership), membership.Id,
                 $"mandate={mandate};invitation={invitation.Id}");
+            NotificationService.Workspace(data, invitation.WorkspaceId, NotificationKinds.AssignmentAdded, "You were assigned to a client workspace.", mandate, Now, membership.UserId);
         }
     }
 

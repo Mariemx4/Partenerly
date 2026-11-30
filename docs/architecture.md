@@ -235,3 +235,9 @@ Rollback safety: the V4a migrations refuse a downgrade that would erase newly wr
 The `V4aPreview` launch profile uses `partnerly_v4a_preview`, port 5085 and separate file storage. Create that database on the local compose PostgreSQL before `dotnet run --project src/Partnerly.Web --launch-profile V4aPreview`. It never points at the Docker web app's `partnerly` database.
 
 Cancellation conflicts can be reported from a collaboration with a pending or declined cancellation. They use the existing private report/evidence/decision controls and appear under the dedicated queue kind. Staff decisions record policy guidance only; they never create a party's cancellation acceptance or change the collaboration's commercial state.
+
+## V4a D5: workspace notifications
+
+Mandate proposals, authorization, decline and revocation, agency-fee records/reports/decisions/disputes, and client assignments now write workspace notifications in the business transaction. Verification, moderation outcomes and suspension/restoration use the same path. Readers recheck their current permissions, direct membership, mandate/fee relationship and agency assignment; personal assignment/case notices never reach colleagues. Removed-assignment notices use generic text with no client content. Notifications contain no amounts.
+
+`MandateExpiryWorker` checks accepted-version end dates each minute. `MandateExpiryService` locks the agency workspace, rechecks expiry and records at most one notice per accepted version and recipient; permissions expire immediately in ActorResolver independently of this worker. D5 uses the notification columns added by D2 and needs no additional migration. Notification writes become visible only after a successful commit; failed business transactions publish nothing. Email remains V4b.

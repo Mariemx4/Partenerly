@@ -231,7 +231,7 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [x] Audit-log reader — V4a D4: MFA staff can filter by actor, workspace, action and UTC dates; viewing is audited; raw details and IPs are omitted.
 - [ ] Audit export/retention policy — requires the V4b account-export and hosting/retention decisions.
 - [x] Agency publishing grants were replaced by mandates and client assignments (V3 C1). Team grants between brands remain (V1).
-- [ ] Mandate and agency-fee events send no notifications yet (notifications are tied to partnerships). Add workspace-level notifications.
+- [x] Workspace-level notifications — V4a D5: mandates, expiry, agency fees, assignments and governance events commit with the business change; display rechecks role, resource access and personal recipient.
 - [x] Agency-fee dispute flow — V4a D3: either party disputes/escalates; immutable staff resolutions require a reason and accepted proof for paid.
 - [x] Notifications are filtered per reader by role (V2b B3); narrow roles see only the kinds they may read.
 - [ ] Email delivery of notifications (preferences are stored, nothing is sent yet).
