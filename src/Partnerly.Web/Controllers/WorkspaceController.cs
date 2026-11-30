@@ -99,6 +99,12 @@ public sealed class WorkspaceController(WorkspaceService workspaces, WorkspaceSw
         NotificationLink.Collaboration => RedirectToAction("Details", "Collaborations", new { id = n.ResourceId, tab = n.Tab }),
         NotificationLink.Finance => RedirectToAction("Finance", "Records"),
         NotificationLink.Calendar => RedirectToAction("Calendar", "Records"),
+        NotificationLink.Case => RedirectToAction("Details", "Cases", new { id = n.ResourceId }),
+        NotificationLink.Access => RedirectToAction("Index", "Access"),
+        NotificationLink.Clients => RedirectToAction("Index", "Clients"),
+        NotificationLink.AgencyFinances => RedirectToAction("Index", "Finances"),
+        NotificationLink.Settings => RedirectToAction("Index", "Settings", new { tab = n.Tab }),
+        NotificationLink.None => RedirectToAction(nameof(Notifications)),
         _ => RedirectToAction("Details", "Partnerships", new { id = n.ResourceId })
     });
 

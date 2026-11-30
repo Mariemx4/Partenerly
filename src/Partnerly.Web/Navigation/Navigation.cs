@@ -90,7 +90,7 @@ public static class Menu
     [
         new("moderation", "Moderation", "Moderation", "Index", "shield", PlatformPermission),
         new("users", "User accounts", "Soon", "Users", "team", PlatformPermission),
-        new("disputes", "Disputes", "Soon", "Disputes", "flag", PlatformPermission),
+        new("disputes", "Disputes", "Moderation", "Disputes", "flag", PlatformPermission),
         new("agencies", "Agencies", "Soon", "Agencies", "client", PlatformPermission),
     ];
 

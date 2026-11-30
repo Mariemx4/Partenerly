@@ -3,7 +3,7 @@ using Partnerly.Domain;
 
 namespace Partnerly.Application;
 
-public enum NotificationLink { Proposal, Thread, Collaboration, Finance, Calendar }
+public enum NotificationLink { Proposal, Thread, Collaboration, Finance, Calendar, Case, Access, Clients, AgencyFinances, Settings, None }
 
 public sealed record NotificationDto(long Id, string Kind, string Text, bool IsRead, DateTime CreatedUtc, NotificationLink Link, Guid ResourceId, string? Tab);
 
@@ -27,10 +27,25 @@ public sealed class NotificationService
     internal static IQueryable<Notification> Visible(IPartnerlyData data, ActorContext actor)
     {
         var ws = actor.Workspace;
+        var user = actor.UserId;
         var kinds = NotificationKinds.Readable(actor.Permissions);
+        // Partnership notifications: only while the workspace is still a party. Workspace-level ones (V4a): the kind's
+        // permission. Personal ones: only the member they are addressed to.
         return data.Notifications.Where(n => n.RecipientId == ws && kinds.Contains(n.Kind)
-            && data.Proposals.Any(p => p.Id == n.ProposalId && (p.CreatorId == ws || p.Campaign.OwnerId == ws)));
+            && (n.RecipientUserId == null || n.RecipientUserId == user)
+            && (n.ProposalId == null || data.Proposals.Any(p => p.Id == n.ProposalId && (p.CreatorId == ws || p.Campaign.OwnerId == ws))));
     }
+
+    /// <summary>
+    /// A workspace-level notification (no partnership), added to the caller's unit of work so it exists only if the change
+    /// commits. <paramref name="user"/> addresses it to one member (personal kinds). Texts never carry amounts or private content.
+    /// </summary>
+    internal static void Workspace(IPartnerlyData data, Guid recipient, string kind, string text, Guid? resourceId, DateTime nowUtc, Guid? user = null) =>
+        data.Notifications.Add(new Notification
+        {
+            RecipientId = recipient, RecipientUserId = user, ResourceId = resourceId, Kind = kind, CreatedUtc = nowUtc,
+            Text = text.Length > Notification.TextMax ? text[..(Notification.TextMax - 1)] + "…" : text
+        });
 
     internal static Task<int> UnreadAsync(IPartnerlyData data, ActorContext actor) =>
         Visible(data, actor).CountAsync(n => !data.NotificationReads.Any(r => r.NotificationId == n.Id && r.UserId == actor.UserId));
@@ -39,14 +54,14 @@ public sealed class NotificationService
     {
         if (!actor.HasWorkspace) return Result.Forbidden();
         var rows = await Visible(data, actor).AsNoTracking().OrderByDescending(n => n.CreatedUtc).ThenByDescending(n => n.Id).Take(200)
-            .Select(n => new { n.Id, n.Kind, n.Text, n.CreatedUtc, n.ProposalId,
+            .Select(n => new { n.Id, n.Kind, n.Text, n.CreatedUtc, Resource = n.ProposalId ?? n.ResourceId ?? Guid.Empty,
                 Read = data.NotificationReads.Any(r => r.NotificationId == n.Id && r.UserId == actor.UserId),
-                Collaboration = data.Collaborations.Any(c => c.Id == n.ProposalId) })
+                Collaboration = n.ProposalId != null && data.Collaborations.Any(c => c.Id == n.ProposalId) })
             .ToListAsync();
         return rows.Select(n =>
         {
             var (link, tab) = Link(actor, n.Kind, n.Collaboration);
-            return new NotificationDto(n.Id, n.Kind, n.Text, n.Read, n.CreatedUtc, link, n.ProposalId, tab);
+            return new NotificationDto(n.Id, n.Kind, n.Text, n.Read, n.CreatedUtc, link, n.Resource, tab);
         }).ToList();
     }
 
@@ -57,8 +72,8 @@ public sealed class NotificationService
         var n = await Visible(data, actor).AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
         if (n == null) return Result.NotFound();
         await MarkAsync(actor, [n.Id]);
-        var (link, tab) = Link(actor, n.Kind, await data.Collaborations.AnyAsync(c => c.Id == n.ProposalId));
-        return new NotificationDto(n.Id, n.Kind, n.Text, true, n.CreatedUtc, link, n.ProposalId, tab);
+        var (link, tab) = Link(actor, n.Kind, n.ProposalId != null && await data.Collaborations.AnyAsync(c => c.Id == n.ProposalId));
+        return new NotificationDto(n.Id, n.Kind, n.Text, true, n.CreatedUtc, link, n.ProposalId ?? n.ResourceId ?? Guid.Empty, tab);
     }
 
     public async Task<Result> MarkAllReadAsync(ActorContext actor)
@@ -91,6 +106,13 @@ public sealed class NotificationService
         return target switch
         {
             NotificationTarget.Thread => (NotificationLink.Thread, null),
+            NotificationTarget.Case => (NotificationLink.Case, null),
+            NotificationTarget.None => (NotificationLink.None, null),
+            NotificationTarget.Settings => (NotificationLink.Settings, tab),
+            NotificationTarget.Clients => (NotificationLink.Clients, null),
+            // Mandates and agency fees: the agency side manages them on Clients / Finances, the client on Agency access.
+            NotificationTarget.Mandates => (actor.HomeWorkspaceType == WorkspaceType.Agency ? NotificationLink.Clients : NotificationLink.Access, null),
+            NotificationTarget.AgencyFees => (actor.HomeWorkspaceType == WorkspaceType.Agency ? NotificationLink.AgencyFinances : NotificationLink.Access, null),
             NotificationTarget.Proposal when !collaborationExists || !actor.Has(Permissions.CollaborationRead) => (NotificationLink.Proposal, null),
             NotificationTarget.Proposal => (NotificationLink.Collaboration, null),
             _ when actor.Has(Permissions.CollaborationRead) && collaborationExists => (NotificationLink.Collaboration, tab),

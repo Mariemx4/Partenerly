@@ -1,4 +1,5 @@
 @model CollaborationDetails
+@inject CurrentActor Current
 @{
     var d = Model;
     ViewData["Title"] = d.CampaignTitle;
@@ -14,7 +15,9 @@
 }
 <a class="btn text" asp-action="Index">← Collaborations</a>
 <div class="gap"></div>
-<page-head title="@($"{d.CampaignTitle}.")" lead="@($"{d.OwnerName} × {d.CreatorName}")"><status-chip value="@Fmt.Status(d.Status)" /></page-head>
+<page-head title="@($"{d.CampaignTitle}.")" lead="@($"{d.OwnerName} × {d.CreatorName}")"><status-chip value="@Fmt.Status(d.Status)" />
+    @if (Current.Actor?.Has(Permissions.CaseReport) == true) { <a class="btn text" asp-controller="Cases" asp-action="Report" asp-route-kind="CollaborationReport" asp-route-id="@d.Id">Report a problem</a> }
+</page-head>
 <nav class="tabs" aria-label="Collaboration sections">
     @foreach (var (key, label) in tabs)
     {

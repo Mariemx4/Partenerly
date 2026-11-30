@@ -71,6 +71,10 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<UserPreference> IPartnerlyData.UserPreferences => Set<UserPreference>();
     DbSet<WorkspaceMessage> IPartnerlyData.Messages => Set<WorkspaceMessage>();
     DbSet<AuditEntry> IPartnerlyData.AuditEntries => Set<AuditEntry>();
+    DbSet<ModerationCase> IPartnerlyData.ModerationCases => Set<ModerationCase>();
+    DbSet<ModerationEvidence> IPartnerlyData.ModerationEvidence => Set<ModerationEvidence>();
+    DbSet<ModerationNote> IPartnerlyData.ModerationNotes => Set<ModerationNote>();
+    DbSet<ModerationDecision> IPartnerlyData.ModerationDecisions => Set<ModerationDecision>();
     IQueryable<AccountRecord> IPartnerlyData.Accounts => Users.AsNoTracking()
         .Select(u => new AccountRecord { Id = u.Id, Email = u.Email, EmailConfirmed = u.EmailConfirmed, TwoFactorEnabled = u.TwoFactorEnabled });
 
@@ -548,10 +552,12 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
         {
             n.HasOne<Proposal>().WithMany().HasForeignKey(x => x.ProposalId);
             n.HasOne<Workspace>().WithMany().HasForeignKey(x => x.RecipientId);
+            n.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.RecipientUserId).OnDelete(DeleteBehavior.Restrict);
             n.HasIndex(x => new { x.RecipientId, x.CreatedUtc });
             n.Property(x => x.Kind).HasMaxLength(40);
             n.Property(x => x.Text).HasMaxLength(Notification.TextMax);
         });
+        ConfigureModeration(model);
         model.Entity<NotificationRead>(r =>
         {
             r.ToTable("NotificationReads");
@@ -712,6 +718,58 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             a.Property(x => x.Role).HasConversion(Lower<PlatformRole>()).HasMaxLength(16);
             a.HasOne<IdentityUser<Guid>>().WithOne().HasForeignKey<PlatformAdmin>(x => x.UserId);
             a.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.GrantedBy).OnDelete(DeleteBehavior.SetNull);
+        });
+    }
+
+    /// <summary>V4a: moderation cases with private evidence, staff notes and decisions (append-only except the case's status).</summary>
+    private static void ConfigureModeration(ModelBuilder model)
+    {
+        model.Entity<ModerationCase>(c =>
+        {
+            c.ToTable("ModerationCases", t => t.HasCheckConstraint("CK_ModerationCases_Subject",
+                "\"SubjectWorkspaceId\" IS NOT NULL OR \"SubjectId\" IS NOT NULL"));
+            c.HasOne<Workspace>().WithMany().HasForeignKey(x => x.SubjectWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ReporterWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ReporterUserId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AssigneeUserId).OnDelete(DeleteBehavior.Restrict);
+            c.Property(x => x.Kind).HasConversion(Snake<CaseKind>()).HasMaxLength(32);
+            c.Property(x => x.Category).HasConversion(Snake<ReportCategory>()).HasMaxLength(32);
+            c.Property(x => x.Status).HasConversion(Snake<CaseStatus>()).HasMaxLength(16);
+            c.Property(x => x.Detail).HasMaxLength(ModerationCase.DetailMax);
+            c.Property(x => x.SubjectType).HasMaxLength(40);
+            c.Property(x => x.SubjectId).HasMaxLength(64);
+            c.Property(x => x.SubjectLabel).HasMaxLength(ModerationCase.SubjectLabelMax);
+            c.Property(x => x.Revision).IsConcurrencyToken();
+            c.HasIndex(x => new { x.Status, x.Kind, x.CreatedUtc });
+            c.HasIndex(x => new { x.ReporterUserId, x.CreatedUtc });
+            // A dispute is escalated once: one case per (kind, record).
+            c.HasIndex(x => new { x.Kind, x.SubjectType, x.SubjectId }).IsUnique()
+                .HasFilter("\"Kind\" IN ('payment_dispute','agency_fee_dispute')").HasDatabaseName("UX_ModerationCases_Dispute");
+        });
+        model.Entity<ModerationEvidence>(e =>
+        {
+            e.ToTable("ModerationEvidence");
+            e.HasKey(x => new { x.CaseId, x.FileId });
+            e.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.File).WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AddedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<ModerationNote>(n =>
+        {
+            n.ToTable("ModerationNotes");
+            n.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            n.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+            n.Property(x => x.Text).HasMaxLength(ModerationCase.NoteMax);
+            n.HasIndex(x => new { x.CaseId, x.CreatedUtc });
+        });
+        model.Entity<ModerationDecision>(d =>
+        {
+            d.ToTable("ModerationDecisions");
+            d.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.StaffUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Outcome).HasConversion(Snake<CaseOutcome>()).HasMaxLength(24);
+            d.Property(x => x.Reason).HasMaxLength(ModerationCase.ReasonMax);
+            d.HasIndex(x => new { x.CaseId, x.CreatedUtc });
         });
     }
 

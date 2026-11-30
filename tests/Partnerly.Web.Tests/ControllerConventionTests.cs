@@ -86,6 +86,8 @@ public sealed class ControllerConventionTests
             "Image", "ConfirmEmail",
             // V4a D1: the two-factor code form and the authenticator QR page (creates the key only if none exists yet).
             "TwoFactor", "Authenticator",
+            // V4a D2: report form, moderation case page and staff-only evidence download (audited, read-only).
+            "Report", "Case", "Evidence",
             "Edit", "Thread", "Relationships", "Settings", "Future", "Clients", "Creators", "Reports", "Users", "Disputes", "Agencies" };
         foreach (var controller in Controllers)
         foreach (var action in Actions(controller))

@@ -489,3 +489,7 @@ code.key { font-size: 14px; letter-spacing: 1px; word-break: break-all; }
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 0; list-style: none; }
 .codes code { display: block; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 6px; font-size: 14px; text-align: center; }
 .panel.narrow { max-width: 460px; }
+
+/* V4a D2: moderation cases and reports. */
+.prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-link { color: inherit; text-decoration: underline; }

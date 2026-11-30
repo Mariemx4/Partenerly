@@ -1,0 +1,9 @@
+@model IReadOnlyList<MyCaseRow>
+<page-head title="My reports." lead="Reports you sent to the Partnerly team and their outcome. Only you can see them." />
+@if (Model.Count == 0) { <empty-state text="You have not reported anything. Use “Report” on a profile, campaign, message or collaboration." /> }
+@foreach (var r in Model)
+{
+    <line-row name="@r.Label" detail="@($"{Fmt.Kind(r.Kind)} · {Fmt.Date(r.CreatedUtc)}")" href="@Url.Action("Details", new { id = r.Id })">
+        <status-chip value="@Fmt.CaseState(r.Status)" />
+    </line-row>
+}

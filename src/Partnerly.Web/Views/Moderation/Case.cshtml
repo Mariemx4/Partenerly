@@ -1,0 +1,91 @@
+@model CaseDetails
+@{
+    var closed = Model.Status is CaseStatus.Resolved or CaseStatus.Dismissed;
+    var outcomes = Enum.GetValues<CaseOutcome>().Where(o => CaseRules.OutcomeFits(Model.Kind, o)).ToList();
+}
+<page-head title="@Model.Label" lead="@($"{Fmt.Kind(Model.Kind)} · opened {Fmt.DateTime(Model.CreatedUtc)}")" eyebrow="MODERATION CASE">
+    <status-chip value="@Fmt.CaseState(Model.Status)" />
+</page-head>
+@if (Model.Conflicted)
+{
+    <div class="notice bad" role="alert">You belong to a workspace involved in this case. You can read it, but another team member must take and decide it.</div>
+}
+<div class="split">
+    <div>
+        <section class="panel">
+            <h2>@(Model.Kind == CaseKind.Verification ? "Request" : "Report")</h2>
+            <kv label="Reason" value="@Fmt.Category(Model.Category)" />
+            <kv label="Concerns" value="@(Model.SubjectName ?? "—")" />
+            @if (Model.SubjectStatus is { } st && st != WorkspaceStatus.Active) { <kv label="Workspace status" value="@st.ToString()" /> }
+            <kv label="Opened by" value="@($"{Model.ReporterEmail}{(Model.ReporterWorkspace is { } rw ? " · " + rw : "")}")" />
+            <p class="prewrap">@Model.Detail</p>
+            @if (Model.SubjectPublic && Model.SubjectWorkspaceId is { } sw)
+            {
+                <a class="btn text" asp-controller="Discover" asp-action="Details" asp-route-id="@sw">Public profile →</a>
+            }
+        </section>
+        <div class="gap"></div>
+        <section class="panel">
+            <h2>Evidence</h2>
+            @if (Model.Evidence.Count == 0) { <p><small>No files were attached.</small></p> }
+            @foreach (var e in Model.Evidence)
+            {
+                <line-row name="@e.FileName" detail="@($"{e.Kind} · {e.SizeBytes / 1024 + 1} KB · private, downloads are audited")" avatar="false">
+                    <a class="btn text" asp-action="Evidence" asp-route-id="@Model.Id" asp-route-fileId="@e.FileId">Download</a>
+                </line-row>
+            }
+        </section>
+        <div class="gap"></div>
+        <section class="panel">
+            <h2>Decisions</h2>
+            @if (Model.Decisions.Count == 0) { <p><small>No decision yet.</small></p> }
+            @foreach (var d in Model.Decisions)
+            {
+                <line-row name="@Fmt.Outcome(d.Outcome)" detail="@($"{Fmt.DateTime(d.CreatedUtc)} · {d.StaffEmail}")" avatar="false" />
+                <p class="smallprint prewrap">@d.Reason</p>
+            }
+            @if (!closed && !Model.Conflicted && Model.Kind is not (CaseKind.Verification or CaseKind.PaymentDispute or CaseKind.AgencyFeeDispute))
+            {
+                <form method="post" asp-action="Decide" asp-route-id="@Model.Id">
+                    <input type="hidden" name="revision" value="@Model.Revision" />
+                    <label>Moderation decision<select name="outcome">
+                        @foreach (var o in outcomes) { <option value="@o">@Fmt.Outcome(o)</option> }
+                    </select></label>
+                    <label>Reason shown to the reporter (and, if action is taken, to the workspace concerned)<textarea name="reason" rows="3" maxlength="1000" required minlength="10"></textarea></label>
+                    <p><small>The reporter is never named to the workspace concerned. Decisions cannot be edited; a later decision is a new record.</small></p>
+                    <button class="btn" type="submit">Record decision</button>
+                </form>
+            }
+        </section>
+    </div>
+    <div>
+        <section class="panel">
+            <h2>Assignment</h2>
+            <kv label="Assigned to" value="@(Model.AssigneeEmail ?? "Nobody")" />
+            @if (!closed)
+            {
+                <form method="post" asp-action="Assign" asp-route-id="@Model.Id">
+                    <input type="hidden" name="revision" value="@Model.Revision" />
+                    <label>Moderator<select name="staff">
+                        <option value="">Unassigned</option>
+                        @foreach (var s in Model.Staff) { <option value="@s.UserId" selected="@(s.UserId == Model.AssigneeUserId)">@s.Email</option> }
+                    </select></label>
+                    <button class="btn secondary" type="submit">Save assignment</button>
+                </form>
+            }
+        </section>
+        <div class="gap"></div>
+        <section class="panel">
+            <h2>Internal notes</h2>
+            <p><small>Staff only. Never shown to the reporter or the workspace concerned.</small></p>
+            @foreach (var n in Model.Notes)
+            {
+                <div class="payment-record panel"><small>@n.Author · @Fmt.DateTime(n.CreatedUtc)</small><p class="prewrap">@n.Text</p></div>
+            }
+            <form method="post" asp-action="Note" asp-route-id="@Model.Id">
+                <label>Add a note<textarea name="text" rows="3" maxlength="2000" required></textarea></label>
+                <button class="btn secondary" type="submit">Add note</button>
+            </form>
+        </section>
+    </div>
+</div>

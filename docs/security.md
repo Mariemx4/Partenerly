@@ -164,6 +164,26 @@
   and turning two-factor off all need it. Sign-out clears the cookie. Audited: `account.mfa_enabled`, `account.mfa_disabled`,
   `account.recovery_codes_generated`, `account.recovery_code_used`, `account.reauthenticated`, `account.reauthentication_failed`.
 
+**Reports and moderation cases (V4a D2)**
+- Members with `case.report` (never delegated to agencies) report a profile, agency, campaign, message or collaboration
+  **they can see**: public profiles or partners, campaigns open to them or in a proposal of theirs, messages of their own
+  partnerships sent by the other side, collaborations they are a party to. Anything else, and their own workspace, is 404.
+- Reports are capped per member: `RateLimiting:ReportsPerUser` per minute (web) and `CaseRules.ReportsPerDay` (10 per 24 h,
+  counted in the database). The same open report twice is refused.
+- Evidence uses the V2a upload rules and is stored as private files linked only through `ModerationEvidence`: never
+  reachable through collaboration downloads; `/Moderation/Evidence` is platform staff only and audited (`file.downloaded`
+  with the case id).
+- Reporters list and open only their own reports (`ReporterUserId`, not the workspace: colleagues do not see them) and see
+  status and the decision's reason, never staff notes or staff names. The reported workspace learns only that a decision
+  was taken (policy text, `case.decision`, readable with `workspace.manage`) and only when action was taken — never who
+  reported. The reporter gets a personal `case.outcome` notification.
+- Staff: queue, case page, notes, assignment and decisions need `IsModerator` (PlatformAdmins + MFA) in the attribute
+  and the service. A staff member with an active membership in a workspace involved in the case can read it but cannot
+  take or decide it. Stale case revisions answer 409.
+- `ModerationNotes`, `ModerationDecisions` and `ModerationEvidence` are append-only (trigger); `ModerationCases` refuses
+  DELETE and any change to reporter, subject, kind, category, description and creation time (trigger) — only status,
+  assignee and revision move. Audited: `case.reported`, `case.assigned`, `case.note_added` (never the text), `case.decided`.
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,

@@ -1,4 +1,5 @@
 @model Partnerly.Web.Controllers.MessagesPage
+@inject CurrentActor Current
 @{
     ViewData["Title"] = "Messages";
     ViewData["Nav"] = "messages";
@@ -42,7 +43,7 @@ else
                     @if (open.Messages.Count == 0) { <p><small>No messages yet. Say hello.</small></p> }
                     @foreach (var m in open.Messages)
                     {
-                        <div class="bubble @(m.Mine ? "mine" : "")"><small>@m.SenderName · @Fmt.DateTime(m.SentUtc)</small><br />@m.Body</div>
+                        <div class="bubble @(m.Mine ? "mine" : "")"><small>@m.SenderName · @Fmt.DateTime(m.SentUtc)@if (!m.Mine && m.Id > 0 && Current.Actor?.Has(Permissions.CaseReport) == true) { <text> · </text><a class="report-link" asp-controller="Cases" asp-action="Report" asp-route-kind="MessageReport" asp-route-id="@m.Id">Report</a> }</small><br />@m.Body</div>
                     }
                 </div>
                 @if (open.CanSend)

@@ -73,7 +73,8 @@ Services: `DirectoryService`, `WorkspaceService`, `CampaignService`, `Partnershi
 `FileService` (uploads/downloads), `CompletionService` (completion, cancellation, reviews), `PaymentService` (payment reports,
 decisions, disputes, Finances/Earnings, invoice preview, proof download), `CalendarService` (calendar, versioned meetings and RSVP),
 `NotificationService` (bell, list, per-user read state), `ProfileService` (my profile, images, socials, portfolio, rate card),
-`RelationshipService` (saved profiles, past partners, reviews, preferences, workspace settings), `AccessService`, `TeamService`, `ModerationService`, `OnboardingService`, `PlatformAdminService`, `ActorResolver`.
+`RelationshipService` (saved profiles, past partners, reviews, preferences, workspace settings), `AccessService`, `TeamService`, `ModerationService`, `OnboardingService`, `PlatformAdminService`, `ActorResolver`,
+`CaseService` (V4a: reports, the moderation queue, notes, assignment, decisions, evidence).
 They take request records, return DTO records and never expose EF entities. `IPartnerlyData` (the DbSets) is
 `internal` to Application/Infrastructure, so the web layer cannot query tables. A test also checks that no controller takes a `DbContext`.
 
@@ -213,4 +214,10 @@ V3 adds mandates with versions, permissions and decisions, client assignments, i
 creator network and agency fees with reports and decisions. Differences from the draft: a mandate's terms are immutable
 versions (no editable terms row); agency fees are their own tables (not payment obligations of a collaboration) and have no
 dispute flow; report totals are computed (no `report_snapshots`). Moderation cases and subscriptions are V4.
+V4a adds `ModerationCases` (reports, verification requests, escalated disputes) ──< `ModerationEvidence`, `ModerationNotes`
+and `ModerationDecisions`, and workspace-level notifications (`Notifications.ProposalId` nullable, plus `RecipientUserId`
+for personal kinds and `ResourceId`). Differences from the draft: case status values are open / in_review / resolved /
+dismissed (the brief's vocabulary); decisions carry an outcome enum and the reason shown to the parties; internal notes are
+their own append-only table (the draft had one `note` column on decisions); cases record the reported record as
+(`SubjectType`, `SubjectId`) plus a captured label instead of `reported_actor_id`.
 `docs/design/Partnerly-Responsive.html` is the approved visual design.

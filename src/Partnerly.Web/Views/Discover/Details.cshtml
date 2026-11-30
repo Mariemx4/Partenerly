@@ -48,6 +48,10 @@
             <button class="btn secondary" type="submit">+ Add to network</button>
         </form>
     }
+    @if (Model.InWorkspace && Current.Actor is { } reporter && reporter.Has(Permissions.CaseReport) && reporter.WorkspaceId != p.Id)
+    {
+        <a class="btn text" asp-controller="Cases" asp-action="Report" asp-route-kind="@(p.Type == WorkspaceType.Agency ? "AgencyReport" : "ProfileReport")" asp-route-id="@p.Id">Report</a>
+    }
     @if (Model.Saved is { } saved)
     {
         <form method="post" asp-controller="Relationships" asp-action="@(saved ? "Unsave" : "Save")" asp-route-id="@p.Id">

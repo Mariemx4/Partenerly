@@ -80,7 +80,58 @@ public static class Fmt
         "meeting" => "Meeting",
         "completion" or "collaboration" or "cancellation" => "Collaboration",
         "review" => "Review",
+        "case" or "verification" or "workspace" => "Moderation",
+        "mandate" => "Representation",
+        "agency_fee" => "Agency fee",
+        "assignment" => "Team",
         _ => "Update"
+    };
+
+    public static string Kind(CaseKind kind) => kind switch
+    {
+        CaseKind.ProfileReport => "Profile report",
+        CaseKind.CampaignReport => "Campaign report",
+        CaseKind.MessageReport => "Message report",
+        CaseKind.CollaborationReport => "Collaboration report",
+        CaseKind.AgencyReport => "Agency issue",
+        CaseKind.Verification => "Verification request",
+        CaseKind.PaymentDispute => "Payment dispute",
+        CaseKind.AgencyFeeDispute => "Agency fee dispute",
+        CaseKind.CancellationConflict => "Cancellation conflict",
+        _ => kind.ToString()
+    };
+
+    public static string CaseState(CaseStatus status) => status switch
+    {
+        CaseStatus.Open => "Pending",
+        CaseStatus.InReview => "In review",
+        CaseStatus.Resolved => "Resolved",
+        CaseStatus.Dismissed => "Dismissed",
+        _ => status.ToString()
+    };
+
+    public static string Outcome(CaseOutcome outcome) => outcome switch
+    {
+        CaseOutcome.Resolved => "Resolved · action taken",
+        CaseOutcome.Dismissed => "Dismissed",
+        CaseOutcome.Verified => "Verified",
+        CaseOutcome.Unverified => "Unverified",
+        CaseOutcome.MoreInformation => "More information requested",
+        CaseOutcome.ResolvedAsPaid => "Resolved as paid",
+        CaseOutcome.BackToPending => "Back to pending",
+        _ => outcome.ToString()
+    };
+
+    public static string Category(ReportCategory? category) => category switch
+    {
+        ReportCategory.Spam => "Spam",
+        ReportCategory.Fraud => "Fraud or scam",
+        ReportCategory.Harassment => "Harassment",
+        ReportCategory.Impersonation => "Impersonation",
+        ReportCategory.InappropriateContent => "Inappropriate content",
+        ReportCategory.PaymentIssue => "Payment issue",
+        ReportCategory.Other => "Other",
+        _ => "—"
     };
 
     public static string Method(PaymentMethod method) => method == PaymentMethod.BankTransfer ? "Bank transfer" : method.ToString();

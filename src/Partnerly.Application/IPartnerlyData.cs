@@ -76,6 +76,10 @@ internal interface IPartnerlyData
     DbSet<UserPreference> UserPreferences { get; }
     DbSet<NotificationRead> NotificationReads { get; }
     DbSet<AuditEntry> AuditEntries { get; }
+    DbSet<ModerationCase> ModerationCases { get; }
+    DbSet<ModerationEvidence> ModerationEvidence { get; }
+    DbSet<ModerationNote> ModerationNotes { get; }
+    DbSet<ModerationDecision> ModerationDecisions { get; }
     IQueryable<AccountRecord> Accounts { get; }
 
     /// <summary>Starts a transaction, or joins the one already open on this unit of work.</summary>
