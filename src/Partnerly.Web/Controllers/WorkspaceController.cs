@@ -117,7 +117,7 @@ public sealed class WorkspaceSwitcher(ActorResolver actors, UserManager<Identity
         var allowed = await actors.SwitchAsync(user.Id, workspaceId, http.HttpContext?.Connection.RemoteIpAddress?.ToString());
         if (!allowed.Succeeded) return false;
         // Switching workspace always leaves any client scope.
-        await signIn.SignInWithClaimsAsync(user, isPersistent: false, [WorkspaceClaims.For(workspaceId)]);
+        await signIn.SignInWithClaimsAsync(user, isPersistent: false, [WorkspaceClaims.For(workspaceId), .. SignInClaims.Carried(principal)]);
         return true;
     }
 
@@ -127,7 +127,7 @@ public sealed class WorkspaceSwitcher(ActorResolver actors, UserManager<Identity
         if (user == null || actor.HomeWorkspaceId is not { } home) return false;
         var allowed = await actors.SwitchScopeAsync(actor, clientId);
         if (!allowed.Succeeded) return false;
-        await signIn.SignInWithClaimsAsync(user, isPersistent: false, WorkspaceClaims.For(home, allowed.Value));
+        await signIn.SignInWithClaimsAsync(user, isPersistent: false, [.. WorkspaceClaims.For(home, allowed.Value), .. SignInClaims.Carried(principal)]);
         return true;
     }
 }

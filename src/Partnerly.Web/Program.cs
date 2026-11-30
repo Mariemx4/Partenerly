@@ -78,8 +78,12 @@ services.Configure<SecurityStampValidatorOptions>(options =>
     options.OnRefreshingPrincipal = context =>
     {
         var workspace = context.CurrentPrincipal?.FindFirst(WorkspaceClaims.Type);
-        if (workspace != null && context.NewPrincipal?.Identity is ClaimsIdentity identity)
-            identity.AddClaim(new Claim(WorkspaceClaims.Type, workspace.Value));
+        if (context.NewPrincipal?.Identity is ClaimsIdentity identity)
+        {
+            if (workspace != null) identity.AddClaim(new Claim(WorkspaceClaims.Type, workspace.Value));
+            // How the session signed in (amr=mfa) must survive the refresh, or staff would lose MFA every 5 minutes.
+            identity.AddClaims(SignInClaims.Carried(context.CurrentPrincipal));
+        }
         return Task.CompletedTask;
     };
 });
@@ -107,6 +111,7 @@ services.AddHsts(options =>
 
 services.AddScoped<CurrentActor>();
 services.AddScoped<WorkspaceSwitcher>();
+services.AddSingleton<Reauthentication>();
 services.AddHttpContextAccessor();
 services.AddSingleton<IAuthorizationPolicyProvider, PartnerlyPolicyProvider>();
 services.AddScoped<IAuthorizationHandler, ActorRequirementHandler>();

@@ -60,6 +60,12 @@ public static class AuditActions
     public const string ModerationVisibility = "moderation.visibility_changed";
     public const string PlatformAdminGranted = "platform_admin.granted";
     public const string DemoSignIn = "demo.sign_in";
+    public const string MfaEnabled = "account.mfa_enabled";
+    public const string MfaDisabled = "account.mfa_disabled";
+    public const string RecoveryCodesGenerated = "account.recovery_codes_generated";
+    public const string RecoveryCodeUsed = "account.recovery_code_used";
+    public const string Reauthenticated = "account.reauthenticated";
+    public const string ReauthenticationFailed = "account.reauthentication_failed";
 }
 
 /// <summary>

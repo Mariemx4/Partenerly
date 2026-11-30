@@ -101,12 +101,18 @@
                                 <a asp-controller="Settings" asp-action="Index">Settings</a>
                             }
                             @if (frame.Workspaces.Count > 1) { <a asp-controller="Workspace" asp-action="Select">All workspaces</a> }
+                            <a asp-controller="Security" asp-action="Index">Security</a>
                             <form asp-controller="Account" asp-action="Logout" method="post"><button type="submit">Sign out</button></form>
                         </div>
                     </details>
                 </div>
             </div>
-            <main class="main" id="content" tabindex="-1"><partial name="_Status" />@RenderBody()</main>
+            <main class="main" id="content" tabindex="-1"><partial name="_Status" />
+                @if (actor.StaffMfaRequired && controller != "Security")
+                {
+                    <div class="notice bad" role="alert">Platform tools need a two-factor sign-in. <a asp-controller="Security" asp-action="Index">Open security settings</a></div>
+                }
+                @RenderBody()</main>
         </section>
     </div>
     <button type="button" class="rsp-scrim" data-rsp="close" aria-label="Close navigation" tabindex="-1"></button>

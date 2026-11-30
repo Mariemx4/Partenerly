@@ -1,0 +1,23 @@
+@model TwoFactorForm
+@{ ViewData["Title"] = "Two-factor sign-in."; Layout = "_AuthLayout"; ViewData["Eyebrow"] = "PARTNERLY ACCOUNT"; }
+<form method="post" asp-action="TwoFactor">
+    <partial name="_Errors" />
+    <input type="hidden" asp-for="ReturnUrl" />
+    <input type="hidden" asp-for="Recovery" />
+    @if (Model.Recovery)
+    {
+        <p>Enter one of the recovery codes you saved when you set up two-factor sign-in. Each code works once.</p>
+        <field asp-for="Code" label="Recovery code" autocomplete="off" />
+    }
+    else
+    {
+        <p>Open your authenticator app and enter the 6-digit code for Partnerly.</p>
+        <field asp-for="Code" label="Authentication code" autocomplete="one-time-code" inputmode="numeric" />
+    }
+    <button class="btn" type="submit">Verify and sign in</button>
+</form>
+<p>
+    @if (Model.Recovery) { <a class="btn text" asp-action="TwoFactor" asp-route-returnUrl="@Model.ReturnUrl">Use the authenticator app instead</a> }
+    else { <a class="btn text" asp-action="TwoFactor" asp-route-returnUrl="@Model.ReturnUrl" asp-route-recovery="true">Use a recovery code</a> }
+    · <a class="btn text" asp-action="Login">Back to sign in</a>
+</p>

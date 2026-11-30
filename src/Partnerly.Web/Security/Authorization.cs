@@ -30,14 +30,18 @@ public sealed class CurrentActor
 
 public sealed class ActorContextMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext context, ActorResolver resolver, CurrentActor current)
+    public async Task InvokeAsync(HttpContext context, ActorResolver resolver, CurrentActor current, Reauthentication reauth,
+        IConfiguration configuration, IWebHostEnvironment environment)
     {
         if (context.User.Identity?.IsAuthenticated == true
             && Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
             Guid? workspace = Guid.TryParse(context.User.FindFirstValue(WorkspaceClaims.Type), out var id) ? id : null;
             Guid? scope = Guid.TryParse(context.User.FindFirstValue(WorkspaceClaims.ScopeType), out var client) ? client : null;
-            current.Actor = await resolver.ResolveAsync(userId, workspace, scope, context.Connection.RemoteIpAddress?.ToString());
+            // Staff powers: the sign-in method is re-read from the cookie on every request (amr=mfa, or the Development demo bypass).
+            var staff = SignInClaims.Strength(context.User, SignInClaims.DemoAllowed(configuration, environment));
+            current.Actor = await resolver.ResolveAsync(userId, workspace, scope, context.Connection.RemoteIpAddress?.ToString(),
+                staff, reauth.IsFresh(context, userId));
         }
         await next(context);
     }

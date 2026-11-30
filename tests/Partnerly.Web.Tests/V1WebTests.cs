@@ -108,7 +108,8 @@ public sealed class V1MenuAndDemoTests(SeededApp app) : IClassFixture<SeededApp>
     [Theory, MemberData(nameof(Menus))]
     public async Task Menu_matches_workspace_type_and_every_entry_opens_a_csp_safe_page(string email, string expected)
     {
-        var client = await app.SignInAsync(email, SeededApp.SeedPassword);
+        // V4a D1: staff powers need MFA; the Development demo button stands in for it.
+        var client = email.StartsWith("admin", StringComparison.Ordinal) ? await Pages.DemoAsync(app, "Admin") : await app.SignInAsync(email, SeededApp.SeedPassword);
         var start = email.StartsWith("admin", StringComparison.Ordinal) ? "/Moderation" : "/Workspace";
         var html = await client.GetStringAsync(start);
         var menu = Pages.Menu(html);

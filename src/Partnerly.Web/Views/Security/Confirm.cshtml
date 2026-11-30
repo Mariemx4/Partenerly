@@ -1,0 +1,8 @@
+@model PasswordConfirmForm
+<page-head title="Confirm your password." lead="Sensitive actions need your password again. The confirmation lasts 5 minutes." />
+<form class="panel narrow" method="post" asp-action="Confirm">
+    <partial name="_Errors" />
+    <input type="hidden" asp-for="ReturnUrl" />
+    <field asp-for="Password" autocomplete="current-password" />
+    <button class="btn" type="submit">Confirm</button>
+</form>

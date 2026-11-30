@@ -18,6 +18,19 @@ public sealed class SignInForm : LoginForm
     [StringLength(500)] public string? ReturnUrl { get; set; }
 }
 
+public sealed class TwoFactorForm
+{
+    [Required, StringLength(32), Display(Name = "Code")] public string Code { get; set; } = "";
+    public bool Recovery { get; set; }
+    [StringLength(500)] public string? ReturnUrl { get; set; }
+}
+
+public sealed class PasswordConfirmForm
+{
+    [Required, DataType(DataType.Password), StringLength(256), Display(Name = "Password")] public string Password { get; set; } = "";
+    [StringLength(500)] public string? ReturnUrl { get; set; }
+}
+
 public sealed class RegisterForm : LoginForm
 {
     [Required, StringLength(Workspace.NameMax), Display(Name = "Workspace name")] public string Name { get; set; } = "";

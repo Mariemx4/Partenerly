@@ -114,7 +114,8 @@ public sealed class MigrationTests(LegacyDb legacy) : IClassFixture<LegacyDb>
         Assert.Equal((LegacyDb.Agency, PlatformRole.Moderator, true), (admin.UserId, admin.Role, admin.Active));
         var remaining = await Db.Run(sp => sp.GetRequiredService<PartnerlyDbContext>().UserRoles.CountAsync());
         Assert.Equal(0, remaining);
-        Assert.True((await Db.ActorAsync(LegacyDb.Agency, LegacyDb.Agency)).IsModerator);
+        // The grant is kept; since V4a D1 it applies only to a two-factor sign-in.
+        Assert.True((await Db.ActorAsync(LegacyDb.Agency, LegacyDb.Agency)).StaffMfaRequired);
     }
 
     [Fact]

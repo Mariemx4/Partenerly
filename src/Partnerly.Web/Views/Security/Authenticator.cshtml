@@ -1,0 +1,17 @@
+@model Partnerly.Web.Controllers.AuthenticatorPage
+<page-head title="Set up two-factor sign-in." lead="Scan the code with your authenticator app, then enter the 6-digit code it shows." />
+<div class="split">
+    <section class="panel">
+        <h2>1. Scan</h2>
+        <img class="qr" src="@Model.QrDataUri" alt="QR code for your authenticator app" width="246" height="246" />
+        <p><small>Cannot scan? Enter this key manually:</small></p>
+        <p><code class="key">@Model.SharedKey</code></p>
+    </section>
+    <form class="panel" method="post" asp-action="Authenticator">
+        <h2>2. Verify</h2>
+        <input type="hidden" name="back" value="/Security/Authenticator" />
+        <label>Code from the app<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></label>
+        <button class="btn" type="submit">Turn on two-factor sign-in</button>
+        <p><small>Next you get 10 recovery codes. Keep them somewhere safe: they are shown only once.</small></p>
+    </form>
+</div>

@@ -1,0 +1,9 @@
+@model Partnerly.Web.Controllers.RecoveryCodesPage
+<page-head title="Recovery codes." lead="Each code signs you in once if you lose your authenticator. They are shown only now." />
+<section class="panel">
+    <ul class="codes">
+        @foreach (var code in Model.Codes) { <li><code>@code</code></li> }
+    </ul>
+    <p><small>Store them in a password manager or print them. Partnerly keeps only a hashed copy and cannot show them again.</small></p>
+    <a class="btn" asp-action="Index">I saved my codes</a>
+</section>

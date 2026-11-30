@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -15,13 +16,15 @@ namespace Partnerly.Web.Controllers;
 /// <summary>Account pages are public except sign-out. Each action declares its own access.</summary>
 public sealed class AccountController(UserManager<IdentityUser<Guid>> users, SignInManager<IdentityUser<Guid>> signIn,
     AccountRegistration registration, ActorResolver actors, CurrentActor current, IAccountMail mail, EmailRateLimiter emailLimits,
-    IOptions<DemoOptions> demo, AccountAuditService accountAudit) : Controller
+    IOptions<DemoOptions> demo, AccountAuditService accountAudit, Reauthentication reauth,
+    IConfiguration configuration, IWebHostEnvironment environment) : Controller
 {
     public const string RegisteredMessage = "Open the confirmation email to activate your workspace.";
     public const string LoginFailedMessage = "Sign-in failed. Check your details and confirm your email before signing in.";
     public const string ResetInvalidMessage = "This reset link is invalid or has expired. Request a new one.";
     public const string ResetSentMessage = "If the account is eligible, a reset link is on its way.";
     public const string ResendMessage = "If the account needs confirmation, a new link is on its way.";
+    public const string TwoFactorFailedMessage = "That code did not work. Check your authenticator app (or recovery code) and try again.";
 
     // Verifying against a fixed hash when the email is unknown keeps the response time similar for both cases.
     private static readonly IdentityUser<Guid> TimingUser = new();
@@ -76,15 +79,67 @@ public sealed class AccountController(UserManager<IdentityUser<Guid>> users, Sig
             users.PasswordHasher.VerifyHashedPassword(TimingUser, TimingHash, form.Password);
             return LoginFailed(form);
         }
+        if (await users.GetTwoFactorEnabledAsync(user))
+        {
+            // Identity verifies the password (with lockout) and, instead of signing in, keeps the user in its short-lived
+            // two-factor cookie. Failed passwords and failed codes count towards the same lockout.
+            var pending = await signIn.PasswordSignInAsync(user, form.Password, isPersistent: false, lockoutOnFailure: true);
+            if (pending.RequiresTwoFactor) return RedirectToAction(nameof(TwoFactor), new { returnUrl = Url.IsLocalUrl(form.ReturnUrl) ? form.ReturnUrl : null });
+            if (pending.Succeeded) await signIn.SignOutAsync(); // never expected (no remembered devices): refuse rather than skip the code
+            return LoginFailed(form);
+        }
         // Checks lockout (5 attempts / 15 min) and the confirmed-email requirement.
         var check = await signIn.CheckPasswordSignInAsync(user, form.Password, lockoutOnFailure: true);
         if (!check.Succeeded) return LoginFailed(form);
+        return await CompleteSignInAsync(user, [], form.ReturnUrl);
+    }
+
+    /// <summary>Second step for accounts with an authenticator: a 6-digit code, or one of the single-use recovery codes.</summary>
+    [HttpGet, AllowAnonymous]
+    public async Task<IActionResult> TwoFactor(string? returnUrl, bool recovery = false)
+    {
+        if (await signIn.GetTwoFactorAuthenticationUserAsync() == null) return RedirectToAction(nameof(Login));
+        return View(new TwoFactorForm { ReturnUrl = returnUrl, Recovery = recovery });
+    }
+
+    [HttpPost, AllowAnonymous, EnableRateLimiting(RateLimits.Auth)]
+    public async Task<IActionResult> TwoFactor(TwoFactorForm form)
+    {
+        var user = await signIn.GetTwoFactorAuthenticationUserAsync();
+        if (user == null) return RedirectToAction(nameof(Login));
+        if (!ModelState.IsValid) return View(form);
+        if (!emailLimits.TryAcquire("two-factor", user.Id.ToString())) return TooManyRequests();
+        // Recovery codes contain a dash ("abcde-fghij"); authenticator codes may be typed as "123 456".
+        var code = new string(form.Code.Where(c => !char.IsWhiteSpace(c) && (form.Recovery || c != '-')).ToArray());
+        Microsoft.AspNetCore.Identity.SignInResult result;
+        if (form.Recovery)
+        {
+            result = await signIn.TwoFactorRecoveryCodeSignInAsync(code);
+            // A wrong recovery code counts towards the lockout like a wrong password or authenticator code.
+            if (!result.Succeeded && !result.IsLockedOut) await users.AccessFailedAsync(user);
+        }
+        else result = await signIn.TwoFactorAuthenticatorSignInAsync(code, isPersistent: false, rememberClient: false);
+        if (!result.Succeeded)
+        {
+            ModelState.AddModelError("", TwoFactorFailedMessage);
+            return View(new TwoFactorForm { ReturnUrl = form.ReturnUrl, Recovery = form.Recovery });
+        }
+        if (form.Recovery) await accountAudit.RecordAccountChangeAsync(user.Id, null, Ip, AuditActions.RecoveryCodeUsed);
+        return await CompleteSignInAsync(user, [SignInClaims.MfaClaim()], form.ReturnUrl);
+    }
+
+    /// <summary>Issues the final cookie: the oldest active workspace plus how the session signed in (amr=mfa after a code).</summary>
+    private async Task<IActionResult> CompleteSignInAsync(IdentityUser<Guid> user, Claim[] method, string? returnUrl)
+    {
         var workspace = await actors.DefaultWorkspaceAsync(user.Id);
-        await signIn.SignInWithClaimsAsync(user, isPersistent: false, workspace is { } id ? [WorkspaceClaims.For(id)] : []);
-        if (Url.IsLocalUrl(form.ReturnUrl)) return LocalRedirect(form.ReturnUrl);
+        Claim[] claims = workspace is { } id ? [.. method, WorkspaceClaims.For(id)] : method;
+        await signIn.SignInWithClaimsAsync(user, isPersistent: false, claims);
+        if (Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
         if (workspace != null) return RedirectToAction("Index", "Workspace");
-        var actor = await actors.ResolveAsync(user.Id, null, Ip);
-        return actor.IsModerator ? RedirectToAction("Index", "Moderation") : RedirectToAction("Select", "Workspace");
+        var actor = await actors.ResolveAsync(user.Id, null, null, Ip, method.Length > 0 ? StaffSignIn.Mfa : StaffSignIn.Password);
+        return actor.IsModerator ? RedirectToAction("Index", "Moderation")
+            : actor.StaffMfaRequired ? RedirectToAction("Index", "Security")
+            : RedirectToAction("Select", "Workspace");
     }
 
     [HttpGet, AllowAnonymous]
@@ -157,7 +212,8 @@ public sealed class AccountController(UserManager<IdentityUser<Guid>> users, Sig
     [HttpPost, AllowAnonymous, EnableRateLimiting(RateLimits.Auth)]
     public async Task<IActionResult> Demo(DemoAccount account)
     {
-        if (!demo.Value.Enabled) return NotFound();
+        // Read on every request as well: Demo exists only in Development (startup refuses it elsewhere).
+        if (!demo.Value.Enabled || !SignInClaims.DemoAllowed(configuration, environment)) return NotFound();
         if (!ModelState.IsValid || !Enum.IsDefined(account)) return BadRequest();
         var email = DemoAccounts.Email(account);
         if (!emailLimits.TryAcquire("demo", email)) return TooManyRequests();
@@ -168,11 +224,14 @@ public sealed class AccountController(UserManager<IdentityUser<Guid>> users, Sig
             return Notice("This demo account is not available. Load the Development seed data first.");
         }
         var workspace = await actors.DefaultWorkspaceAsync(user.Id);
-        // Same claims as a normal sign-in: the current workspace is the oldest active membership.
-        await signIn.SignInWithClaimsAsync(user, isPersistent: false, workspace is { } id ? [WorkspaceClaims.For(id)] : []);
+        // Same claims as a normal sign-in: the current workspace is the oldest active membership. The admin demo button also
+        // carries the demo marker, which stands in for MFA only while Demo:Enabled in Development (re-checked per request).
+        Claim[] method = account == DemoAccount.Admin ? [new Claim(SignInClaims.DemoType, SignInClaims.DemoAdmin)] : [];
+        Claim[] claims = workspace is { } id ? [.. method, WorkspaceClaims.For(id)] : method;
+        await signIn.SignInWithClaimsAsync(user, isPersistent: false, claims);
         await accountAudit.RecordDemoSignInAsync(user.Id, workspace, Ip, account.ToString());
         if (workspace != null) return RedirectToAction("Index", "Workspace");
-        var actor = await actors.ResolveAsync(user.Id, null, Ip);
+        var actor = await actors.ResolveAsync(user.Id, null, null, Ip, method.Length > 0 ? StaffSignIn.DemoBypass : StaffSignIn.Password);
         return actor.IsModerator ? RedirectToAction("Index", "Moderation") : RedirectToAction("Select", "Workspace");
     }
 
@@ -180,6 +239,7 @@ public sealed class AccountController(UserManager<IdentityUser<Guid>> users, Sig
     public async Task<IActionResult> Logout()
     {
         await signIn.SignOutAsync();
+        reauth.Clear(HttpContext);
         return RedirectToAction("Index", "Home");
     }
 

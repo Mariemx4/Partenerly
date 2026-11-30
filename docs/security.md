@@ -7,7 +7,7 @@
 | Accounts | Credential stuffing, brute force, enumeration, session theft | Identity hashing, lockout 5/15 min, per-IP + per-email rate limits, identical messages, HttpOnly/Secure/Lax cookie, 8 h sliding expiry, 5 min security-stamp validation |
 | Workspace data (briefs, proposals, messages, fees) | Cross-workspace access (IDOR), privilege escalation inside a workspace, stale membership | Server-resolved `ActorContext`, per-request membership check, permission in attribute **and** service, 404 for invisible records, no client-supplied ids/roles trusted |
 | Team and roles | Granting more than you hold, removing the last owner, invitation replay | Grant ⊆ own permissions, owner never invitable, last-owner rule under row lock, hashed single-use 7-day tokens bound to the invited email |
-| Platform moderation | Self-promotion to moderator | `PlatformAdmins` only via server command or seed; never through registration; audited |
+| Platform moderation | Self-promotion to moderator, stolen staff password | `PlatformAdmins` only via server command or seed; never through registration; audited; staff powers only with a two-factor sign-in (V4a) |
 | Browser | XSS, clickjacking, CSRF, mixed content | Razor encoding only, strict CSP without inline code, `frame-ancestors 'none'`, global antiforgery + POST-only changes, HSTS + HTTPS redirect |
 | Operations | Leaked secrets, debug output in Production, forged proxy headers | No secrets in committed Production config, Docker secrets, fail-fast startup checks, generic error page, forwarded headers only from configured proxies |
 | Accountability | Repudiation, tampering with history | Append-only `AuditEntries` (no update/delete path; DB trigger rejects UPDATE/DELETE/TRUNCATE) |
@@ -140,6 +140,30 @@
   `= + - @`, tab or CR prefixed with `'` (formula injection), audited (`reports.exported` with row ids), rate limited
   (`RateLimiting:ExportsPerUser`, 5/min). Results are labelled self-reported.
 
+**Platform staff MFA and re-authentication (V4a D1)**
+- Any account can turn on two-factor sign-in (TOTP authenticator through ASP.NET Identity). The QR code is a PNG rendered
+  on the server into an `img` data URI (no script); the key is also shown for manual entry. Recovery codes (10) are shown
+  once, with `Cache-Control: no-store`, and Identity stores only hashes; each works once.
+- Sign-in with two-factor: the password step goes through Identity (`PasswordSignInAsync`, lockout on) and parks the user in
+  Identity's short-lived two-factor cookie; the code step (`TwoFactorAuthenticatorSignInAsync` / recovery code) issues the
+  real cookie with `amr=mfa`. Wrong authenticator codes, wrong recovery codes and wrong passwords all count towards the same
+  5-failure / 15-minute lockout. The code step is rate limited per IP (auth policy) and per account (`AuthPerEmail`).
+- **Staff powers:** `ActorResolver` reads the PlatformAdmins grant and applies it only if the request's cookie carries
+  `amr=mfa` **and** the account still has two-factor enabled (re-read on every request). Otherwise `PlatformRole` is null
+  and `StaffMfaRequired` is set (the layout links to Security). A password-only session stays blocked even after the account
+  enrols elsewhere; turning two-factor off (or an admin reset) removes staff powers on the next request.
+- The `amr` claim is carried through every cookie re-issue (workspace/scope switch, password/email change, the 5-minute
+  security-stamp refresh), so nothing silently upgrades or downgrades a session.
+- **Demo:** the Development demo button for the admin account adds a `partnerly:demo` marker that stands in for MFA only
+  while the app runs in Development with `Demo:Enabled` (read per request; startup refuses Demo elsewhere). Tested: the same
+  cookie is refused as soon as Demo is switched off.
+- **Re-authentication:** `/Security/Confirm` checks the password (with lockout and a per-account limit) and sets
+  `Partnerly.Reauth`, a Data Protection-encrypted HttpOnly, SameSite=Strict cookie with the user id and time, valid 5
+  minutes (clock from `TimeProvider`). `[RequireRecentPassword]` guards actions (GET returns after confirming; a POST
+  without it is not executed); `ActorContext.Reauthenticated` lets services repeat the check. Enrolling, new recovery codes
+  and turning two-factor off all need it. Sign-out clears the cookie. Audited: `account.mfa_enabled`, `account.mfa_disabled`,
+  `account.recovery_codes_generated`, `account.recovery_code_used`, `account.reauthenticated`, `account.reauthentication_failed`.
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
@@ -171,7 +195,9 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 ## Pre-launch checklist (not finished in V0)
 
 - [ ] Choose and configure a production SMTP relay with authentication/TLS (the mail client is plain `SmtpClient` without credentials today).
-- [ ] MFA for platform admins (the planned model requires it). Re-authentication for high-risk actions.
+- [x] MFA for platform admins (the planned model requires it). Re-authentication for high-risk actions. — V4a D1: TOTP via
+  Identity; a PlatformAdmins grant counts only for a sign-in with `amr=mfa` while two-factor is still enabled (checked per
+  request); "confirm your password" cookie valid 5 minutes (`[RequireRecentPassword]` + `ActorContext.Reauthenticated`).
 - [ ] Run the database with a least-privilege runtime role, separate from the migration owner. Startup migrations currently run as the app user.
 - [ ] Backups, restore drill, retention and privacy policy. Encryption at rest for the database volume.
 - [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries.
