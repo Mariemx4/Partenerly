@@ -16,6 +16,9 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     : IdentityDbContext<IdentityUser<Guid>, IdentityRole<Guid>, Guid>(options), IPartnerlyData
 {
     DbSet<Workspace> IPartnerlyData.Workspaces => Set<Workspace>();
+    DbSet<UserAccessState> IPartnerlyData.UserAccessStates => Set<UserAccessState>();
+    DbSet<GovernanceDecision> IPartnerlyData.GovernanceDecisions => Set<GovernanceDecision>();
+    Task IPartnerlyData.LockPlatformAsync() => Database.ExecuteSqlRawAsync("SELECT 1 FROM \"PlatformAdmins\" ORDER BY \"UserId\" FOR UPDATE");
     DbSet<Membership> IPartnerlyData.Memberships => Set<Membership>();
     DbSet<WorkspaceRole> IPartnerlyData.Roles => Set<WorkspaceRole>();
     DbSet<Permission> IPartnerlyData.Permissions => Set<Permission>();
@@ -89,6 +92,24 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);
+        model.Entity<UserAccessState>(u =>
+        {
+            u.ToTable("UserAccessStates");
+            u.HasKey(x => x.UserId);
+            u.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            u.Property(x => x.Revision).IsConcurrencyToken();
+        });
+        model.Entity<GovernanceDecision>(d =>
+        {
+            d.ToTable("GovernanceDecisions");
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.StaffUserId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.SubjectUserId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Action).HasMaxLength(64);
+            d.Property(x => x.Reason).HasMaxLength(1000);
+        });
+        model.Entity<Workspace>().Property(w => w.Verification).HasConversion(Snake<VerificationStatus>()).HasMaxLength(24);
+        model.Entity<Workspace>().Property(w => w.GovernanceRevision).IsConcurrencyToken();
         ConfigureAccess(model);
         // Table names predate the explicit IPartnerlyData sets; keep them stable.
         model.Entity<CampaignGrant>().ToTable("Grants");

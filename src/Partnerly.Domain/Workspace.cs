@@ -29,6 +29,8 @@ public sealed class Workspace
     public bool HiddenByModerator { get; set; }
     public bool Listed { get; set; } = true;
     public WorkspaceStatus Status { get; set; } = WorkspaceStatus.Active;
+    public VerificationStatus Verification { get; set; }
+    public int GovernanceRevision { get; set; }
     public Guid CreatedBy { get; set; }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 

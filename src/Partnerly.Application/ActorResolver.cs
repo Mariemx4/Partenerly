@@ -50,6 +50,8 @@ public sealed class ActorResolver
 
     private async Task<ActorContext> ResolveCoreAsync(Guid userId, Guid? workspaceId, Guid? clientId, string? ip)
     {
+        if (await data.UserAccessStates.AnyAsync(u => u.UserId == userId && u.Suspended))
+            return ActorContext.WithoutWorkspace(userId, null, ip);
         var platform = await data.PlatformAdmins.AsNoTracking().Where(a => a.UserId == userId && a.Active)
             .Select(a => (PlatformRole?)a.Role).FirstOrDefaultAsync();
         if (workspaceId == null) return ActorContext.WithoutWorkspace(userId, platform, ip);
@@ -130,5 +132,6 @@ public sealed class ActorResolver
     }
 
     private IQueryable<Membership> ActiveMemberships(Guid userId) => data.Memberships.AsNoTracking()
-        .Where(m => m.UserId == userId && m.Status == MembershipStatus.Active && m.Workspace.Status == WorkspaceStatus.Active);
+        .Where(m => m.UserId == userId && m.Status == MembershipStatus.Active && m.Workspace.Status == WorkspaceStatus.Active
+            && !data.UserAccessStates.Any(u => u.UserId == userId && u.Suspended));
 }

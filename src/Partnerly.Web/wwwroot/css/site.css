@@ -493,3 +493,6 @@ code.key { font-size: 14px; letter-spacing: 1px; word-break: break-all; }
 /* V4a D2: moderation cases and reports. */
 .prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-link { color: inherit; text-decoration: underline; }
+
+/* Staff review tables and audit identifiers must fit narrow screens. */
+.governance-table td,.governance-table dialog h3{overflow-wrap:anywhere}

@@ -16,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<IPartnerlyData>(sp => sp.GetRequiredService<PartnerlyDbContext>());
         services.AddScoped<SampleCatalog>();
         services.AddScoped<AccountRegistration>();
+        services.AddScoped<IStaffAccountSecurity, StaffAccountSecurity>();
         return services;
     }
 

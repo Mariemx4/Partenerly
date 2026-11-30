@@ -225,3 +225,13 @@ their own append-only table (the draft had one `note` column on decisions); case
 ## V4a D3: dispute resolution
 
 Payment and agency-fee disputes can be escalated to a moderation case. Staff never act as payer/payee: a moderated resolution has no acting workspace and creates no payee receipt decision. Paid requires an accepted transfer report, private proof and a recorded reason. Returning to pending sets old unanswered reports aside without deleting them. Both parties receive permission-filtered notifications. Staff belonging to either party cannot decide. EF migration: `20261130121001_DisputeResolution`; allowed/denied, evidence, append-only, concurrency and HTTP flows are tested.
+
+## V4a D4: verification and independent suspension
+
+`GovernanceService` supplies staff account search, agency oversight with active client mandates, a filtered read-only audit reader, verification and suspension. `UserAccessStates` is separate from `Workspaces.Status`; `GovernanceDecisions` is append-only. `Workspaces.Verification` and `GovernanceRevision` support reviewed badges and optimistic concurrency. Identity operations stay behind `IStaffAccountSecurity` in Infrastructure. The runtime checks user access on every request; counterparties retain collaboration history. Migration `20261130122053_GovernanceControls` is tested Up → Down → Up with existing memberships and agreements preserved.
+
+Rollback safety: the V4a migrations refuse a downgrade that would erase newly written dispute resolutions, agency-fee disputes, verification state or account-access decisions. Pre-V4 memberships, agreements, payments and notifications are exercised through Up → Down → Up in isolated databases. For an installation already using governance, restore a pre-upgrade backup into a separate database rather than deleting its history. EF applies each migration in its own transaction; do not use a multi-version downgrade as a substitute for restoring a backup.
+
+The `V4aPreview` launch profile uses `partnerly_v4a_preview`, port 5085 and separate file storage. Create that database on the local compose PostgreSQL before `dotnet run --project src/Partnerly.Web --launch-profile V4aPreview`. It never points at the Docker web app's `partnerly` database.
+
+Cancellation conflicts can be reported from a collaboration with a pending or declined cancellation. They use the existing private report/evidence/decision controls and appear under the dedicated queue kind. Staff decisions record policy guidance only; they never create a party's cancellation acceptance or change the collaboration's commercial state.

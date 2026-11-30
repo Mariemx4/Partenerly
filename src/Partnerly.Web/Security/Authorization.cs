@@ -31,11 +31,17 @@ public sealed class CurrentActor
 public sealed class ActorContextMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context, ActorResolver resolver, CurrentActor current, Reauthentication reauth,
-        IConfiguration configuration, IWebHostEnvironment environment)
+        IConfiguration configuration, IWebHostEnvironment environment, GovernanceService governance)
     {
         if (context.User.Identity?.IsAuthenticated == true
             && Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
+            if (await governance.UserSuspendedAsync(userId))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsync("This account is suspended. Contact Partnerly support.");
+                return;
+            }
             Guid? workspace = Guid.TryParse(context.User.FindFirstValue(WorkspaceClaims.Type), out var id) ? id : null;
             Guid? scope = Guid.TryParse(context.User.FindFirstValue(WorkspaceClaims.ScopeType), out var client) ? client : null;
             // Staff powers: the sign-in method is re-read from the cookie on every request (amr=mfa, or the Development demo bypass).

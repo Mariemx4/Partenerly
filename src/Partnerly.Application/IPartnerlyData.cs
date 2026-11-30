@@ -21,6 +21,9 @@ internal interface IPartnerlyTransaction : IAsyncDisposable
 internal interface IPartnerlyData
 {
     DbSet<Workspace> Workspaces { get; }
+    DbSet<UserAccessState> UserAccessStates { get; }
+    DbSet<GovernanceDecision> GovernanceDecisions { get; }
+    Task LockPlatformAsync();
     DbSet<Membership> Memberships { get; }
     DbSet<WorkspaceRole> Roles { get; }
     DbSet<Permission> Permissions { get; }

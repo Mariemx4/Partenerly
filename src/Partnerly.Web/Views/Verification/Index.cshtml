@@ -1,0 +1,9 @@
+<page-head title="Workspace verification." lead="Help partners recognize your professional identity." />
+<form class="panel" method="post" asp-action="Submit" enctype="multipart/form-data">
+    <h2>Request a review</h2>
+    <p>Upload documents that confirm your company or creator identity. Only authorized Partnerly staff can download these documents. Verification is decided by a review of your evidence.</p>
+    <label>About your workspace<textarea name="detail" minlength="10" maxlength="2000" required rows="4"></textarea></label>
+    <label>Verification documents<input type="file" name="files" multiple required accept=".jpg,.jpeg,.png,.webp,.pdf" /></label>
+    <p><small>Use images or PDF files. Documents stay private.</small></p>
+    <button class="btn" type="submit">Send verification request</button>
+</form>

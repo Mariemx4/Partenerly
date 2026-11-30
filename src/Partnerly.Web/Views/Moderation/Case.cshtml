@@ -86,6 +86,17 @@
         }
         <section class="panel">
             <h2>Decisions</h2>
+            @if (!closed && !M.Conflicted && M.Kind == CaseKind.Verification)
+            {
+                <ui-dialog label="Review verification" title="Verification decision" button="secondary">
+                    <form method="post" asp-controller="Governance" asp-action="Verify" asp-route-id="@M.Id">
+                        <input type="hidden" name="revision" value="@M.Revision" />
+                        <label>Decision<select name="outcome"><option value="Verified">Verified</option><option value="Unverified">Unverified</option><option value="MoreInformation">Request more information</option></select></label>
+                        <label>Reason<textarea name="reason" minlength="10" maxlength="1000" required></textarea></label>
+                        <button class="btn" type="submit">Record verification decision</button>
+                    </form>
+                </ui-dialog>
+            }
             @if (M.Decisions.Count == 0) { <p><small>No decision yet.</small></p> }
             @foreach (var d in M.Decisions)
             {

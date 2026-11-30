@@ -85,7 +85,7 @@ public sealed class ControllerConventionTests
             // V2b B4: public profile images and the email-change confirmation page (the change itself is a POST).
             "Image", "ConfirmEmail",
             // V4a D1: the two-factor code form and the authenticator QR page (creates the key only if none exists yet).
-            "TwoFactor", "Authenticator",
+            "TwoFactor", "Authenticator", "Audit",
             // V4a D2: report form, moderation case page and staff-only evidence download (audited, read-only).
             "Report", "Case", "Evidence", "Proof",
             "Edit", "Thread", "Relationships", "Settings", "Future", "Clients", "Creators", "Reports", "Users", "Disputes", "Agencies" };

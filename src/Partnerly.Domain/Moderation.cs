@@ -46,7 +46,7 @@ public sealed class ModerationCase
     public int Revision { get; private set; }
 
     public bool IsClosed => Status is CaseStatus.Resolved or CaseStatus.Dismissed;
-    public bool IsReport => Kind is CaseKind.ProfileReport or CaseKind.CampaignReport or CaseKind.MessageReport or CaseKind.CollaborationReport or CaseKind.AgencyReport;
+    public bool IsReport => Kind is CaseKind.ProfileReport or CaseKind.CampaignReport or CaseKind.MessageReport or CaseKind.CollaborationReport or CaseKind.AgencyReport or CaseKind.CancellationConflict;
     public bool IsDispute => Kind is CaseKind.PaymentDispute or CaseKind.AgencyFeeDispute;
 
     public void Assign(Guid? staffUserId, DateTime nowUtc)

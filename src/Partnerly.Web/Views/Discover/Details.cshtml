@@ -15,6 +15,7 @@
 <div class="@(Model.InWorkspace ? "discover" : "publicbody")">
 <a class="btn text" asp-action="Index" asp-route-kind="@p.Type">← Back</a>
 <div class="gap"></div>
+@if (p.Verified) { <status-chip value="Verified" /> }
 <partial name="_ProfileImages" model="new ProfileImagesView(p.Id, p.Name, p.HasAvatar, p.HasCover, 0, true)" />
 <page-head title="@p.Name" lead="@($"{p.Specialty} · {p.City}")">
     @if (Model.CanPropose)

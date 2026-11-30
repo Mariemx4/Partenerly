@@ -184,6 +184,12 @@
   DELETE and any change to reporter, subject, kind, category, description and creation time (trigger) — only status,
   assignee and revision move. Audited: `case.reported`, `case.assigned`, `case.note_added` (never the text), `case.decided`.
 
+**Verification and suspension (V4a D4)**
+- Direct workspace managers request verification with private evidence. Staff decisions are append-only; verified badges come only from a recorded review, never a plan. More-information requests accept further private documents.
+- User suspension is stored separately from workspace status. Actor resolution checks user state on every request, and HTTP middleware blocks suspended users, including workspace selection. Workspace suspension removes only that workspace; other parties retain shared collaboration history marked suspended.
+- Suspension/restoration and staff MFA reset require a five-minute password confirmation in the attribute and service, record immutable GovernanceDecisions and audit entries, and use locks/revisions. Self-suspension, deciding about your own workspace and suspending the last active administrator are refused.
+- MFA reset invalidates the authenticator, hashed recovery codes and security stamp. Existing staff cookies lose powers on their next request because TwoFactorEnabled is re-read. The audit reader never emits raw Details or IP addresses.
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
@@ -222,7 +228,8 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [ ] Backups, restore drill, retention and privacy policy. Encryption at rest for the database volume.
 - [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries.
 - [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today).
-- [ ] Audit-log reader for admins and an export/retention policy (the log can be written but not yet browsed).
+- [x] Audit-log reader — V4a D4: MFA staff can filter by actor, workspace, action and UTC dates; viewing is audited; raw details and IPs are omitted.
+- [ ] Audit export/retention policy — requires the V4b account-export and hosting/retention decisions.
 - [x] Agency publishing grants were replaced by mandates and client assignments (V3 C1). Team grants between brands remain (V1).
 - [ ] Mandate and agency-fee events send no notifications yet (notifications are tied to partnerships). Add workspace-level notifications.
 - [x] Agency-fee dispute flow — V4a D3: either party disputes/escalates; immutable staff resolutions require a reason and accepted proof for paid.
@@ -240,3 +247,5 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
   Add an antivirus/CDR step (e.g. ClamAV sidecar) that quarantines files before they can be downloaded.
 - [ ] Back up the `files` volume together with the database (file records point at blobs by key).
 - [ ] External penetration test before public launch.
+
+V4a scope: open launch checklist items remain deferred to V4b (accounts, SMTP/email delivery, malware scanning, runtime DB permissions, CI and backup drills), or require hosting/privacy decisions (retention, centralized alerts, distributed rate limits, encryption at rest and an external penetration test). Public-image download auditing remains intentionally open pending the scanner and hosting/cache policy.

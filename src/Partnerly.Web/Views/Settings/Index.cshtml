@@ -26,6 +26,7 @@
 }
 else if (Model.Tab == "workspace" && Model.Workspace is { } w)
 {
+    <p><a class="btn secondary" asp-controller="Verification" asp-action="Index">Request workspace verification</a></p>
     <form method="post" asp-action="Workspace" class="panel">
         <h2>@w.Name</h2>
         <label class="check"><input type="checkbox" name="listed" value="true" checked="@w.Listed" /> Public profile: show this workspace in Discover</label>

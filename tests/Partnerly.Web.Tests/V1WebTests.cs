@@ -102,7 +102,7 @@ public sealed class V1MenuAndDemoTests(SeededApp app) : IClassFixture<SeededApp>
         { "maison@partnerly.example", "overview discover campaigns proposals messages collaborations calendar finances reports relationships team access notifications profile settings future" },
         { "lina@partnerly.example", "overview discover campaigns proposals messages collaborations calendar finances reports relationships access notifications profile settings future" },
         { "grain@partnerly.example", "overview clients creators discover campaigns proposals messages collaborations calendar finances team reports notifications profile settings future" },
-        { "admin@partnerly.example", "moderation users disputes agencies" },
+        { "admin@partnerly.example", "moderation users disputes agencies audit" },
     };
 
     [Theory, MemberData(nameof(Menus))]

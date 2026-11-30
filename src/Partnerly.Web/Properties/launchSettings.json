@@ -7,6 +7,16 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
+    },
+    "V4aPreview": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "applicationUrl": "http://127.0.0.1:5085",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__Partnerly": "Host=127.0.0.1;Port=5434;Database=partnerly_v4a_preview;Username=partnerly;Password=local-partnerly",
+        "Files__Root": "App_Data/v4a-preview"
+      }
     }
   }
 }

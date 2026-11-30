@@ -142,8 +142,11 @@ public sealed class CaseService
                 if (m == null || !actor.Has(Permissions.MessageRead)) return null;
                 return new Target(kind, m.SenderId, "Message", m.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), $"Message from {m.Sender} · {m.Title}", m.Sender);
             }
-            case CaseKind.CollaborationReport when Guid.TryParse(subjectId, out var id):
+            case CaseKind.CollaborationReport or CaseKind.CancellationConflict when Guid.TryParse(subjectId, out var id):
             {
+                if (kind == CaseKind.CancellationConflict && !await data.CancellationRequests.AnyAsync(r => r.CollaborationId == id
+                    && (!data.CancellationDecisions.Any(d => d.RequestId == r.Id) || data.CancellationDecisions.Any(d => d.RequestId == r.Id && d.Answer == CancellationAnswer.Declined))))
+                    return null;
                 var c = await CollaborationQueries.VisibleTo(data, ws).AsNoTracking().Where(x => x.Id == id)
                     .Select(x => new { x.Id, x.OwnerId, x.CreatorId, Owner = x.Owner.Name, Creator = x.Creator.Name, x.Proposal.Campaign.Title }).SingleOrDefaultAsync();
                 if (c == null) return null;
