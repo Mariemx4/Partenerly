@@ -112,6 +112,34 @@
   images 404); hidden rates are neither shown nor matched; the contact email is never public. Filter values are validated and
   unknown ones dropped. Saving needs `directory.save`; the return URL after saving is local only.
 
+**Agencies acting for clients (V3)**
+- **Effective permissions** of an agency member acting for a client = the member's agency role ∩ the client's **active,
+  accepted mandate version** ∩ the delegable set; non-owners also need an active **client assignment**. `ActorResolver`
+  re-reads membership, role, mandate status, version dates and assignment on every request; the client scope in the cookie is
+  only a request, never authority. A forged or no-longer-allowed client id answers 404 and is audited (`workspace.scope_denied`).
+- Never delegable: team, settings, subscription, mandates, completion, cancellation, reviews and confirming receipt of money.
+  Team management always uses the member's own agency role (`RequireHomePermission`), so a client's team is never reachable.
+- Records created for a client (campaigns, proposals, messages, results) belong to the **client workspace**; the audit entry
+  records acting workspace, represented workspace, membership and exact mandate version.
+- Revoking or expiring a mandate denies delegated reads and writes on the very next request (HTTP-tested); history,
+  obligations and fee records stay. "Requires approval": an offer the agency prepares stays `client_approval`, invisible to the
+  counterparty, until a direct client member approves it.
+- **No dual representation:** an agency (or one person through two memberships) can never act on both sides of a
+  partnership, a payment or an agency fee — blocked and tested. A client has at most one active agency (unique index).
+- **Team (C4):** assignments only to active mandates of the actor's own agency that it may assign (owners: all; others: their
+  own), else 404; roles above your own cannot be granted; the owner role is never invitable. Invitations may carry client
+  mandates; at acceptance only those still active (and still assignable by the inviter) become assignments.
+- **Agency fees (C5):** payer = client, payee = agency. `agency_fee.manage` to record (visible, usable mandate); only a direct
+  client member with `payment.report` reports; only the agency role's `payment.confirm` confirms/rejects. Amount, currency,
+  parties and terms are fixed by a database trigger; reports and decisions are append-only; a fee is never deleted (only a
+  pending one is cancelled). Commission is never subtracted automatically. Agency fees, creator payments and client budgets
+  are separate totals everywhere.
+- **Finance and reports for agencies** appear only for clients whose mandate grants them **and** whose member role holds
+  `finance.read` / `report.read` (and the assignment for non-owners); other clients never enter a total.
+- **Report CSV export (C6):** POST + antiforgery, exactly the visible rows, every cell quoted and cells starting with
+  `= + - @`, tab or CR prefixed with `'` (formula injection), audited (`reports.exported` with row ids), rate limited
+  (`RateLimiting:ExportsPerUser`, 5/min). Results are labelled self-reported.
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
@@ -119,7 +147,10 @@
   scheduled / rescheduled / answered / cancelled, profile updated, workspace settings changed, password changed, email change
   requested / changed (never the values). V2a adds: agreement created (with deposit/balance), payment reported /
   confirmed, content submitted / reviewed / published, results reported, file uploaded / downloaded, completion confirmed,
-  cancellation requested / answered, review written.
+  cancellation requested / answered, review written. V3 adds: mandate proposed / authorized / declined / revoked, scope
+  switch denied, client details changed, proposal released / refused by client, client assigned / unassigned, agency fee
+  recorded / reported / confirmed / rejected / cancelled, reports exported; delegated actions carry the acting workspace,
+  membership and mandate version.
 - Write-only from the app: `IAuditLog` has only `Record*` methods, and a database trigger rejects UPDATE, DELETE and TRUNCATE.
 
 ## Production deployment (compose.prod.yaml)
@@ -146,7 +177,9 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries.
 - [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today).
 - [ ] Audit-log reader for admins and an export/retention policy (the log can be written but not yet browsed).
-- [ ] Publishing grants (`Grants`) are interim. Replace them with agency mandates and client assignments (V3) before agencies onboard real clients.
+- [x] Agency publishing grants were replaced by mandates and client assignments (V3 C1). Team grants between brands remain (V1).
+- [ ] Mandate and agency-fee events send no notifications yet (notifications are tied to partnerships). Add workspace-level notifications.
+- [ ] Agency fees have no dispute flow (rejection with a reason only); dispute resolution is V4.
 - [x] Notifications are filtered per reader by role (V2b B3); narrow roles see only the kinds they may read.
 - [ ] Email delivery of notifications (preferences are stored, nothing is sent yet).
 - [ ] Other sessions are signed out within the 5-minute stamp interval after a password/email change, not instantly. Lower

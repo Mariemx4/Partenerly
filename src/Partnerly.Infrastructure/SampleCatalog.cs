@@ -23,8 +23,11 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
         string UsageRights, int UsageDays, int DurationDays, OfferItem[] Deliverables);
     private sealed record Message(Guid ProposalId, Guid SenderId, string Body, int HoursAgo);
     private sealed record SeedMeeting(Guid ProposalId, string Subject, int DaysAhead);
+    /// <summary>An agency mandate, created and authorized through <see cref="MandateRules"/> like a real one.</summary>
+    private sealed record MandateSeed(Guid AgencyId, Guid ClientId, string[] Capabilities, bool RequiresApproval, decimal? CommissionPct);
+    private sealed record AssignmentSeed(string Email, Guid AgencyId, Guid ClientId);
     private sealed record Catalog(WorkspaceSeed[] Workspaces, UserSeed[] Users, AdminSeed[] PlatformAdmins,
-        Brief[] Campaigns, Offer[] Proposals, Message[] Messages, SeedMeeting[] Meetings);
+        Brief[] Campaigns, Offer[] Proposals, Message[] Messages, SeedMeeting[] Meetings, MandateSeed[]? Mandates, AssignmentSeed[]? Assignments);
 
     private IPartnerlyData Db => context;
 
@@ -95,6 +98,8 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
             }
         }
 
+        await SeedMandatesAsync(catalog, userIds, now);
+
         // Business fixtures load once, on a database that does not have them yet.
         if (!await Db.Campaigns.AnyAsync(c => c.Id == catalog.Campaigns[0].Id))
         {
@@ -147,5 +152,40 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
             await context.SaveChangesAsync();
         }
         await tx.CommitAsync();
+    }
+
+    /// <summary>
+    /// V3 demo: Grain Collective acts for Maison Bloom and represents Ons Visuals. The agency owner proposes, the client owner
+    /// authorizes (the same rules as the Access page), and the seeded account manager is assigned to Maison Bloom only.
+    /// Idempotent: a pair that already has a mandate, or an existing assignment, is left as it is.
+    /// </summary>
+    private async Task SeedMandatesAsync(Catalog catalog, Dictionary<string, Guid> userIds, DateTime now)
+    {
+        var today = DateOnly.FromDateTime(now);
+        Guid Owner(Guid workspace) => userIds[catalog.Users.First(u => u.Workspace == workspace && u.Role == RoleCatalog.OwnerCode).Email];
+        foreach (var seed in catalog.Mandates ?? [])
+        {
+            if (await Db.Mandates.AnyAsync(m => m.AgencyId == seed.AgencyId && m.ClientId == seed.ClientId)) continue;
+            var agency = await Db.Workspaces.SingleAsync(w => w.Id == seed.AgencyId);
+            var client = await Db.Workspaces.SingleAsync(w => w.Id == seed.ClientId);
+            var mandate = MandateRules.Invite(agency, client, Owner(agency.Id), now);
+            var version = MandateRules.Version(mandate.Id, 1, new MandateTerms(seed.Capabilities, seed.RequiresApproval, seed.CommissionPct, null, today, null,
+                "Demo terms."), Owner(agency.Id), today, now);
+            Db.Mandates.Add(mandate);
+            Db.MandateVersions.Add(version);
+            await context.SaveChangesAsync();
+            Db.MandateDecisions.Add(MandateRules.Answer(mandate, version, 1, false, client.Id, Owner(client.Id), MandateAnswer.Accepted, true, now));
+            await context.SaveChangesAsync();
+        }
+        foreach (var seed in catalog.Assignments ?? [])
+        {
+            var userId = userIds[seed.Email];
+            var membership = await Db.Memberships.SingleAsync(m => m.UserId == userId && m.WorkspaceId == seed.AgencyId && m.Status == MembershipStatus.Active);
+            var mandate = await Db.Mandates.SingleAsync(m => m.AgencyId == seed.AgencyId && m.ClientId == seed.ClientId && m.Status == MandateStatus.Active);
+            if (await Db.ClientAssignments.AnyAsync(a => a.MembershipId == membership.Id && a.MandateId == mandate.Id)) continue;
+            Db.ClientAssignments.Add(new ClientAssignment
+                { MembershipId = membership.Id, MandateId = mandate.Id, AgencyId = seed.AgencyId, AssignedByUserId = Owner(seed.AgencyId), AssignedUtc = now });
+        }
+        await context.SaveChangesAsync();
     }
 }

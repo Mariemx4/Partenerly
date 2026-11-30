@@ -29,8 +29,8 @@ ASP.NET Core Identity. There is no SPA and no separate backend. The web pages an
   The last active owner of a workspace cannot be removed or demoted (checked under a row lock).
 - **Platform admins** (`PlatformAdmins`: admin / moderator) are separate from workspace roles and are never granted through
   registration. `dotnet Partnerly.Web.dll grant-moderator <email>` writes there.
-- **Publishing grants** (`Grants`, Team / Agency) let another workspace publish briefs owned by yours. They are managed with
-  `mandate.manage`. Full agency mandates from the planned model arrive in V3.
+- **Publishing grants** (`Grants`, Team) let another brand workspace publish briefs owned by yours, managed with
+  `mandate.manage`. Agency grants became mandates in V3 (see below).
 
 Migration `20261127104450_WorkspacesAndMemberships` renamed `Profiles` to `Workspaces` in place, keeping every id. It
 created an active owner membership for each former profile owner and moved Identity "Moderator" role holders into `PlatformAdmins`.
@@ -133,6 +133,29 @@ Collaboration (id = proposal id) ──< Agreement (→ exact OfferVersion, immu
   `PortfolioItems`, `RateCardItems` (creators; public only with `ShowRates`), avatar/cover file ids on `Workspaces`,
   `SavedProfiles` (workspace shortlist, attributed to the user), `UserPreferences` (per user; email choices stored, not sent).
 
+## Agencies acting for clients (V3)
+
+- **Mandates.** `Mandates` (agency, client, status, active version, revision) ──< `MandateVersions` (immutable terms:
+  requires-approval, commission %, service fee, dates, note) ──< `MandatePermissions` (codes) and `MandateDecisions` (the
+  client's immutable answer, key = version). New terms are a new version; the accepted one stays in force until the client
+  answers. Revocation keeps every row.
+- **Acting.** The cookie carries an optional client scope. `ActorResolver.ResolveAsync(user, agency, client)` rebuilds the
+  actor as the client: `WorkspaceId` = client, `Permissions` = role ∩ mandate ∩ delegable, `Delegation` = agency, mandate,
+  version, requires-approval and the member's own permissions (`Home*` members: `HomeWorkspaceId`, `HomePermissions`,
+  `HasHome`). Services keep using `actor.Workspace`, so delegated work follows the same checks; agency-only features
+  (Team, Finances, Clients, Creators) use the `Home*` view.
+- **Team.** `ClientAssignments` (membership + mandate, active flag) decide which clients a non-owner may act for;
+  `InvitationMandates` carry client mandates in a team invitation. The Team page's permission model is computed from
+  `RoleCatalog.Functions`.
+- **Agency fees.** `AgencyFees` (client pays agency, per mandate and version; amount fixed by trigger) ──< `AgencyFeeReports`
+  ──< `AgencyFeeDecisions` (append-only), the same report → confirm/reject flow as V2b payments. `AgencyService.FinancesAsync`
+  composes the agency Finances page: fees, the clients' creator payments and planning budgets, each read through the
+  resolver as the client.
+- **Reports.** `ReportService` adds up the latest self-reported results per collaboration; agencies get one view across the
+  clients whose mandate grants reports; CSV export goes through `Csv` (formula-safe).
+- **Clients / Creators.** `ClientDetails` (agency-side notes: contact, account manager, planning budget and fee) and
+  `CreatorNetwork` (a shortlist that grants nothing).
+
 ## API
 
 `/api/v1` is reserved for the public API. The only endpoint today is `GET /api/v1/workspaces/me` (cookie auth). It calls
@@ -169,7 +192,7 @@ See [security.md](security.md) for the threat model, controls and the pre-launch
 | --- | --- |
 | `tests/Partnerly.Domain.Tests` | Proposal stage machine, invitation and role rules (no database) |
 | `tests/Partnerly.Application.Tests` | Services against a throwaway PostgreSQL database: allowed/denied case per permission, side checks, races (simultaneous accepts/reviews/answers), append-only triggers, file validation, security fixes, audit, legacy-data migrations (Up → Down → Up), role seed |
-| `tests/Partnerly.Web.Tests` | The real app on an in-memory server: controller conventions, HTTP auth behaviour, web/API parity, headers, HTTPS/HSTS, rate limits (incl. uploads), lockout, Production fail-fast, seed accounts, sessions, file upload/download headers, the V2a end-to-end partnership flow, the V2b payment flow (report → reject → report → confirm → completion) and meeting flow (invite → accept → reschedule → re-accept), password and email change, profile images, Discover filters |
+| `tests/Partnerly.Web.Tests` | The real app on an in-memory server: controller conventions, HTTP auth behaviour, web/API parity, headers, HTTPS/HSTS, rate limits (incl. uploads), lockout, Production fail-fast, seed accounts, sessions, file upload/download headers, the V2a end-to-end partnership flow, the V2b payment flow (report → reject → report → confirm → completion) and meeting flow (invite → accept → reschedule → re-accept), password and email change, profile images, Discover filters, the V3 end-to-end agency flow (new terms → authorize → offer awaiting client approval → sent → accepted → agency fee reported and confirmed → revocation → 404 on the next request), scope forging, Team, agency Finances, Reports and CSV export |
 
 The database tests need the compose PostgreSQL (`docker compose up -d db`). Point them elsewhere with
 `PARTNERLY_TEST_POSTGRES`. Each test class creates and drops its own database.
@@ -186,5 +209,8 @@ the initial proposal id; reviews of submissions are separate rows instead of a s
 dispute resolutions are separate immutable rows (not a status column on the report); follower counts live on the social
 account (no `audience_snapshots` history); categories are a fixed list in code (no `categories` table); invoice previews are
 computed (no `invoice_records`); notifications are addressed to a workspace and filtered per reader (not one row per user).
-Mandates, client assignments, agency fees, moderation cases and subscriptions are later versions (V3–V4).
+V3 adds mandates with versions, permissions and decisions, client assignments, invitation mandates, client details, the
+creator network and agency fees with reports and decisions. Differences from the draft: a mandate's terms are immutable
+versions (no editable terms row); agency fees are their own tables (not payment obligations of a collaboration) and have no
+dispute flow; report totals are computed (no `report_snapshots`). Moderation cases and subscriptions are V4.
 `docs/design/Partnerly-Responsive.html` is the approved visual design.

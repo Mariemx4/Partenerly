@@ -78,6 +78,12 @@
       "Role": "owner"
     },
     {
+      "Id": "10370000-0000-4000-8000-0000000000b1",
+      "Email": "sarah@partnerly.example",
+      "Workspace": "10370000-0000-4000-8000-000000000004",
+      "Role": "account_manager"
+    },
+    {
       "Id": "10370000-0000-4000-8000-0000000000a1",
       "Email": "admin@partnerly.example",
       "Workspace": null,
@@ -129,8 +135,18 @@
       "UsageDays": 90,
       "DurationDays": 21,
       "Deliverables": [
-        { "Type": "Reel", "Platform": "Instagram", "Quantity": 1, "DueInDays": 14 },
-        { "Type": "Photo set", "Platform": "Instagram", "Quantity": 6, "DueInDays": 10 }
+        {
+          "Type": "Reel",
+          "Platform": "Instagram",
+          "Quantity": 1,
+          "DueInDays": 14
+        },
+        {
+          "Type": "Photo set",
+          "Platform": "Instagram",
+          "Quantity": 6,
+          "DueInDays": 10
+        }
       ]
     }
   ],
@@ -153,6 +169,38 @@
       "ProposalId": "10370000-0000-4000-8000-000000000009",
       "Subject": "Winter skincare · first creative review",
       "DaysAhead": 4
+    }
+  ],
+  "Mandates": [
+    {
+      "AgencyId": "10370000-0000-4000-8000-000000000004",
+      "ClientId": "10370000-0000-4000-8000-000000000001",
+      "Capabilities": [
+        "campaigns",
+        "proposals",
+        "messages"
+      ],
+      "RequiresApproval": true,
+      "CommissionPct": null
+    },
+    {
+      "AgencyId": "10370000-0000-4000-8000-000000000004",
+      "ClientId": "10370000-0000-4000-8000-000000000005",
+      "Capabilities": [
+        "proposals",
+        "messages",
+        "calendar",
+        "reports"
+      ],
+      "RequiresApproval": true,
+      "CommissionPct": 15
+    }
+  ],
+  "Assignments": [
+    {
+      "Email": "sarah@partnerly.example",
+      "AgencyId": "10370000-0000-4000-8000-000000000004",
+      "ClientId": "10370000-0000-4000-8000-000000000001"
     }
   ]
 }
