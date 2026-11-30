@@ -20,6 +20,8 @@ public static class AuditActions
     public const string MandateDeclined = "mandate.declined";
     public const string MandateRevoked = "mandate.revoked";
     public const string ClientDetailsChanged = "client.details_changed";
+    public const string ClientAssigned = "client.assigned";
+    public const string ClientUnassigned = "client.unassigned";
     public const string ProposalCountered = "proposal.countered";
     public const string ProposalStageChanged = "proposal.stage_changed";
     public const string AgreementCreated = "agreement.created";

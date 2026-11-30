@@ -49,6 +49,22 @@
       "port": 5083
     },
     {
+      "name": "partnerly-v3",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/Partnerly.Web",
+        "--launch-profile",
+        "Partnerly",
+        "--no-build",
+        "--urls",
+        "http://127.0.0.1:5084",
+        "--ConnectionStrings:Partnerly=Host=127.0.0.1;Port=5434;Database=partnerly_v3;Username=partnerly;Password=local-partnerly"
+      ],
+      "port": 5084
+    },
+    {
       "name": "prototype",
       "runtimeExecutable": "python",
       "runtimeArgs": [

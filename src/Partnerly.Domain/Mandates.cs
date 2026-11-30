@@ -252,3 +252,13 @@ public static class MandateRules
         m.Revoke(userId, nowUtc);
     }
 }
+
+/// <summary>
+/// A client mandate an agency invitation carries. On acceptance only the mandates that are still active become
+/// <see cref="ClientAssignment"/> rows. Key = invitation + mandate.
+/// </summary>
+public sealed class InvitationMandate
+{
+    public Guid InvitationId { get; init; }
+    public Guid MandateId { get; init; }
+}

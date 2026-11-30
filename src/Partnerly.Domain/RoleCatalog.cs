@@ -75,5 +75,31 @@ public static class RoleCatalog
             ["directory.read", "directory.save", "campaign.read", "proposal.read", "collaboration.read", "message.read", "message.send", "calendar.read", "calendar.manage", "report.read", "file.share", "case.report", "application.send", "proposal.send", "content.submit", "report.submit", "finance.read", "payment.report", "payment.confirm", "workspace.manage", "team.invite", "team.manage", "subscription.manage", "mandate.manage", "proposal.accept", "collaboration.complete", "collaboration.cancel", "review.write"]),
     ];
 
+    /// <summary>
+    /// A row of the Team page's "Permission model": a function, the permission that lets a role read it and the ones that
+    /// let it act. The table is computed from <see cref="Roles"/>, so it always shows what the roles really grant.
+    /// </summary>
+    public sealed record FunctionDefinition(string Label, string? ViewCode, string[] ActCodes, WorkspaceType? Only = null);
+
+    public static readonly FunctionDefinition[] Functions =
+    [
+        new("Campaigns", "campaign.read", ["campaign.create", "campaign.update", "application.send"]),
+        new("Proposals", "proposal.read", ["proposal.send", "proposal.accept"]),
+        new("Messages", "message.read", ["message.send"]),
+        new("Deliverables", "collaboration.read", ["deliverable.manage", "content.submit", "content.approve"]),
+        new("Calendar", "calendar.read", ["calendar.manage"]),
+        new("Reports", "report.read", ["report.submit"]),
+        new("Finance", "finance.read", ["payment.report", "payment.confirm", "agency_fee.manage"]),
+        new("Client assignments", null, ["client.assign"], WorkspaceType.Agency),
+        new("Team", null, ["team.invite", "team.manage"]),
+    ];
+
+    public enum Access { None, View, Yes }
+
+    /// <summary>What a role may do with a function: act ("Yes"), only read ("View") or nothing.</summary>
+    public static Access Grants(RoleDefinition role, FunctionDefinition function) =>
+        function.ActCodes.Any(role.Permissions.Contains) ? Access.Yes
+        : function.ViewCode != null && role.Permissions.Contains(function.ViewCode) ? Access.View : Access.None;
+
     public static RoleDefinition Owner(WorkspaceType type) => Roles.Single(r => r.WorkspaceType == type && r.Code == OwnerCode);
 }

@@ -4,8 +4,9 @@ using Partnerly.Domain;
 namespace Partnerly.Web.Navigation;
 
 /// <summary>One destination in the signed-in frame. <see cref="Permission"/> null means "any active membership".</summary>
+/// <see cref="Home"/>: checked against the member's own role (team management), not the client scope's permissions.
 public sealed record NavItem(string Key, string Label, string Controller, string Action, string Icon, string? Permission,
-    bool MobileOnly = false)
+    bool MobileOnly = false, bool Home = false)
 {
     // Controllers that hold several menu destinations: only the exact action is "current" there.
     private static readonly HashSet<string> Shared = new(StringComparer.OrdinalIgnoreCase) { "Workspace", "Records", "Soon" };
@@ -38,7 +39,7 @@ public static class Menu
     private static NavItem Calendar => new("calendar", "Calendar", "Records", "Calendar", "calendar", Permissions.CalendarRead);
     private static NavItem Finances(string label) => new("finances", label, "Records", "Finance", "finances", Permissions.FinanceRead);
     private static NavItem Relationships => new("relationships", "Relationships", "Relationships", "Index", "relationships", Permissions.CollaborationRead);
-    private static NavItem Team => new("team", "Team", "Members", "Index", "team", Permissions.TeamInvite);
+    private static NavItem Team => new("team", "Team", "Members", "Index", "team", Permissions.TeamInvite, Home: true);
     private static NavItem Access(string label) => new("access", label, "Access", "Index", "access", Permissions.MandateManage);
     private static NavItem Clients => new("clients", "Clients", "Clients", "Index", "client", null);
     private static NavItem Creators => new("creators", "Creators", "Creators", "Index", "team", null);
@@ -97,7 +98,7 @@ public static class Menu
     {
         null => actor.HasWorkspace,
         PlatformPermission => actor.IsModerator,
-        var code => actor.Has(code)
+        var code => item.Home ? actor.HasHome(code) : actor.Has(code)
     };
 
     /// <summary>The bottom tab bar of the prototype (rspDecorate): task destinations per workspace type and role.</summary>

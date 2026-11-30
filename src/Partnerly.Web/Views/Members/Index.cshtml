@@ -1,50 +1,106 @@
+@* The prototype's teamPage(): members, role, assigned clients (agency), status, "Manage"; then the Permission model. *@
 @model TeamPage
-@{ ViewData["Title"] = "Team"; ViewData["Nav"] = "team"; }
-<page-head title="Your team." lead="@($"Individual logins and roles for {Model.WorkspaceName}.")">
+@{
+    ViewData["Title"] = "Team"; ViewData["Nav"] = "team";
+    var agency = Model.IsAgency;
+}
+<page-head title="Your team." lead="@(agency ? "Individual logins, organization roles and client assignments." : $"Individual logins and roles for {Model.WorkspaceName}.")">
     @if (Model.CanInvite && Model.InvitableRoles.Count > 0)
     {
         <ui-dialog label="+ Invite member" title="Invite member" button="">
             <form method="post" asp-action="Invite">
                 <label>Email<input name="Email" type="email" maxlength="254" required autocomplete="off" /></label>
                 <label>Role<select name="RoleId">@foreach (var r in Model.InvitableRoles) { <option value="@r.Id">@r.Name</option> }</select></label>
+                @if (Model.CanAssign && Model.AssignableClients.Count > 0)
+                {
+                    <fieldset><legend>Assigned clients</legend><div class="row">
+                        @foreach (var c in Model.AssignableClients) { <label class="check"><input type="checkbox" name="Clients" value="@c.MandateId" /> @c.Name</label> }
+                    </div></fieldset>
+                    <p><small>Only clients whose access is still active when the invitation is accepted are assigned.</small></p>
+                }
                 <button class="btn" type="submit">Send invitation</button>
             </form>
         </ui-dialog>
     }
 </page-head>
 <div class="table"><table>
-    <thead><tr><th>Member</th><th>Role</th><th>Since</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+    <thead><tr><th>Member</th><th>Role</th><th>@(agency ? "Assigned clients" : "Since")</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>
     @foreach (var m in Model.Members)
     {
         <tr>
             <td data-label="Member"><b>@m.Email</b>@if (m.IsYou) { <small> (you)</small> }</td>
             <td data-label="Role">@m.RoleName</td>
-            <td data-label="Since">@Fmt.Date(m.JoinedUtc)</td>
+            @if (agency)
+            {
+                <td data-label="Assigned clients">@(m.IsOwner ? "All clients" : m.Clients.Count == 0 ? "—" : string.Join(", ", m.Clients.Select(c => c.Name)))</td>
+            }
+            else { <td data-label="Since">@Fmt.Date(m.JoinedUtc)</td> }
+            <td data-label="Status"><status-chip value="Active" /></td>
             <td data-label="">
-                @if (Model.CanManage)
+                @if (m.CanManage)
                 {
-                    <div class="row">
-                        <form method="post" asp-action="ChangeRole" class="row"><input type="hidden" name="membershipId" value="@m.MembershipId" />
-                            <select name="roleId" aria-label="@($"Role for {m.Email}")">@foreach (var r in Model.AssignableRoles) { <option value="@r.Id" selected="@(r.Id == m.RoleId)">@r.Name</option> }</select>
-                            <button class="btn secondary" type="submit">Change role</button></form>
-                        <form method="post" asp-action="Revoke"><input type="hidden" name="membershipId" value="@m.MembershipId" /><button class="btn danger" type="submit">Remove</button></form>
-                    </div>
+                    <ui-dialog label="Manage" title="@($"Manage member · {m.Email}")" button="secondary">
+                        @if (Model.CanManage)
+                        {
+                            <form method="post" asp-action="ChangeRole"><input type="hidden" name="membershipId" value="@m.MembershipId" />
+                                <label>Role<select name="roleId">@foreach (var r in Model.AssignableRoles) { <option value="@r.Id" selected="@(r.Id == m.RoleId)">@r.Name</option> }</select></label>
+                                <button class="btn" type="submit">Save role</button></form>
+                        }
+                        @if (Model.CanAssign)
+                        {
+                            <div class="gap"></div>
+                            <form method="post" asp-action="Assign"><input type="hidden" name="membershipId" value="@m.MembershipId" />
+                                <fieldset><legend>Assigned clients</legend><div class="row">
+                                    @foreach (var c in Model.AssignableClients)
+                                    {
+                                        <label class="check"><input type="checkbox" name="clients" value="@c.MandateId" checked="@m.Clients.Any(x => x.MandateId == c.MandateId)" /> @c.Name</label>
+                                    }
+                                    @if (Model.AssignableClients.Count == 0) { <small>No active client mandate yet.</small> }
+                                </div></fieldset>
+                                <p><small>Removing a client ends this member's access to it on their next request.</small></p>
+                                <button class="btn" type="submit">Save assignments</button></form>
+                        }
+                        @if (Model.CanManage)
+                        {
+                            <div class="gap"></div>
+                            <form method="post" asp-action="Revoke"><input type="hidden" name="membershipId" value="@m.MembershipId" />
+                                <button class="btn danger" type="submit">Remove from team</button></form>
+                        }
+                    </ui-dialog>
+                }
+            </td>
+        </tr>
+    }
+    @foreach (var i in Model.Invitations)
+    {
+        <tr>
+            <td data-label="Member"><b>@i.Email.ToLowerInvariant()</b><br /><small>Expires @Fmt.DateTime(i.ExpiresUtc)</small></td>
+            <td data-label="Role">@i.RoleName</td>
+            @if (agency) { <td data-label="Assigned clients">@(i.Clients.Count == 0 ? "—" : string.Join(", ", i.Clients.Select(c => c.Name)))</td> }
+            else { <td data-label="Since">—</td> }
+            <td data-label="Status"><status-chip value="Invitation pending" /></td>
+            <td data-label="">
+                @if (Model.CanInvite)
+                {
+                    <form method="post" asp-action="Withdraw"><input type="hidden" name="invitationId" value="@i.Id" /><button class="btn secondary" type="submit">Withdraw</button></form>
                 }
             </td>
         </tr>
     }
     </tbody>
 </table></div>
-@if (Model.Invitations.Count > 0)
-{
-    <div class="gap"></div>
-    <h2>Pending invitations</h2>
-    @foreach (var i in Model.Invitations)
+<div class="gap"></div>
+<h2>Permission model</h2>
+<div class="table"><table>
+    <thead><tr><th>Function</th>@foreach (var r in Model.Model.Roles) { <th>@r</th> }</tr></thead>
+    <tbody>
+    @foreach (var row in Model.Model.Rows)
     {
-        <line-row name="@i.Email.ToLowerInvariant()" detail="@($"{i.RoleName} · expires {Fmt.DateTime(i.ExpiresUtc)}")">
-            <status-chip value="Pending" />
-            <form method="post" asp-action="Withdraw"><input type="hidden" name="invitationId" value="@i.Id" /><button class="btn secondary" type="submit">Withdraw</button></form>
-        </line-row>
+        <tr><td data-label="Function"><b>@row.Function</b></td>
+            @for (var k = 0; k < row.Cells.Count; k++) { <td data-label="@Model.Model.Roles[k]">@row.Cells[k]</td> }
+        </tr>
     }
-}
+    </tbody>
+</table></div>
+@if (agency) { <p><small>Acting for a client also needs that client's mandate: a member never gets more than both allow.</small></p> }

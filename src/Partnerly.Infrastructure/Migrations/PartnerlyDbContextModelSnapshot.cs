@@ -825,6 +825,21 @@ namespace Partnerly.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.InvitationMandate", b =>
+                {
+                    b.Property<Guid>("InvitationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MandateId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("InvitationId", "MandateId");
+
+                    b.HasIndex("MandateId");
+
+                    b.ToTable("InvitationMandates", (string)null);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Mandate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3833,6 +3848,21 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Role");
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.InvitationMandate", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Invitation", null)
+                        .WithMany()
+                        .HasForeignKey("InvitationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Mandate", null)
+                        .WithMany()
+                        .HasForeignKey("MandateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Partnerly.Domain.Mandate", b =>

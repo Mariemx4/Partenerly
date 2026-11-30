@@ -144,4 +144,6 @@ public sealed class InviteMemberForm
 {
     [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = "";
     [Required] public Guid RoleId { get; set; }
+    /// <summary>Agencies: client mandates to assign on acceptance. Re-validated by TeamService.</summary>
+    public List<Guid> Clients { get; set; } = [];
 }

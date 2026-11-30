@@ -27,6 +27,7 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<MandatePermission> IPartnerlyData.MandatePermissions => Set<MandatePermission>();
     DbSet<MandateDecision> IPartnerlyData.MandateDecisions => Set<MandateDecision>();
     DbSet<ClientAssignment> IPartnerlyData.ClientAssignments => Set<ClientAssignment>();
+    DbSet<InvitationMandate> IPartnerlyData.InvitationMandates => Set<InvitationMandate>();
     DbSet<ClientDetails> IPartnerlyData.ClientDetails => Set<ClientDetails>();
     DbSet<CreatorNetworkEntry> IPartnerlyData.CreatorNetwork => Set<CreatorNetworkEntry>();
     DbSet<OfferVersion> IPartnerlyData.OfferVersions => Set<OfferVersion>();
@@ -170,6 +171,13 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             a.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AgencyId).OnDelete(DeleteBehavior.Restrict);
             a.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
             a.HasIndex(x => new { x.MandateId, x.Active });
+        });
+        model.Entity<InvitationMandate>(i =>
+        {
+            i.ToTable("InvitationMandates");
+            i.HasKey(x => new { x.InvitationId, x.MandateId });
+            i.HasOne<Invitation>().WithMany().HasForeignKey(x => x.InvitationId);
+            i.HasOne<Mandate>().WithMany().HasForeignKey(x => x.MandateId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<OfferApproval>(a =>
         {

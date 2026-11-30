@@ -8,18 +8,21 @@ using Partnerly.Web.Services;
 
 namespace Partnerly.Web.Controllers;
 
-/// <summary>Team members of the current workspace. Plain forms; the V1/V3 team UI replaces the views.</summary>
+/// <summary>
+/// The Team page of the member's own workspace (prototype teamPage). Home permissions: an agency member acting for a client
+/// still manages the agency team with the agency role, never the client's team.
+/// </summary>
 public sealed class MembersController(TeamService team, IAccountMail mail, EmailRateLimiter emailLimits) : PartnerlyController
 {
-    [RequirePermission(Permissions.TeamInvite)]
+    [RequireHomePermission(Permissions.TeamInvite)]
     public async Task<IActionResult> Index() => Show(await team.GetAsync(Actor), View);
 
-    [HttpPost, RequirePermission(Permissions.TeamInvite), EnableRateLimiting(RateLimits.Invitations)]
+    [HttpPost, RequireHomePermission(Permissions.TeamInvite), EnableRateLimiting(RateLimits.Invitations)]
     public async Task<IActionResult> Invite(InviteMemberForm form)
     {
         if (!ModelState.IsValid) return After(Result.Invalid("Enter a valid email address and role."), Back);
         if (!emailLimits.TryAcquire("invite", form.Email)) return StatusCode(StatusCodes.Status429TooManyRequests);
-        var result = await team.InviteAsync(Actor, new InviteMemberRequest(form.Email, form.RoleId));
+        var result = await team.InviteAsync(Actor, new InviteMemberRequest(form.Email, form.RoleId, form.Clients));
         if (result.Succeeded)
             await mail.SendAsync(result.Value!.Email, "You are invited to a Partnerly workspace",
                 "Sign in with this email address, then open the link within 7 days to join.",
@@ -27,14 +30,18 @@ public sealed class MembersController(TeamService team, IAccountMail mail, Email
         return After(result, _ => Back(), Back);
     }
 
-    [HttpPost, RequirePermission(Permissions.TeamManage)]
+    [HttpPost, RequireHomePermission(Permissions.TeamManage)]
     public async Task<IActionResult> ChangeRole(Guid membershipId, Guid roleId) =>
         After(await team.ChangeRoleAsync(Actor, membershipId, roleId), Back);
 
-    [HttpPost, RequirePermission(Permissions.TeamManage)]
+    [HttpPost, RequireHomePermission(Permissions.ClientAssign)]
+    public async Task<IActionResult> Assign(Guid membershipId, List<Guid> clients) =>
+        After(await team.SetAssignmentsAsync(Actor, membershipId, clients), Back);
+
+    [HttpPost, RequireHomePermission(Permissions.TeamManage)]
     public async Task<IActionResult> Revoke(Guid membershipId) => After(await team.RevokeAsync(Actor, membershipId), Back);
 
-    [HttpPost, RequirePermission(Permissions.TeamInvite)]
+    [HttpPost, RequireHomePermission(Permissions.TeamInvite)]
     public async Task<IActionResult> Withdraw(Guid invitationId) => After(await team.RevokeInvitationAsync(Actor, invitationId), Back);
 
     private IActionResult Back() => RedirectToAction(nameof(Index));
