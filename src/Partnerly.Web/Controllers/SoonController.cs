@@ -26,9 +26,6 @@ public sealed class SoonController : PartnerlyController
     ]));
 
     [HttpGet, RequirePermission(Permissions.ClientAssign)]
-    public IActionResult Clients() => Page("clients", new("Clients.", "Client workspaces, mandates and delegated permissions.", "V3"));
-
-    [HttpGet, RequirePermission(Permissions.ClientAssign)]
     public IActionResult Creators() => Page("creators", new("Creators.", "Represented creators and representation terms.", "V3"));
 
     [HttpGet, RequirePermission(Permissions.ReportRead)]

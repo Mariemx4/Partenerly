@@ -1,0 +1,42 @@
+@* The prototype's Clients page: client cards with status and permissions, "+ Invite client" for owners. *@
+@model AgencyClientsPage
+@{ ViewData["Title"] = "Clients"; }
+<page-head title="Clients." lead="Manage independent client relationships. You act only within what each client authorizes.">
+    @if (Model.CanInvite)
+    {
+        <ui-dialog label="+ Invite client" title="Invite a client" button="">
+            <form method="post" asp-action="Invite">
+                <label>Client email (an owner's sign-in or the workspace contact email)<input name="email" type="email" maxlength="254" required /></label>
+                <partial name="_MandateFields" model="new MandateFieldsView(null, false)" />
+                <button class="btn" type="submit">Send invitation</button>
+            </form>
+        </ui-dialog>
+    }
+</page-head>
+@if (Model.Mandates.Count == 0)
+{
+    <empty-state text="@(Model.CanInvite ? "Invite a brand or creator to authorize your agency." : "No client is assigned to you yet.")" />
+}
+<div class="grid">
+@foreach (var m in Model.Mandates)
+{
+    var v = m.Current;
+    <article class="panel">
+        <div class="row"><avatar name="@m.ClientName" /><div><b>@m.ClientName</b><p>@(m.ClientType == WorkspaceType.Creator ? "Represented creator" : "Brand client")</p></div></div>
+        <status-chip value="@m.StatusLabel" />
+        @if (v != null) { <p><small>@(v.CapabilityLabels.Count == 0 ? "No permissions" : string.Join(" · ", v.CapabilityLabels))</small></p> }
+        @if (m.Pending != null && m.Active != null) { <p><small>Change to version @m.Pending.VersionNo waiting for the client.</small></p> }
+        @if (m.CanRequestChanges && m.Active != null)
+        {
+            <ui-dialog label="Request changes" title="@($"Request permissions · {m.ClientName}")">
+                <form method="post" asp-action="RequestChanges" asp-route-id="@m.Id">
+                    <input type="hidden" name="revision" value="@m.Revision" />
+                    <partial name="_MandateFields" model="new MandateFieldsView(m.Active, m.ClientType == WorkspaceType.Creator)" />
+                    <p><small>The current terms stay in force until the client authorizes the new version.</small></p>
+                    <button class="btn" type="submit">Request changes</button>
+                </form>
+            </ui-dialog>
+        }
+    </article>
+}
+</div>

@@ -8,13 +8,13 @@ public sealed class SecurityFixTests(World w) : IClassFixture<World>
     [Fact]
     public async Task Publishing_invite_returns_the_same_message_whether_or_not_the_email_exists()
     {
-        var existing = await w.Call<AccessService, Result>(s => s.InviteAsync(w.Brand, w.AgencyEmail, GrantKind.Agency));
-        var unknown = await w.Call<AccessService, Result>(s => s.InviteAsync(w.Brand, "nobody@example.test", GrantKind.Agency));
-        var wrongKind = await w.Call<AccessService, Result>(s => s.InviteAsync(w.Outsider, w.Creator.UserId + "@example.test", GrantKind.Agency));
+        var existing = await w.Call<AccessService, Result>(s => s.InviteAsync(w.Brand, w.AgencyEmail, GrantKind.Team));
+        var unknown = await w.Call<AccessService, Result>(s => s.InviteAsync(w.Brand, "nobody@example.test", GrantKind.Team));
+        var wrongKind = await w.Call<AccessService, Result>(s => s.InviteAsync(w.Outsider, w.Creator.UserId + "@example.test", GrantKind.Team));
         Assert.Equal((ResultStatus.Ok, AccessService.InviteMessage), (existing.Status, existing.Message));
         Assert.Equal((ResultStatus.Ok, AccessService.InviteMessage), (unknown.Status, unknown.Message));
         Assert.Equal((ResultStatus.Ok, AccessService.InviteMessage), (wrongKind.Status, wrongKind.Message));
-        var repeat = await w.Call<AccessService, Result>(s => s.InviteAsync(w.Brand, w.AgencyEmail, GrantKind.Agency));
+        var repeat = await w.Call<AccessService, Result>(s => s.InviteAsync(w.Brand, w.AgencyEmail, GrantKind.Team));
         Assert.Equal((ResultStatus.Ok, AccessService.InviteMessage), (repeat.Status, repeat.Message));
     }
 

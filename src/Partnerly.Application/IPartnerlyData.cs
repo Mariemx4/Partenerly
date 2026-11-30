@@ -26,6 +26,11 @@ internal interface IPartnerlyData
     DbSet<Invitation> Invitations { get; }
     DbSet<PlatformAdmin> PlatformAdmins { get; }
     DbSet<CampaignGrant> Grants { get; }
+    DbSet<Mandate> Mandates { get; }
+    DbSet<MandateVersion> MandateVersions { get; }
+    DbSet<MandatePermission> MandatePermissions { get; }
+    DbSet<MandateDecision> MandateDecisions { get; }
+    DbSet<ClientAssignment> ClientAssignments { get; }
     DbSet<OfferVersion> OfferVersions { get; }
     DbSet<OfferDeliverable> OfferDeliverables { get; }
     DbSet<Collaboration> Collaborations { get; }

@@ -19,17 +19,19 @@ public sealed class World : IAsyncLifetime
     public ActorContext Agency { get; private set; } = null!;
     public ActorContext Outsider { get; private set; } = null!;
     public string AgencyEmail { get; } = $"agency{Guid.NewGuid():N}@example.test";
+    public string BrandEmail { get; } = $"b{Guid.NewGuid():N}@example.test";
+    public string CreatorEmail { get; } = $"c{Guid.NewGuid():N}@example.test";
 
     public async Task InitializeAsync()
     {
         await Db.InitializeAsync();
-        var (brandUser, brand) = await Db.CreateOwnerAsync($"b{Guid.NewGuid():N}@example.test", WorkspaceType.Brand, "Maison Test");
+        var (brandUser, brand) = await Db.CreateOwnerAsync(BrandEmail, WorkspaceType.Brand, "Maison Test");
         Brand = await Db.ActorAsync(brandUser, brand);
         BrandViewer = await Staff(brand, "viewer");
         BrandFinance = await Staff(brand, "finance");
         BrandMarketing = await Staff(brand, "marketing_manager");
         BrandContent = await Staff(brand, "content_manager");
-        var (creatorUser, creator) = await Db.CreateOwnerAsync($"c{Guid.NewGuid():N}@example.test", WorkspaceType.Creator, "Lina Test");
+        var (creatorUser, creator) = await Db.CreateOwnerAsync(CreatorEmail, WorkspaceType.Creator, "Lina Test");
         Creator = await Db.ActorAsync(creatorUser, creator);
         var (agencyUser, agency) = await Db.CreateOwnerAsync(AgencyEmail, WorkspaceType.Agency, "Grain Test");
         Agency = await Db.ActorAsync(agencyUser, agency);

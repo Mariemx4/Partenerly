@@ -107,11 +107,15 @@ public sealed class CampaignService
             .OrderBy(c => c.Deadline), actor.Workspace, today).ToListAsync();
     }
 
-    /// <summary>Publishing for a client needs campaign.create here and an accepted grant from that client.</summary>
+    /// <summary>
+    /// Publishing for another workspace needs campaign.create here and an accepted team grant from it. Agencies work for a
+    /// client through the client scope (the campaign is then created with the client as owner) instead.
+    /// </summary>
     public async Task<Result<PublishContext>> PrepareAsync(ActorContext actor, Guid? client)
     {
         if (!actor.Has(Permissions.CampaignCreate)) return Result.Forbidden();
         if (client == null) return new PublishContext(null, null);
+        if (!actor.IsDirect) return Result.Forbidden("This workspace has no active publishing access for that client.");
         var name = await data.Grants.Where(g => g.OwnerId == client && g.DelegateId == actor.WorkspaceId && g.Accepted
                 && g.Owner.Status == WorkspaceStatus.Active)
             .Select(g => g.Owner.Name).SingleOrDefaultAsync();

@@ -14,6 +14,10 @@ public static class AuditActions
     public const string GrantCreated = "grant.created";
     public const string GrantAccepted = "grant.accepted";
     public const string GrantRemoved = "grant.removed";
+    public const string MandateProposed = "mandate.proposed";
+    public const string MandateAuthorized = "mandate.authorized";
+    public const string MandateDeclined = "mandate.declined";
+    public const string MandateRevoked = "mandate.revoked";
     public const string ProposalCountered = "proposal.countered";
     public const string ProposalStageChanged = "proposal.stage_changed";
     public const string AgreementCreated = "agreement.created";

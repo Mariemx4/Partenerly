@@ -1,0 +1,9 @@
+@* One mandate version as key/value lines (the prototype's kv of permissions and commercial terms). *@
+@model MandateTermsView
+@{ var v = Model.Version; }
+<kv label="Permissions" value="@(v.CapabilityLabels.Count == 0 ? "None" : string.Join(", ", v.CapabilityLabels))" />
+<kv label="Commercial approval" value="@(v.RequiresApproval ? "Prior approval required" : "Delegated sending")" />
+@if (v.CommissionPct is { } pct) { <kv label="Agency commission" value="@($"{pct:0.##} %")" /> }
+@if (v.ServiceFee is { } fee) { <kv label="Service fee" value="@Fmt.Money(fee, v.Currency)" /> }
+<kv label="Period" value="@($"From {Fmt.Date(v.StartsOn)}{(v.EndsOn is { } end ? " to " + Fmt.Date(end) : " · no end date")}")" />
+@if (v.Note != null) { <p class="preserve"><small>@v.Note</small></p> }

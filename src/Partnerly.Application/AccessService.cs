@@ -8,8 +8,8 @@ public sealed record GrantDto(Guid Id, Guid OwnerId, string OwnerName, string De
 public sealed record AccessPage(IReadOnlyList<GrantDto> Grants, bool CanInvite, bool CanManage);
 
 /// <summary>
-/// Workspace-to-workspace publishing grants (team / agency). A grant lets the delegate workspace publish briefs owned by
-/// the granting workspace; nothing else. Managed with mandate.manage on both sides.
+/// Workspace-to-workspace team publishing grants (V1): the delegate workspace may publish briefs owned by the granting brand;
+/// nothing else. Agencies use mandates (<see cref="MandateService"/>) since V3. Managed with mandate.manage on both sides.
 /// </summary>
 public sealed class AccessService
 {
@@ -25,20 +25,20 @@ public sealed class AccessService
 
     public async Task<Result<AccessPage>> GetAsync(ActorContext actor)
     {
-        if (!actor.HasWorkspace) return Result.Forbidden();
+        if (!actor.IsDirect) return Result.Forbidden();
         var ws = actor.Workspace;
         var canManage = actor.Has(Permissions.MandateManage);
         var grants = canManage
             ? await data.Grants.AsNoTracking().Where(g => g.OwnerId == ws || g.DelegateId == ws).OrderBy(g => g.Owner.Name)
                 .Select(g => new GrantDto(g.Id, g.OwnerId, g.Owner.Name, g.Delegate.Name, g.Kind, g.Accepted, g.DelegateId == ws)).ToListAsync()
             : [];
-        return new AccessPage(grants, canManage && actor.WorkspaceType != WorkspaceType.Creator, canManage);
+        return new AccessPage(grants, canManage && actor.WorkspaceType == WorkspaceType.Brand, canManage);
     }
 
     /// <summary>Returns the same message whether or not the email belongs to an eligible account.</summary>
     public async Task<Result> InviteAsync(ActorContext actor, string email, GrantKind kind)
     {
-        if (!actor.Has(Permissions.MandateManage) || actor.WorkspaceType == WorkspaceType.Creator) return Result.Forbidden();
+        if (!actor.IsDirect || !actor.Has(Permissions.MandateManage) || actor.WorkspaceType != WorkspaceType.Brand) return Result.Forbidden();
         email = email?.Trim() ?? "";
         if (email.Length is 0 or > 254 || !MailAddress.TryCreate(email, out _) || !Enum.IsDefined(kind))
             return Result.Invalid("Enter a valid email address and relationship.");
@@ -50,7 +50,6 @@ public sealed class AccessService
                             join m in data.Memberships on a.Id equals m.UserId
                             where m.Status == MembershipStatus.Active && m.Role.Code == RoleCatalog.OwnerCode
                                 && m.WorkspaceId != ws && m.Workspace.Status == WorkspaceStatus.Active
-                                && (kind != GrantKind.Agency || m.Workspace.Type == WorkspaceType.Agency)
                             orderby m.JoinedUtc
                             select (Guid?)m.WorkspaceId).FirstOrDefaultAsync();
         if (target != null && !await data.Grants.AnyAsync(g => g.OwnerId == ws && g.DelegateId == target))
@@ -66,7 +65,7 @@ public sealed class AccessService
 
     public async Task<Result> AcceptAsync(ActorContext actor, Guid id)
     {
-        if (!actor.Has(Permissions.MandateManage)) return Result.Forbidden();
+        if (!actor.IsDirect || !actor.Has(Permissions.MandateManage)) return Result.Forbidden();
         var grant = await data.Grants.SingleOrDefaultAsync(g => g.Id == id && g.DelegateId == actor.WorkspaceId && !g.Accepted);
         if (grant == null) return Result.NotFound();
         grant.Accepted = true;
@@ -77,7 +76,7 @@ public sealed class AccessService
 
     public async Task<Result> RemoveAsync(ActorContext actor, Guid id)
     {
-        if (!actor.Has(Permissions.MandateManage)) return Result.Forbidden();
+        if (!actor.IsDirect || !actor.Has(Permissions.MandateManage)) return Result.Forbidden();
         var grant = await data.Grants.SingleOrDefaultAsync(g => g.Id == id && (g.OwnerId == actor.WorkspaceId || g.DelegateId == actor.WorkspaceId));
         if (grant == null) return Result.NotFound();
         data.Grants.Remove(grant);

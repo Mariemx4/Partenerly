@@ -1,0 +1,26 @@
+@* The invite-client / invite-creator / request-permissions fields. Every value is validated again in MandateRules. *@
+@model MandateFieldsView
+@inject TimeProvider Clock
+@{
+    var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
+    var v = Model.Current;
+    var chosen = v?.Capabilities ?? (Model.Creator ? new[] { "proposals", "messages", "calendar", "reports" } : new[] { "campaigns", "proposals", "messages" });
+}
+<fieldset><legend>Permissions requested</legend><div class="row">
+    @foreach (var c in MandateRules.Capabilities)
+    {
+        <label class="check"><input type="checkbox" name="capabilities" value="@c.Key" checked="@chosen.Contains(c.Key)" /> @c.Label</label>
+    }
+</div></fieldset>
+<label class="check"><input type="checkbox" name="requiresApproval" value="true" checked="@(v?.RequiresApproval ?? true)" /> Require prior commercial approval</label>
+<input type="hidden" name="requiresApproval" value="false" />
+<div class="row fields-2">
+    <label>Commission (%)<input type="number" name="commissionPct" min="0" max="100" step="0.01" value="@(v?.CommissionPct?.ToString("0.##") ?? (Model.Creator ? "15" : ""))" /></label>
+    <label>Service fee (TND)<input type="number" name="serviceFee" min="0" step="0.001" value="@v?.ServiceFee?.ToString("0.###")" /></label>
+</div>
+<div class="row fields-2">
+    <label>Start date<input type="date" name="startsOn" value="@today.ToString("yyyy-MM-dd")" min="@today.ToString("yyyy-MM-dd")" required /></label>
+    <label>End date (optional)<input type="date" name="endsOn" value="@v?.EndsOn?.ToString("yyyy-MM-dd")" /></label>
+</div>
+<label>Note to the client (optional)<textarea name="note" rows="2" maxlength="500"></textarea></label>
+<p><small>Team, settings, completion, reviews and confirming receipt of money always stay with the client.</small></p>

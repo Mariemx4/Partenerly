@@ -131,9 +131,9 @@ public sealed class PermissionTests(World w) : IClassFixture<World>
     [Fact]
     public async Task Mandate_manage_for_publishing_grants()
     {
-        Assert.Equal(ResultStatus.Forbidden, (await w.Call<AccessService, Result>(s => s.InviteAsync(w.BrandMarketing, w.AgencyEmail, GrantKind.Agency))).Status);
-        Assert.Equal(ResultStatus.Forbidden, (await w.Call<AccessService, Result>(s => s.InviteAsync(w.Creator, w.AgencyEmail, GrantKind.Agency))).Status);
-        Assert.True((await w.Call<AccessService, Result>(s => s.InviteAsync(w.Brand, w.AgencyEmail, GrantKind.Agency))).Succeeded);
+        Assert.Equal(ResultStatus.Forbidden, (await w.Call<AccessService, Result>(s => s.InviteAsync(w.BrandMarketing, w.AgencyEmail, GrantKind.Team))).Status);
+        Assert.Equal(ResultStatus.Forbidden, (await w.Call<AccessService, Result>(s => s.InviteAsync(w.Creator, w.AgencyEmail, GrantKind.Team))).Status);
+        Assert.True((await w.Call<AccessService, Result>(s => s.InviteAsync(w.Brand, w.AgencyEmail, GrantKind.Team))).Succeeded);
         var grant = (await w.Call<AccessService, Result<AccessPage>>(s => s.GetAsync(w.Agency))).Value!.Grants.Single(g => g.OwnerId == w.Brand.WorkspaceId);
         Assert.Equal(ResultStatus.Forbidden, (await w.Call<AccessService, Result>(s => s.AcceptAsync(Without(w.Agency, Permissions.MandateManage), grant.Id))).Status);
         Assert.Equal(ResultStatus.NotFound, (await w.Call<AccessService, Result>(s => s.AcceptAsync(w.Outsider, grant.Id))).Status);

@@ -1,8 +1,9 @@
 namespace Partnerly.Domain;
 
-public enum GrantKind { Team, Agency }
+/// <summary>Agency publishing grants became agency mandates in V3 (migration MandatesFromGrants); only team grants remain.</summary>
+public enum GrantKind { Team }
 
-// A grant delegates campaign publishing only. Each profile keeps its own login, finances and correspondence.
+// A team grant lets another workspace publish briefs owned by this one (campaign publishing only). Each profile keeps its own login, finances and correspondence.
 public sealed class CampaignGrant
 {
     public Guid Id { get; set; }

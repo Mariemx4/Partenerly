@@ -452,6 +452,40 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("CancellationRequests", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.ClientAssignment", b =>
+                {
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MandateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("AgencyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AssignedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("RemovedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("MembershipId", "MandateId");
+
+                    b.HasIndex("AgencyId");
+
+                    b.HasIndex("AssignedByUserId");
+
+                    b.HasIndex("MandateId", "Active");
+
+                    b.ToTable("ClientAssignments", (string)null);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Collaboration", b =>
                 {
                     b.Property<Guid>("Id")
@@ -699,6 +733,178 @@ namespace Partnerly.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_Invitations_Accepted", "\"Status\" <> 'accepted' OR (\"AcceptedBy\" IS NOT NULL AND \"AcceptedUtc\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Invitations_Expiry", "\"ExpiresUtc\" > \"CreatedUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Mandate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActiveVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgencyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClientType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("RevokedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("RevokedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActiveVersionId");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Mandates_ActiveClient")
+                        .HasFilter("\"Status\" = 'active'");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("RevokedByUserId");
+
+                    b.HasIndex("AgencyId", "ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Mandates_OpenPair")
+                        .HasFilter("\"Status\" IN ('pending','active')");
+
+                    b.ToTable("Mandates", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Mandates_NotSelf", "\"AgencyId\" <> \"ClientId\"");
+                        });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.MandateDecision", b =>
+                {
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DecidedByWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("DecidedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("VersionId");
+
+                    b.HasIndex("DecidedByUserId");
+
+                    b.HasIndex("DecidedByWorkspaceId");
+
+                    b.ToTable("MandateDecisions", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.MandatePermission", b =>
+                {
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PermissionCode")
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("VersionId", "PermissionCode");
+
+                    b.HasIndex("PermissionCode");
+
+                    b.ToTable("MandatePermissions", (string)null);
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.MandateVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("CommissionPct")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("TND")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("EndsUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MandateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("ProposedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("RequiresApproval")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("ServiceFee")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<DateTime>("StartsUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProposedByUserId");
+
+                    b.HasIndex("MandateId", "VersionNo")
+                        .IsUnique();
+
+                    b.ToTable("MandateVersions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MandateVersions_Commission", "\"CommissionPct\" IS NULL OR (\"CommissionPct\" >= 0 AND \"CommissionPct\" <= 100)");
+
+                            t.HasCheckConstraint("CK_MandateVersions_Dates", "\"EndsUtc\" IS NULL OR \"EndsUtc\" > \"StartsUtc\"");
+
+                            t.HasCheckConstraint("CK_MandateVersions_Fee", "\"ServiceFee\" IS NULL OR \"ServiceFee\" >= 0");
                         });
                 });
 
@@ -3292,6 +3498,32 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.ClientAssignment", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("AgencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Mandate", null)
+                        .WithMany()
+                        .HasForeignKey("MandateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Membership", null)
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Collaboration", b =>
                 {
                     b.HasOne("Partnerly.Domain.Workspace", "Creator")
@@ -3432,6 +3664,89 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("Role");
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Mandate", b =>
+                {
+                    b.HasOne("Partnerly.Domain.MandateVersion", null)
+                        .WithMany()
+                        .HasForeignKey("ActiveVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", "Agency")
+                        .WithMany()
+                        .HasForeignKey("AgencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Workspace", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("RevokedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Agency");
+
+                    b.Navigation("Client");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.MandateDecision", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.MandateVersion", null)
+                        .WithOne()
+                        .HasForeignKey("Partnerly.Domain.MandateDecision", "VersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.MandatePermission", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Permission", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.MandateVersion", null)
+                        .WithMany("Permissions")
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.MandateVersion", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Mandate", null)
+                        .WithMany()
+                        .HasForeignKey("MandateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("ProposedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.Meeting", b =>
@@ -3981,6 +4296,11 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.MandateVersion", b =>
+                {
+                    b.Navigation("Permissions");
                 });
 
             modelBuilder.Entity("Partnerly.Domain.OfferVersion", b =>

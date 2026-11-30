@@ -41,7 +41,7 @@ public sealed class AuditTests(World w) : IClassFixture<World>
     [Fact]
     public async Task Publishing_grant_changes_are_audited()
     {
-        await w.Call<AccessService, Result>(s => s.InviteAsync(w.Outsider, w.AgencyEmail, GrantKind.Agency));
+        await w.Call<AccessService, Result>(s => s.InviteAsync(w.Outsider, w.AgencyEmail, GrantKind.Team));
         var grant = (await w.Call<AccessService, Result<AccessPage>>(s => s.GetAsync(w.Agency))).Value!.Grants.Single(g => g.OwnerId == w.Outsider.WorkspaceId);
         await w.Call<AccessService, Result>(s => s.AcceptAsync(w.Agency, grant.Id));
         await w.Call<AccessService, Result>(s => s.RemoveAsync(w.Outsider, grant.Id));

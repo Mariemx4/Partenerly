@@ -40,6 +40,7 @@ public static class Menu
     private static NavItem Relationships => new("relationships", "Relationships", "Relationships", "Index", "relationships", Permissions.CollaborationRead);
     private static NavItem Team => new("team", "Team", "Members", "Index", "team", Permissions.TeamInvite);
     private static NavItem Access(string label) => new("access", label, "Access", "Index", "access", Permissions.MandateManage);
+    private static NavItem Clients => new("clients", "Clients", "Clients", "Index", "client", null);
     private static NavItem Notifications => new("notifications", "Notifications", "Workspace", "Notifications", "bell", null, MobileOnly: true);
     private static NavItem Profile => new("profile", "My profile", "Workspace", "Profile", "profile", Permissions.WorkspaceManage);
     private static NavItem Settings => new("settings", "Settings", "Settings", "Index", "settings", null);
@@ -50,7 +51,8 @@ public static class Menu
 
     public static IReadOnlyList<NavGroup> For(ActorContext actor)
     {
-        IEnumerable<NavGroup> groups = actor.WorkspaceType switch
+        // The menu follows the member's own workspace: an agency acting for a client keeps the agency menu.
+        IEnumerable<NavGroup> groups = actor.HomeWorkspaceType switch
         {
             WorkspaceType.Brand =>
             [
@@ -66,7 +68,7 @@ public static class Menu
             ],
             WorkspaceType.Agency =>
             [
-                new("Workspace", [Overview, Soon("clients", "Clients", "client", Permissions.ClientAssign),
+                new("Workspace", [Overview, Clients,
                     Soon("creators", "Creators", "team", Permissions.ClientAssign), Discover("Discover"), Campaigns("Campaigns"), Proposals, Messages]),
                 new("Manage", [Collaborations, Calendar, Finances("Finances"), Team, Soon("reports", "Reports", "reports", Permissions.ReportRead)]),
                 new("Account", [Notifications, Profile, Settings, Future]),
@@ -112,13 +114,13 @@ public static class Menu
         var calendar = new NavShortcut(Calendar, "Calendar", "calendar");
         var finances = new NavShortcut(Finances("Finances"), "Finances", "finances");
         var campaigns = new NavShortcut(Campaigns("Campaigns"), "Campaigns", "campaign");
-        List<NavShortcut> primary = actor.WorkspaceType switch
+        List<NavShortcut> primary = actor.HomeWorkspaceType switch
         {
             WorkspaceType.Creator => [home, discover, new NavShortcut(Proposals, "Offers", "proposal"), work, inbox],
-            WorkspaceType.Agency => [home, new NavShortcut(Soon("clients", "Clients", "client", Permissions.ClientAssign), "Clients", "client"), campaigns, work, inbox],
+            WorkspaceType.Agency => [home, new NavShortcut(Clients, "Clients", "client"), campaigns, work, inbox],
             _ => [home, discover, campaigns, work, inbox]
         };
-        if (actor.WorkspaceType is WorkspaceType.Brand or WorkspaceType.Agency)
+        if (actor.HomeWorkspaceType is WorkspaceType.Brand or WorkspaceType.Agency)
             primary = actor.RoleCode switch
             {
                 "finance" => [home, finances],

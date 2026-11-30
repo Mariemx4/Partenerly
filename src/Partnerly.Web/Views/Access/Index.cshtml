@@ -1,36 +1,87 @@
-@model AccessPage
+@* The prototype's portal(): Brand "Agency access" / Creator "Representation" with the authorize and revoke dialogs. *@
+@model Partnerly.Web.Controllers.AccessView
 @inject CurrentActor Current
 @{
     var creator = Current.Actor?.WorkspaceType == WorkspaceType.Creator;
     ViewData["Title"] = creator ? "Representation" : "Agency access";
     ViewData["Nav"] = "access";
+    var page = Model.Mandates;
 }
-<page-head title="@(creator ? "Representation." : "Agency access.")" lead="Invite another workspace to publish campaign briefs for yours. You keep control of proposals, messages and payments.">
-    @if (Model.CanInvite)
-    {
-        <ui-dialog label="+ Invite workspace" title="Invite to publish" button="">
-            <form method="post" asp-action="Invite">
-                <label>Account email<input name="email" type="email" maxlength="254" required /></label>
-                <label>Relationship<select name="kind"><option>Team</option><option>Agency</option></select></label>
-                <button class="btn" type="submit">Invite to publish</button>
-            </form>
-        </ui-dialog>
-    }
-</page-head>
-@if (!Model.CanManage) { <div class="notice">Your role cannot manage publishing access.</div> }
-else if (Model.Grants.Count == 0) { <empty-state text="No outstanding invitations or active grants." /> }
-@foreach (var grant in Model.Grants)
+<page-head title="@(creator ? "Representation." : "Agency access.")" lead="You keep ownership of your workspace. An agency acts only within the terms you authorize." />
+@if (!page.CanManage)
 {
-    <line-row name="@($"{grant.OwnerName} → {grant.DelegateName}")" detail="@grant.Kind.ToString()">
-        <status-chip value="@(grant.Accepted ? "Active" : "Pending")" />
-        @if (!grant.Accepted && grant.IsDelegate)
+    <div class="notice">Your role cannot manage agency access. Ask an owner of this workspace.</div>
+}
+else if (page.Mandates.Count == 0)
+{
+    <empty-state text="No agency has asked to act for this workspace." />
+}
+@foreach (var m in page.Mandates)
+{
+    var v = m.Pending ?? m.Active ?? m.Versions.FirstOrDefault();
+    <div class="panel mandate">
+        <line-row name="@m.AgencyName" detail="@(m.Active != null ? $"Authorized terms: version {m.Active.VersionNo}" : "Independent agency")"><status-chip value="@m.StatusLabel" /></line-row>
+        @if (m.Active is { } a) { <partial name="_MandateTerms" model="new MandateTermsView(a, creator)" /> }
+        @if (m.Pending is { } p)
         {
-            <form method="post" asp-action="Accept" asp-route-id="@grant.Id"><button class="btn" type="submit">Accept invitation</button></form>
+            <div class="notice"><b>@(m.Active == null ? "Proposed terms" : $"Requested change · version {p.VersionNo}")</b></div>
+            <partial name="_MandateTerms" model="new MandateTermsView(p, creator)" />
         }
-        @if (grant.Accepted && grant.IsDelegate)
+        <div class="row">
+            @if (m.CanAnswer && m.Pending is { } pending)
+            {
+                <ui-dialog label="Review / authorize" title="@($"Authorize {m.AgencyName}")" button="">
+                    <form method="post" asp-action="Answer" asp-route-id="@m.Id">
+                        <input type="hidden" name="version" value="@pending.VersionNo" /><input type="hidden" name="revision" value="@m.Revision" />
+                        <partial name="_MandateTerms" model="new MandateTermsView(pending, creator)" />
+                        <p><small>@m.AgencyName will act for this workspace only within these permissions@(m.Active != null ? "; they replace the current terms" : "").</small></p>
+                        <label class="check"><input type="checkbox" name="confirm" value="true" required /> I authorize these terms</label>
+                        <button class="btn" type="submit" name="answer" value="Accepted">Authorize</button>
+                    </form>
+                    <form method="post" asp-action="Answer" asp-route-id="@m.Id">
+                        <input type="hidden" name="version" value="@pending.VersionNo" /><input type="hidden" name="revision" value="@m.Revision" />
+                        <button class="btn secondary" type="submit" name="answer" value="Declined">Decline</button>
+                    </form>
+                </ui-dialog>
+            }
+            @if (m.CanRevoke)
+            {
+                <ui-dialog label="Revoke" title="Revoke access" button="danger">
+                    <form method="post" asp-action="Revoke" asp-route-id="@m.Id">
+                        <input type="hidden" name="revision" value="@m.Revision" />
+                        <p>Existing commercial obligations remain in force. @m.AgencyName loses access on its next request; history stays visible to you.</p>
+                        <label class="check"><input type="checkbox" name="confirm" value="true" required /> Confirm revocation</label>
+                        <button class="btn danger" type="submit">Revoke access</button>
+                    </form>
+                </ui-dialog>
+            }
+        </div>
+    </div>
+    <div class="gap"></div>
+}
+@if (Model.Team is { } team && team.CanManage)
+{
+    <div class="gap"></div>
+    <div class="row between"><h2>Team publishing</h2>
+        @if (team.CanInvite)
         {
-            <a class="btn" asp-controller="Campaigns" asp-action="Create" asp-route-client="@grant.OwnerId">Publish a client brief</a>
+            <ui-dialog label="+ Invite workspace" title="Invite to publish" button="secondary">
+                <form method="post" asp-action="Invite">
+                    <label>Account email<input name="email" type="email" maxlength="254" required /></label>
+                    <p><small>The other workspace may publish campaign briefs owned by yours. Nothing else is shared.</small></p>
+                    <button class="btn" type="submit">Invite to publish</button>
+                </form>
+            </ui-dialog>
         }
-        <form asp-action="Remove" asp-route-id="@grant.Id" method="post"><button class="btn secondary" type="submit">Remove access</button></form>
-    </line-row>
+    </div>
+    @if (team.Grants.Count == 0) { <p><small>No team publishing grants.</small></p> }
+    @foreach (var grant in team.Grants)
+    {
+        <line-row name="@($"{grant.OwnerName} → {grant.DelegateName}")" detail="Team publishing">
+            <status-chip value="@(grant.Accepted ? "Active" : "Pending")" />
+            @if (!grant.Accepted && grant.IsDelegate) { <form method="post" asp-action="Accept" asp-route-id="@grant.Id"><button class="btn" type="submit">Accept invitation</button></form> }
+            @if (grant.Accepted && grant.IsDelegate) { <a class="btn" asp-controller="Campaigns" asp-action="Create" asp-route-client="@grant.OwnerId">Publish a brief</a> }
+            <form asp-action="Remove" asp-route-id="@grant.Id" method="post"><button class="btn secondary" type="submit">Remove access</button></form>
+        </line-row>
+    }
 }

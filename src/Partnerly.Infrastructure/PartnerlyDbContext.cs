@@ -22,6 +22,11 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<Invitation> IPartnerlyData.Invitations => Set<Invitation>();
     DbSet<PlatformAdmin> IPartnerlyData.PlatformAdmins => Set<PlatformAdmin>();
     DbSet<CampaignGrant> IPartnerlyData.Grants => Set<CampaignGrant>();
+    DbSet<Mandate> IPartnerlyData.Mandates => Set<Mandate>();
+    DbSet<MandateVersion> IPartnerlyData.MandateVersions => Set<MandateVersion>();
+    DbSet<MandatePermission> IPartnerlyData.MandatePermissions => Set<MandatePermission>();
+    DbSet<MandateDecision> IPartnerlyData.MandateDecisions => Set<MandateDecision>();
+    DbSet<ClientAssignment> IPartnerlyData.ClientAssignments => Set<ClientAssignment>();
     DbSet<OfferVersion> IPartnerlyData.OfferVersions => Set<OfferVersion>();
     DbSet<OfferDeliverable> IPartnerlyData.OfferDeliverables => Set<OfferDeliverable>();
     DbSet<Collaboration> IPartnerlyData.Collaborations => Set<Collaboration>();
@@ -87,6 +92,65 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             g.HasOne(x => x.Delegate).WithMany().HasForeignKey(x => x.DelegateId);
             g.HasIndex(x => new { x.OwnerId, x.DelegateId }).IsUnique();
             g.Property(x => x.Kind).HasConversion<string>();
+        });
+        model.Entity<Mandate>(m =>
+        {
+            m.ToTable("Mandates", t => t.HasCheckConstraint("CK_Mandates_NotSelf", "\"AgencyId\" <> \"ClientId\""));
+            m.HasOne(x => x.Agency).WithMany().HasForeignKey(x => x.AgencyId).OnDelete(DeleteBehavior.Restrict);
+            m.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            m.HasOne<MandateVersion>().WithMany().HasForeignKey(x => x.ActiveVersionId).OnDelete(DeleteBehavior.Restrict);
+            m.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            m.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.RevokedByUserId).OnDelete(DeleteBehavior.Restrict);
+            m.Property(x => x.Status).HasConversion(Snake<MandateStatus>()).HasMaxLength(16);
+            m.Property(x => x.ClientType).HasConversion(Lower<WorkspaceType>()).HasMaxLength(16);
+            // Accepting, declining, requesting changes and revoking never overwrite each other.
+            m.Property(x => x.Revision).IsConcurrencyToken();
+            // One open mandate per agency/client pair, and at most one active agency per client (secure default).
+            m.HasIndex(x => new { x.AgencyId, x.ClientId }).IsUnique().HasFilter("\"Status\" IN ('pending','active')").HasDatabaseName("UX_Mandates_OpenPair");
+            m.HasIndex(x => x.ClientId).IsUnique().HasFilter("\"Status\" = 'active'").HasDatabaseName("UX_Mandates_ActiveClient");
+        });
+        model.Entity<MandateVersion>(v =>
+        {
+            v.ToTable("MandateVersions", t =>
+            {
+                t.HasCheckConstraint("CK_MandateVersions_Commission", "\"CommissionPct\" IS NULL OR (\"CommissionPct\" >= 0 AND \"CommissionPct\" <= 100)");
+                t.HasCheckConstraint("CK_MandateVersions_Fee", "\"ServiceFee\" IS NULL OR \"ServiceFee\" >= 0");
+                t.HasCheckConstraint("CK_MandateVersions_Dates", "\"EndsUtc\" IS NULL OR \"EndsUtc\" > \"StartsUtc\"");
+            });
+            v.HasOne<Mandate>().WithMany().HasForeignKey(x => x.MandateId);
+            v.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ProposedByUserId).OnDelete(DeleteBehavior.Restrict);
+            v.HasMany(x => x.Permissions).WithOne().HasForeignKey(x => x.VersionId);
+            v.Property(x => x.CommissionPct).HasPrecision(5, 2);
+            v.Property(x => x.ServiceFee).HasPrecision(12, 3);
+            Currency(v.Property(x => x.Currency));
+            v.Property(x => x.Note).HasMaxLength(MandateVersion.NoteMax);
+            v.HasIndex(x => new { x.MandateId, x.VersionNo }).IsUnique();
+        });
+        model.Entity<MandatePermission>(p =>
+        {
+            p.ToTable("MandatePermissions");
+            p.HasKey(x => new { x.VersionId, x.PermissionCode });
+            p.HasOne<Permission>().WithMany().HasForeignKey(x => x.PermissionCode).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<ClientAssignment>(a =>
+        {
+            a.ToTable("ClientAssignments");
+            a.HasKey(x => new { x.MembershipId, x.MandateId });
+            a.HasOne<Membership>().WithMany().HasForeignKey(x => x.MembershipId);
+            a.HasOne<Mandate>().WithMany().HasForeignKey(x => x.MandateId);
+            a.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AgencyId).OnDelete(DeleteBehavior.Restrict);
+            a.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
+            a.HasIndex(x => new { x.MandateId, x.Active });
+        });
+        model.Entity<MandateDecision>(d =>
+        {
+            d.ToTable("MandateDecisions");
+            // The version id is the key: a version is answered once, so two simultaneous answers cannot both win.
+            d.HasKey(x => x.VersionId);
+            d.HasOne<MandateVersion>().WithOne().HasForeignKey<MandateDecision>(x => x.VersionId);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.DecidedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Answer).HasConversion(Snake<MandateAnswer>()).HasMaxLength(16);
         });
         model.Entity<Campaign>(c =>
         {

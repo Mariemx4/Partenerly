@@ -99,8 +99,12 @@ public sealed class MigrationTests(LegacyDb legacy) : IClassFixture<LegacyDb>
         Assert.Equal(LegacyDb.Creator, await Db.Data(d => d.Notifications.Select(n => n.RecipientId).SingleAsync()));
         Assert.Equal(LegacyDb.Creator, await Db.Data(d => d.Reviews.Select(r => r.SubjectId).SingleAsync()));
         Assert.Equal(LegacyDb.Proposal, await Db.Data(d => d.Meetings.Select(m => m.CollaborationId).SingleAsync()));
-        var grant = await Db.Data(d => d.Grants.SingleAsync());
-        Assert.Equal((LegacyDb.Brand, LegacyDb.Agency, true), (grant.OwnerId, grant.DelegateId, grant.Accepted));
+        // V3: the accepted agency publishing grant became an active mandate (campaigns only, prior approval on).
+        Assert.Empty(await Db.Data(d => d.Grants.ToListAsync()));
+        var mandate = await Db.Data(d => d.Mandates.SingleAsync());
+        Assert.Equal((LegacyDb.Agency, LegacyDb.Brand, MandateStatus.Active), (mandate.AgencyId, mandate.ClientId, mandate.Status));
+        var codes = await Db.Data(d => d.MandatePermissions.Where(p => p.VersionId == mandate.ActiveVersionId).Select(p => p.PermissionCode).ToListAsync());
+        Assert.Equal(["campaigns"], MandateRules.Granted(codes).Select(c => c.Key));
     }
 
     [Fact]
