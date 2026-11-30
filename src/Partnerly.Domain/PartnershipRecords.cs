@@ -73,6 +73,17 @@ public sealed class OfferVersion
     public DateTime? ExpiresUtc { get; init; }
     public DateTime CreatedUtc { get; init; } = DateTime.UtcNow;
     public List<OfferDeliverable> Deliverables { get; init; } = [];
+    /// <summary>The agency that prepared this version for its client under a mandate (null for direct offers).</summary>
+    public Guid? PreparedByAgencyId { get; init; }
+    /// <summary>The mandate required prior approval: the client must release this version (<see cref="OfferApproval"/>).</summary>
+    public bool NeedsClientApproval { get; init; }
+
+    internal OfferVersion PreparedBy(Guid? agency, bool needsApproval) => new()
+    {
+        ProposalId = ProposalId, VersionNo = VersionNo, AuthorId = AuthorId, AuthorUserId = AuthorUserId, Message = Message, Fee = Fee, Currency = Currency,
+        StartsOn = StartsOn, EndsOn = EndsOn, UsageRights = UsageRights, UsageDays = UsageDays, DepositPct = DepositPct, RevisionLimit = RevisionLimit,
+        ExpiresUtc = ExpiresUtc, CreatedUtc = CreatedUtc, Deliverables = Deliverables, PreparedByAgencyId = agency, NeedsClientApproval = needsApproval
+    };
 
     public static OfferVersion From(Guid proposalId, int versionNo, Guid author, Guid? userId, OfferTerms terms, string currency, DateTime nowUtc) => new()
     {
@@ -84,6 +95,16 @@ public sealed class OfferVersion
             Position = i + 1, Type = d.Type, Platform = d.Platform, Quantity = d.Quantity, DueOn = d.DueOn, Description = d.Description
         }).ToList()
     };
+}
+
+/// <summary>The client's immutable answer to a version its agency prepared (key = version id).</summary>
+public sealed class OfferApproval
+{
+    public long VersionId { get; init; }
+    public bool Approved { get; init; }
+    public Guid DecidedByWorkspaceId { get; init; }
+    public Guid? DecidedByUserId { get; init; }
+    public DateTime DecidedUtc { get; init; }
 }
 
 /// <summary>Immutable deliverable specification of one offer version.</summary>

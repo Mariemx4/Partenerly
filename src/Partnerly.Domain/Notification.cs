@@ -32,7 +32,7 @@ public enum NotificationTarget { Proposal, Thread, Collaboration }
 public static class NotificationKinds
 {
     public const string ProposalReceived = "proposal.received", ProposalCountered = "proposal.countered", ProposalAccepted = "proposal.accepted",
-        ProposalDeclined = "proposal.declined", ProposalWithdrawn = "proposal.withdrawn",
+        ProposalDeclined = "proposal.declined", ProposalWithdrawn = "proposal.withdrawn", ProposalApprovalNeeded = "proposal.approval_needed",
         MessageReceived = "message.received",
         ContentSubmitted = "content.submitted", ContentChangesRequested = "content.changes_requested", ContentApproved = "content.approved",
         ContentPublished = "content.published", ResultsUpdated = "results.updated", FilesShared = "files.shared",
@@ -47,7 +47,7 @@ public static class NotificationKinds
 
     public static readonly string[] All =
     [
-        ProposalReceived, ProposalCountered, ProposalAccepted, ProposalDeclined, ProposalWithdrawn, MessageReceived, ContentSubmitted,
+        ProposalReceived, ProposalCountered, ProposalAccepted, ProposalDeclined, ProposalWithdrawn, ProposalApprovalNeeded, MessageReceived, ContentSubmitted,
         ContentChangesRequested, ContentApproved, ContentPublished, ResultsUpdated, FilesShared, PaymentReported, PaymentConfirmed, PaymentRejected,
         PaymentDisputed, PaymentDisputeResolved, MeetingInvited, MeetingRescheduled, MeetingAnswered, MeetingCancelled, CompletionConfirmed,
         CollaborationCompleted, CancellationRequested, CancellationAnswered, ReviewReceived, Legacy

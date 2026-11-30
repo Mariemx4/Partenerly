@@ -51,6 +51,11 @@ public sealed class PartnershipsController(PartnershipService deals) : Partnerly
     public async Task<IActionResult> Change(Guid id, DealStage next, int revision, Origin from = Origin.Proposal) =>
         After(await deals.ChangeStageAsync(Actor, id, next, revision), () => Back(id, from));
 
+    /// <summary>The client releases (sends) or refuses an offer its agency prepared. Direct members only, re-checked in the service.</summary>
+    [HttpPost, RequirePermission(Permissions.ProposalSend)]
+    public async Task<IActionResult> Approve(Guid id, int version, int revision, bool approve) =>
+        After(await deals.ApproveAsync(Actor, id, version, revision, approve), () => Back(id, Origin.Proposal));
+
     [HttpPost, RequirePermission(Permissions.MessageSend)]
     public async Task<IActionResult> Message(Guid id, string body, Origin from = Origin.Proposal) =>
         After(await deals.SendMessageAsync(Actor, id, body ?? ""), () => Back(id, from));

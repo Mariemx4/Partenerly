@@ -27,6 +27,7 @@ public static class Fmt
         DealStage.Accepted => "Accepted",
         DealStage.Declined => "Declined",
         DealStage.Withdrawn => "Withdrawn",
+        DealStage.ClientApproval => "Client approval",
         _ => stage.ToString()
     };
 

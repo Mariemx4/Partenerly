@@ -134,8 +134,8 @@ public sealed class SettingsController(UserManager<IdentityUser<Guid>> users, Si
     }
 
     /// <summary>Re-issues this session's cookie with the new security stamp, keeping the current workspace.</summary>
-    private Task KeepSignedInAsync(IdentityUser<Guid> user) => Actor.WorkspaceId is { } ws
-        ? signIn.SignInWithClaimsAsync(user, isPersistent: false, [WorkspaceClaims.For(ws)])
+    private Task KeepSignedInAsync(IdentityUser<Guid> user) => Actor.HomeWorkspaceId is { } ws
+        ? signIn.SignInWithClaimsAsync(user, isPersistent: false, WorkspaceClaims.For(ws, Actor.Delegation != null ? Actor.WorkspaceId : null))
         : signIn.RefreshSignInAsync(user);
 
     private string? Unprotect(string? target)

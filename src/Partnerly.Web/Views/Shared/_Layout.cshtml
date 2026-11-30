@@ -41,12 +41,26 @@
                     <div class="row"><select id="switch-workspace" name="workspaceId" data-autosubmit>
                         @foreach (var w in frame.Workspaces)
                         {
-                            <option value="@w.WorkspaceId" selected="@(w.WorkspaceId == actor!.WorkspaceId)">@w.Name · @w.Type</option>
+                            <option value="@w.WorkspaceId" selected="@(w.WorkspaceId == actor!.HomeWorkspaceId)">@w.Name · @w.Type</option>
                         }
                     </select><button class="btn secondary" data-autosubmit-hide>Switch</button></div>
                 </form>
             }
-            else if (frame.Workspaces.Count == 0 && !actor!.IsModerator)
+            @if (frame.Scopes != null)
+            {
+                @* The prototype's agency scope selector. The server re-validates the chosen client on every request. *@
+                <form class="switcher scope" method="post" asp-controller="Workspace" asp-action="Scope">
+                    <label for="switch-scope" class="navcap">Acting for</label>
+                    <div class="row"><select id="switch-scope" name="clientId" data-autosubmit>
+                        <option value="" selected="@(frame.Scope == null)">All client workspaces</option>
+                        @foreach (var s in frame.Scopes)
+                        {
+                            <option value="@s.ClientId" selected="@(s.ClientId == frame.Scope)">@(s.Type == WorkspaceType.Creator ? $"Creator · {s.Name}" : s.Name)</option>
+                        }
+                    </select><button class="btn secondary" data-autosubmit-hide>Switch</button></div>
+                </form>
+            }
+            @if (frame.Workspaces.Count == 0 && !actor!.IsModerator)
             {
                 <a class="nav" asp-controller="Workspace" asp-action="Select">Choose a workspace</a>
             }
@@ -66,7 +80,7 @@
             <div class="top">
                 <button class="rsp-menu-toggle" type="button" data-rsp="menu" aria-label="Open workspace menu" aria-controls="workspace-menu" aria-expanded="false"><icon name="menu" set="rsp" /></button>
                 <div class="rsp-only rsp-brand"><partial name="_Logo" /><small>@crumb</small></div>
-                <small>Workspace › <b>@crumb</b></small>
+                <small>@(frame.ScopeName is { } client ? $"{client} · via {frame.WorkspaceName}" : "Workspace") › <b>@crumb</b></small>
                 <div class="row">
                     @if (actor!.Has(Permissions.DirectoryRead))
                     {

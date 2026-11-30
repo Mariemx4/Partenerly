@@ -11,6 +11,15 @@ public static class WorkspaceClaims
     public const string Type = "partnerly:workspace";
 
     public static Claim For(Guid workspaceId) => new(Type, workspaceId.ToString());
+
+    /// <summary>
+    /// The client an agency member selected in the scope selector. Only a request for a scope: the resolver re-reads the
+    /// mandate, its active version, dates and the member's assignment on every request and ignores it if any check fails.
+    /// </summary>
+    public const string ScopeType = "partnerly:scope";
+
+    public static Claim[] For(Guid workspaceId, Guid? clientScope) =>
+        clientScope is { } client ? [For(workspaceId), new Claim(ScopeType, client.ToString())] : [For(workspaceId)];
 }
 
 /// <summary>The request's <see cref="ActorContext"/>, resolved once by <see cref="ActorContextMiddleware"/>.</summary>
@@ -27,7 +36,8 @@ public sealed class ActorContextMiddleware(RequestDelegate next)
             && Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
             Guid? workspace = Guid.TryParse(context.User.FindFirstValue(WorkspaceClaims.Type), out var id) ? id : null;
-            current.Actor = await resolver.ResolveAsync(userId, workspace, context.Connection.RemoteIpAddress?.ToString());
+            Guid? scope = Guid.TryParse(context.User.FindFirstValue(WorkspaceClaims.ScopeType), out var client) ? client : null;
+            current.Actor = await resolver.ResolveAsync(userId, workspace, scope, context.Connection.RemoteIpAddress?.ToString());
         }
         await next(context);
     }

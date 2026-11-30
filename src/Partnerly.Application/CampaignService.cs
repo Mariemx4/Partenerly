@@ -59,7 +59,7 @@ public sealed class CampaignService
     private IQueryable<CampaignSummary> Summaries(IQueryable<Campaign> campaigns, Guid ws, DateOnly today) => campaigns.Select(c =>
         new CampaignSummary(c.Id, c.Title, c.Brief, c.Owner.Name, c.Budget, c.Currency, c.Deadline, c.IsOpen && !c.IsDraft && c.Deadline >= today,
             c.IsDraft ? CampaignStatus.Draft : c.IsOpen && c.Deadline >= today ? CampaignStatus.Open : CampaignStatus.Closed,
-            c.OwnerId == ws ? data.Proposals.Count(p => p.CampaignId == c.Id) : 0, c.OwnerId == ws));
+            c.OwnerId == ws ? data.Proposals.Count(p => p.CampaignId == c.Id && !(p.Stage == DealStage.ClientApproval && p.VersionNo == 1 && !p.OwnerMadeLatestOffer)) : 0, c.OwnerId == ws));
 
     /// <summary>
     /// Open briefs are visible to every workspace with campaign.read. Drafts are visible only to their owner. A closed brief
@@ -73,11 +73,11 @@ public sealed class CampaignService
         var campaign = await data.Campaigns.AsNoTracking().Where(c => c.Id == id).SingleOrDefaultAsync();
         if (campaign == null) return Result.NotFound();
         var isOwner = campaign.OwnerId == ws;
-        var ownProposal = await data.Proposals.Where(p => p.CampaignId == id && p.CreatorId == ws).Select(p => (Guid?)p.Id).SingleOrDefaultAsync();
+        var ownProposal = await PartnershipQueries.VisibleTo(data, ws).Where(p => p.CampaignId == id && p.CreatorId == ws).Select(p => (Guid?)p.Id).SingleOrDefaultAsync();
         if (!isOwner && (campaign.IsDraft || (!campaign.AcceptsOffers(today) && ownProposal == null))) return Result.NotFound();
         var summary = await Summaries(data.Campaigns.AsNoTracking().Where(c => c.Id == id), ws, today).SingleAsync();
         var applications = isOwner && actor.Has(Permissions.ProposalRead)
-            ? await PartnershipQueries.Summaries(data.Proposals.Where(p => p.CampaignId == id).OrderByDescending(p => p.CreatedUtc), ws, clock.GetUtcNow().UtcDateTime).ToListAsync()
+            ? await PartnershipQueries.Summaries(PartnershipQueries.VisibleTo(data, ws).Where(p => p.CampaignId == id).OrderByDescending(p => p.CreatedUtc), ws, clock.GetUtcNow().UtcDateTime).ToListAsync()
             : [];
         var canUpdate = isOwner && actor.Has(Permissions.CampaignUpdate);
         return new CampaignDetails(summary, isOwner, ownProposal, applications,

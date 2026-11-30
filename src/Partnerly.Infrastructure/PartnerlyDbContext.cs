@@ -29,6 +29,7 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<ClientAssignment> IPartnerlyData.ClientAssignments => Set<ClientAssignment>();
     DbSet<OfferVersion> IPartnerlyData.OfferVersions => Set<OfferVersion>();
     DbSet<OfferDeliverable> IPartnerlyData.OfferDeliverables => Set<OfferDeliverable>();
+    DbSet<OfferApproval> IPartnerlyData.OfferApprovals => Set<OfferApproval>();
     DbSet<Collaboration> IPartnerlyData.Collaborations => Set<Collaboration>();
     DbSet<Agreement> IPartnerlyData.Agreements => Set<Agreement>();
     DbSet<Deliverable> IPartnerlyData.Deliverables => Set<Deliverable>();
@@ -141,6 +142,14 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             a.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AgencyId).OnDelete(DeleteBehavior.Restrict);
             a.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
             a.HasIndex(x => new { x.MandateId, x.Active });
+        });
+        model.Entity<OfferApproval>(a =>
+        {
+            a.ToTable("OfferApprovals");
+            a.HasKey(x => x.VersionId);
+            a.HasOne<OfferVersion>().WithOne().HasForeignKey<OfferApproval>(x => x.VersionId);
+            a.HasOne<Workspace>().WithMany().HasForeignKey(x => x.DecidedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            a.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<MandateDecision>(d =>
         {

@@ -33,6 +33,7 @@ internal interface IPartnerlyData
     DbSet<ClientAssignment> ClientAssignments { get; }
     DbSet<OfferVersion> OfferVersions { get; }
     DbSet<OfferDeliverable> OfferDeliverables { get; }
+    DbSet<OfferApproval> OfferApprovals { get; }
     DbSet<Collaboration> Collaborations { get; }
     DbSet<Agreement> Agreements { get; }
     DbSet<Deliverable> Deliverables { get; }

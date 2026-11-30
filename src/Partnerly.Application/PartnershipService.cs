@@ -25,7 +25,8 @@ public sealed record OfferVersionDto(int VersionNo, string AuthorName, bool ByYo
 public sealed record PartnershipDetails(
     Guid Id, Guid CampaignId, string CampaignTitle, string CreatorName, string OwnerName, DealStage Stage, bool Expired, int Revision, int VersionNo,
     bool IsCampaignOwner, OfferVersionDto Latest, IReadOnlyList<OfferVersionDto> Versions, IReadOnlyList<MessageDto> Messages,
-    bool CanAccept, bool CanDecline, bool CanCounter, bool CanWithdraw, bool AwaitingPartner, bool CanReadMessages, bool CanOpenCollaboration)
+    bool CanAccept, bool CanDecline, bool CanCounter, bool CanWithdraw, bool AwaitingPartner, bool CanReadMessages, bool CanOpenCollaboration,
+    bool AwaitingClientApproval = false, bool CanApproveRelease = false, string? PreparedByAgency = null)
 {
     public bool IsClosed => Stage is DealStage.Declined or DealStage.Withdrawn || Expired;
     public bool IsCollaboration => Stage == DealStage.Accepted;
@@ -40,17 +41,43 @@ public sealed record ConversationDto(Guid ProposalId, string CampaignTitle, stri
 
 internal static class PartnershipQueries
 {
-    /// <summary>Proposals where the workspace is one of the two parties. Everything else is invisible (404).</summary>
+    /// <summary>
+    /// Proposals where the workspace is one of the two parties. Everything else is invisible (404). A first version that an
+    /// agency prepared and its client has not released yet does not exist for the counterparty.
+    /// </summary>
     public static IQueryable<Proposal> VisibleTo(IPartnerlyData data, Guid workspaceId) =>
-        data.Proposals.Where(p => p.CreatorId == workspaceId || p.Campaign.OwnerId == workspaceId);
+        data.Proposals.Where(p => (p.CreatorId == workspaceId || p.Campaign.OwnerId == workspaceId)
+            && !(p.Stage == DealStage.ClientApproval && p.VersionNo == 1 && (p.OwnerMadeLatestOffer ? p.CreatorId == workspaceId : p.Campaign.OwnerId == workspaceId)));
+
+    /// <summary>
+    /// No dual representation (V3 rule 6): an agency acting for one party may not act on a partnership whose other party it
+    /// also represents, and one person may not act for a party while being a member of the other party.
+    /// </summary>
+    public static async Task<bool> DualRepresentationAsync(IPartnerlyData data, ActorContext actor, Guid otherParty)
+    {
+        if (actor.Delegation is { } d && await data.Mandates.AnyAsync(m => m.AgencyId == d.AgencyId && m.ClientId == otherParty && m.Status == MandateStatus.Active))
+            return true;
+        return await data.Memberships.AnyAsync(m => m.UserId == actor.UserId && m.WorkspaceId == otherParty && m.Status == MembershipStatus.Active);
+    }
+
+    public const string DualMessage = "You cannot act for both sides of the same partnership.";
+
+    /// <summary>Who prepared a new version and whether it waits for the client: only an agency under a "requires approval" mandate.</summary>
+    public static (Guid? Agency, bool NeedsApproval) Preparation(ActorContext actor) =>
+        actor.Delegation is { } d ? (d.AgencyId, d.RequiresApproval) : (null, false);
 
     /// <summary>Summaries as seen by <paramref name="workspaceId"/> (whose turn it is, who sent the latest offer).</summary>
     public static IQueryable<ProposalSummary> Summaries(IQueryable<Proposal> proposals, Guid workspaceId, DateTime nowUtc) => proposals.AsNoTracking()
-        .Select(p => new ProposalSummary(p.Id, p.CampaignId, p.Campaign.Title, p.Creator.Name, p.Campaign.Owner.Name, p.Stage, p.Fee,
-            p.Currency, p.CreatedUtc, p.VersionNo,
+        .Select(p => new ProposalSummary(p.Id, p.CampaignId, p.Campaign.Title, p.Creator.Name, p.Campaign.Owner.Name,
+            // The counterparty never sees a version waiting for the other side's client: it sees the last released terms.
+            p.Stage == DealStage.ClientApproval && (p.OwnerMadeLatestOffer ? p.CreatorId == workspaceId : p.Campaign.OwnerId == workspaceId) ? DealStage.Proposed : p.Stage,
+            p.Stage == DealStage.ClientApproval && (p.OwnerMadeLatestOffer ? p.CreatorId == workspaceId : p.Campaign.OwnerId == workspaceId) ? p.ReleasedFee : p.Fee,
+            p.Currency, p.CreatedUtc,
+            p.Stage == DealStage.ClientApproval && (p.OwnerMadeLatestOffer ? p.CreatorId == workspaceId : p.Campaign.OwnerId == workspaceId) ? p.VersionNo - 1 : p.VersionNo,
             p.Stage == DealStage.Proposed && p.ExpiresUtc != null && p.ExpiresUtc <= nowUtc,
-            p.Stage == DealStage.Proposed && (p.ExpiresUtc == null || p.ExpiresUtc > nowUtc)
-                && (p.OwnerMadeLatestOffer ? p.CreatorId == workspaceId : p.Campaign.OwnerId == workspaceId),
+            (p.Stage == DealStage.Proposed && (p.ExpiresUtc == null || p.ExpiresUtc > nowUtc)
+                && (p.OwnerMadeLatestOffer ? p.CreatorId == workspaceId : p.Campaign.OwnerId == workspaceId))
+                || (p.Stage == DealStage.ClientApproval && (p.OwnerMadeLatestOffer ? p.Campaign.OwnerId == workspaceId : p.CreatorId == workspaceId)),
             p.OwnerMadeLatestOffer ? p.Campaign.OwnerId == workspaceId : p.CreatorId == workspaceId,
             p.Campaign.OwnerId == workspaceId));
 
@@ -122,22 +149,29 @@ public sealed class PartnershipService
             ? await data.Messages.AsNoTracking().Where(m => m.ProposalId == id).OrderBy(m => m.SentUtc).ThenBy(m => m.Id)
                 .Select(m => new MessageDto(m.Sender.Name, m.Body, m.SentUtc, m.SenderId == ws)).ToListAsync()
             : [];
-        var versions = (await data.OfferVersions.AsNoTracking().Include(v => v.Deliverables).Where(v => v.ProposalId == id)
-                .OrderBy(v => v.VersionNo).ToListAsync())
-            .Select(v => PartnershipQueries.ToDto(v, v.AuthorId == deal.CreatorId ? deal.Creator.Name : deal.Campaign.Owner.Name, v.AuthorId == ws)).ToList();
+        var hidden = deal.HiddenFrom(ws);
+        var rows = await data.OfferVersions.AsNoTracking().Include(v => v.Deliverables).Where(v => v.ProposalId == id)
+            .Where(v => !hidden || v.VersionNo < deal.VersionNo).OrderBy(v => v.VersionNo).ToListAsync();
+        var versions = rows.Select(v => PartnershipQueries.ToDto(v, v.AuthorId == deal.CreatorId ? deal.Creator.Name : deal.Campaign.Owner.Name, v.AuthorId == ws)).ToList();
+        var awaitingClient = deal.Stage == DealStage.ClientApproval && !hidden;
+        var preparedBy = rows.LastOrDefault()?.PreparedByAgencyId is { } agencyId
+            ? await data.Workspaces.Where(w => w.Id == agencyId).Select(w => w.Name).SingleOrDefaultAsync() : null;
         var now = Now;
         var expired = deal.IsExpired(now);
         var open = deal.Stage == DealStage.Proposed && !expired;
         var mayDecide = open && deal.MayDecide(ws);
-        return new PartnershipDetails(deal.Id, deal.CampaignId, deal.Campaign.Title, deal.Creator.Name, deal.Campaign.Owner.Name, deal.Stage, expired,
-            deal.Revision, deal.VersionNo, owner, versions[^1], versions, messages,
+        return new PartnershipDetails(deal.Id, deal.CampaignId, deal.Campaign.Title, deal.Creator.Name, deal.Campaign.Owner.Name,
+            hidden ? DealStage.Proposed : deal.Stage, expired, deal.Revision, hidden ? deal.VersionNo - 1 : deal.VersionNo, owner, versions[^1], versions, messages,
             CanAccept: mayDecide && actor.Has(Permissions.ProposalAccept),
             CanDecline: mayDecide && actor.Has(Permissions.ProposalAccept),
             CanCounter: mayDecide && actor.Has(Permissions.ProposalSend),
             CanWithdraw: open && deal.MadeLatestOffer(ws) && actor.Has(Permissions.ProposalSend),
             AwaitingPartner: open && deal.MadeLatestOffer(ws),
             CanReadMessages: canReadMessages,
-            CanOpenCollaboration: deal.Stage == DealStage.Accepted && actor.Has(Permissions.CollaborationRead));
+            CanOpenCollaboration: deal.Stage == DealStage.Accepted && actor.Has(Permissions.CollaborationRead),
+            AwaitingClientApproval: awaitingClient || hidden,
+            CanApproveRelease: awaitingClient && actor.IsDirect && actor.Has(Permissions.ProposalSend),
+            PreparedByAgency: preparedBy);
     }
 
     /// <summary>A creator applies to an open campaign with full terms (application.send). The campaign owner decides first.</summary>
@@ -155,15 +189,20 @@ public sealed class PartnershipService
         if (campaign.OwnerId == ws) return Result.Invalid("This workspace cannot apply to its own brief.");
         if (await data.Proposals.AnyAsync(p => p.CreatorId == ws && p.CampaignId == campaignId))
             return Result.Conflict("You already submitted a proposal for this brief.");
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, campaign.OwnerId)) return Result.Forbidden(PartnershipQueries.DualMessage);
         var name = await data.Workspaces.Where(w => w.Id == ws).Select(w => w.Name).SingleAsync();
-        var (proposal, version) = Proposal.ApplicationFromCreator(Guid.NewGuid(), campaign, ws, valid, actor.UserId, Now);
+        var (agency, needsApproval) = PartnershipQueries.Preparation(actor);
+        var (proposal, version) = Proposal.ApplicationFromCreator(Guid.NewGuid(), campaign, ws, valid, actor.UserId, Now, agency, needsApproval);
         data.Proposals.Add(proposal);
         data.OfferVersions.Add(version);
-        PartnershipQueries.Notify(data, campaign.OwnerId, proposal.Id, NotificationKinds.ProposalReceived, $"{name} sent a proposal for {campaign.Title}.");
-        audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), proposal.Id, $"to=Proposed;version=1;fee={valid.Fee:0.###}");
+        if (needsApproval)
+            PartnershipQueries.Notify(data, ws, proposal.Id, NotificationKinds.ProposalApprovalNeeded, $"Your agency prepared an application for {campaign.Title}. Approve it to send it.");
+        else
+            PartnershipQueries.Notify(data, campaign.OwnerId, proposal.Id, NotificationKinds.ProposalReceived, $"{name} sent a proposal for {campaign.Title}.");
+        audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), proposal.Id, $"to={proposal.Stage};version=1;fee={valid.Fee:0.###}");
         try { await data.SaveChangesAsync(); }
         catch (DbUpdateException) { return Result.Conflict("A proposal already exists for this brief."); }
-        return Result<Guid>.Ok(proposal.Id, "Your application was sent.");
+        return Result<Guid>.Ok(proposal.Id, needsApproval ? "Application prepared. The client approves it before it is sent." : "Your application was sent.");
     }
 
     /// <summary>
@@ -185,18 +224,23 @@ public sealed class PartnershipService
         if (!campaign.AcceptsOffers(Today)) return Result.Invalid("Publish an open campaign before sending proposals for it.");
         if (await data.Proposals.AnyAsync(p => p.CreatorId == creator.Id && p.CampaignId == campaign.Id))
             return Result.Conflict($"{creator.Name} already has a proposal for this campaign.");
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, creator.Id)) return Result.Forbidden(PartnershipQueries.DualMessage);
+        var (agency, needsApproval) = PartnershipQueries.Preparation(actor);
         Proposal proposal;
         OfferVersion version;
-        try { (proposal, version) = Proposal.OfferFromOwner(Guid.NewGuid(), campaign, creator.Id, valid, actor.UserId, Now); }
+        try { (proposal, version) = Proposal.OfferFromOwner(Guid.NewGuid(), campaign, creator.Id, valid, actor.UserId, Now, agency, needsApproval); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.Proposals.Add(proposal);
         data.OfferVersions.Add(version);
         var name = await data.Workspaces.Where(w => w.Id == ws).Select(w => w.Name).SingleAsync();
-        PartnershipQueries.Notify(data, creator.Id, proposal.Id, NotificationKinds.ProposalReceived, $"{name} sent you a proposal for {campaign.Title}.");
-        audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), proposal.Id, $"to=Proposed;by=owner;version=1;fee={valid.Fee:0.###}");
+        if (needsApproval)
+            PartnershipQueries.Notify(data, ws, proposal.Id, NotificationKinds.ProposalApprovalNeeded, $"Your agency prepared a proposal to {creator.Name} for {campaign.Title}. Approve it to send it.");
+        else
+            PartnershipQueries.Notify(data, creator.Id, proposal.Id, NotificationKinds.ProposalReceived, $"{name} sent you a proposal for {campaign.Title}.");
+        audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), proposal.Id, $"to={proposal.Stage};by=owner;version=1;fee={valid.Fee:0.###}");
         try { await data.SaveChangesAsync(); }
         catch (DbUpdateException) { return Result.Conflict($"{creator.Name} already has a proposal for this campaign."); }
-        return Result<Guid>.Ok(proposal.Id, $"Proposal sent to {creator.Name}.");
+        return Result<Guid>.Ok(proposal.Id, needsApproval ? $"Proposal prepared. {name} approves it before it is sent to {creator.Name}." : $"Proposal sent to {creator.Name}.");
     }
 
     /// <summary>A counteroffer adds version N+1. It must answer the latest version (<paramref name="version"/>).</summary>
@@ -209,14 +253,55 @@ public sealed class PartnershipService
         var (valid, error) = PartnershipQueries.Check(terms, Today);
         if (valid == null) return Result.Invalid(error!);
         if (deal.Revision != revision) return Result.Conflict("Review the latest terms before countering.");
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, deal.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
+        var (agency, needsApproval) = PartnershipQueries.Preparation(actor);
         OfferVersion added;
-        try { added = deal.Counter(actor.Workspace, actor.UserId, valid, version, Now); }
+        try { added = deal.Counter(actor.Workspace, actor.UserId, valid, version, Now, agency, needsApproval); }
         catch (StaleVersionException ex) { return Result.Conflict(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.OfferVersions.Add(added);
-        PartnershipQueries.Notify(data, deal.OtherParty(actor.Workspace), deal.Id, NotificationKinds.ProposalCountered, $"New terms (version {added.VersionNo}) proposed for {deal.Campaign.Title}.");
-        audit.Record(actor, AuditActions.ProposalCountered, nameof(Proposal), deal.Id, $"version={added.VersionNo};fee={valid.Fee:0.###} {deal.Currency}");
-        return await SaveConcurrent("The terms have changed. Review the latest offer.", $"Counteroffer sent (version {added.VersionNo}).");
+        if (needsApproval)
+            PartnershipQueries.Notify(data, actor.Workspace, deal.Id, NotificationKinds.ProposalApprovalNeeded, $"Your agency prepared new terms (version {added.VersionNo}) for {deal.Campaign.Title}. Approve them to send them.");
+        else
+            PartnershipQueries.Notify(data, deal.OtherParty(actor.Workspace), deal.Id, NotificationKinds.ProposalCountered, $"New terms (version {added.VersionNo}) proposed for {deal.Campaign.Title}.");
+        audit.Record(actor, AuditActions.ProposalCountered, nameof(Proposal), deal.Id, $"version={added.VersionNo};fee={valid.Fee:0.###} {deal.Currency};stage={deal.Stage}");
+        return await SaveConcurrent("The terms have changed. Review the latest offer.",
+            needsApproval ? $"Counteroffer prepared (version {added.VersionNo}). The client approves it before it is sent." : $"Counteroffer sent (version {added.VersionNo}).");
+    }
+
+    /// <summary>
+    /// The client (a direct member with proposal.send, never the agency) releases or refuses the version its agency prepared.
+    /// Releasing sends it to the counterparty; refusing ends the negotiation. The answer is an immutable record.
+    /// </summary>
+    public async Task<Result> ApproveAsync(ActorContext actor, Guid id, int version, int revision, bool approve)
+    {
+        if (!actor.HasWorkspace) return Result.Forbidden();
+        var deal = await PartnershipQueries.LoadForUpdate(data, actor.Workspace, id);
+        if (deal == null) return Result.NotFound();
+        if (!actor.IsDirect) return Result.Forbidden("Only the client itself approves what its agency prepared.");
+        if (!actor.Has(Permissions.ProposalSend)) return Result.Forbidden();
+        if (deal.Revision != revision) return Result.Conflict("The terms changed. Review them before deciding.");
+        var latest = await data.OfferVersions.SingleAsync(v => v.ProposalId == id && v.VersionNo == deal.VersionNo);
+        try
+        {
+            if (approve) deal.ReleaseByClient(actor.Workspace, version);
+            else deal.RefuseByClient(actor.Workspace, version);
+        }
+        catch (SideException ex) { return Result.Forbidden(ex.Message); }
+        catch (StaleVersionException ex) { return Result.Conflict(ex.Message); }
+        catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
+        data.OfferApprovals.Add(new OfferApproval { VersionId = latest.Id, Approved = approve, DecidedByWorkspaceId = actor.Workspace, DecidedByUserId = actor.UserId, DecidedUtc = Now });
+        var name = await data.Workspaces.Where(w => w.Id == actor.Workspace).Select(w => w.Name).SingleAsync();
+        var other = deal.OtherParty(actor.Workspace);
+        if (approve)
+            PartnershipQueries.Notify(data, other, deal.Id, deal.VersionNo == 1 ? NotificationKinds.ProposalReceived : NotificationKinds.ProposalCountered,
+                deal.VersionNo == 1 ? $"{name} sent you a proposal for {deal.Campaign.Title}." : $"New terms (version {deal.VersionNo}) proposed for {deal.Campaign.Title}.");
+        else if (deal.VersionNo > 1)
+            PartnershipQueries.Notify(data, other, deal.Id, NotificationKinds.ProposalDeclined, $"{deal.Campaign.Title}: the proposal was declined.");
+        audit.Record(actor, approve ? AuditActions.ProposalReleased : AuditActions.ProposalRefused, nameof(Proposal), deal.Id, $"version={deal.VersionNo};agency={latest.PreparedByAgencyId}");
+        try { await data.SaveChangesAsync(); }
+        catch (DbUpdateException) { return Result.Conflict("Someone decided on these terms first. Review the current stage."); }
+        return Result.Ok(approve ? "Approved and sent." : "Declined. Nothing was sent.");
     }
 
     /// <summary>
@@ -230,6 +315,7 @@ public sealed class PartnershipService
         if (deal == null) return Result.NotFound();
         if (!actor.Has(Permissions.ProposalAccept)) return Result.Forbidden();
         if (deal.Revision != revision) return Result.Conflict("The offer changed. Review the latest version before accepting.");
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, deal.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         var now = Now;
         try { deal.Accept(actor.Workspace, version, now); }
         catch (StaleVersionException ex) { return Result.Conflict(ex.Message); }
@@ -259,6 +345,7 @@ public sealed class PartnershipService
         if (next is not (DealStage.Declined or DealStage.Withdrawn)) return Result.Invalid("This action is unavailable at the current stage.");
         if (!actor.Has(next == DealStage.Declined ? Permissions.ProposalAccept : Permissions.ProposalSend)) return Result.Forbidden();
         if (deal.Revision != revision) return Result.Conflict("The partnership changed. Check the latest details.");
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, deal.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         try
         {
             if (next == DealStage.Declined) deal.Decline(actor.Workspace, Now);

@@ -13,7 +13,8 @@ public sealed record OverviewDto(CurrentWorkspaceDto Workspace, int Briefs, int 
     bool CanSeeCalendar);
 public sealed record MoneyTotal(decimal Amount, string Currency);
 public sealed record UpcomingMeetingDto(Guid CollaborationId, string Title, string CampaignTitle, DateTime StartsUtc, string TimeZone);
-public sealed record FrameDto(string? WorkspaceName, WorkspaceType? Type, string? RoleName, IReadOnlyList<WorkspaceChoice> Workspaces, int Unread);
+public sealed record FrameDto(string? WorkspaceName, WorkspaceType? Type, string? RoleName, IReadOnlyList<WorkspaceChoice> Workspaces, int Unread,
+    IReadOnlyList<ScopeChoice>? Scopes = null, Guid? Scope = null, string? ScopeName = null);
 
 /// <summary>The current workspace: identity, overview, profile and notifications.</summary>
 public sealed class WorkspaceService
@@ -39,7 +40,7 @@ public sealed class WorkspaceService
     private async Task<CurrentWorkspaceDto?> CurrentAsync(ActorContext actor)
     {
         if (!actor.HasWorkspace) return null;
-        var role = await data.Roles.AsNoTracking().Where(r => r.Code == actor.RoleCode && r.WorkspaceType == actor.WorkspaceType)
+        var role = await data.Roles.AsNoTracking().Where(r => r.Code == actor.RoleCode && r.WorkspaceType == actor.HomeWorkspaceType)
             .Select(r => r.Name).SingleAsync();
         var name = await data.Workspaces.AsNoTracking().Where(w => w.Id == actor.WorkspaceId).Select(w => w.Name).SingleAsync();
         return new CurrentWorkspaceDto(actor.Workspace, name, actor.WorkspaceType!.Value, role, actor.Permissions.Order().ToList());
@@ -50,9 +51,12 @@ public sealed class WorkspaceService
     {
         var choices = await actors.ListWorkspacesAsync(actor.UserId);
         if (!actor.HasWorkspace) return new FrameDto(null, null, null, choices, 0);
-        var current = choices.SingleOrDefault(c => c.WorkspaceId == actor.WorkspaceId);
+        var current = choices.SingleOrDefault(c => c.WorkspaceId == actor.HomeWorkspaceId);
         var unread = await NotificationService.UnreadAsync(data, actor);
-        return new FrameDto(current?.Name, actor.WorkspaceType, current?.RoleName, choices, unread);
+        var scopes = actor.HomeWorkspaceType == WorkspaceType.Agency ? await actors.ScopesAsync(actor) : null;
+        var scope = actor.IsDelegated ? actor.WorkspaceId : null;
+        return new FrameDto(current?.Name, actor.HomeWorkspaceType, current?.RoleName, choices, unread, scopes, scope,
+            scope == null ? null : scopes?.FirstOrDefault(s => s.ClientId == scope)?.Name);
     }
 
     /// <summary>The overview: every figure is scoped to the current workspace and to what the role may read.</summary>

@@ -164,6 +164,7 @@ public sealed class PaymentService
         if (!actor.Has(Permissions.FinanceRead)) return Result.Forbidden();
         var o = await LoadAsync(actor, obligationId);
         if (o == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, o.PayerId == actor.Workspace ? o.PayeeId : o.PayerId)) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (o.PayerId != actor.Workspace) return Result.Forbidden("Only the payer reports this transfer.");
         if (!actor.Has(Permissions.PaymentReport)) return Result.Forbidden();
         if (o.Revision != revision) return Result.Conflict("This payment changed. Review its current status.");
@@ -215,6 +216,7 @@ public sealed class PaymentService
         if (!actor.Has(Permissions.FinanceRead)) return Result.Forbidden();
         var o = await LoadAsync(actor, obligationId);
         if (o == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, o.PayerId == actor.Workspace ? o.PayeeId : o.PayerId)) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (o.PayeeId != actor.Workspace) return Result.Forbidden("Only the payee confirms or rejects a transfer report.");
         if (!actor.Has(Permissions.PaymentConfirm)) return Result.Forbidden();
         var report = await data.PaymentReports.SingleOrDefaultAsync(r => r.Id == reportId && r.ObligationId == o.Id);
@@ -244,6 +246,7 @@ public sealed class PaymentService
         if (!actor.Has(Permissions.FinanceRead)) return Result.Forbidden();
         var o = await LoadAsync(actor, obligationId);
         if (o == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, o.PayerId == actor.Workspace ? o.PayeeId : o.PayerId)) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(o.PayerId == actor.Workspace ? Permissions.PaymentReport : Permissions.PaymentConfirm)) return Result.Forbidden();
         if (o.Revision != revision) return Result.Conflict("This payment changed. Review its current status.");
         PaymentDispute dispute;
@@ -263,6 +266,7 @@ public sealed class PaymentService
         if (!actor.Has(Permissions.FinanceRead)) return Result.Forbidden();
         var o = await LoadAsync(actor, obligationId);
         if (o == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, o.PayerId == actor.Workspace ? o.PayeeId : o.PayerId)) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(o.PayerId == actor.Workspace ? Permissions.PaymentReport : Permissions.PaymentConfirm)) return Result.Forbidden();
         var dispute = await data.PaymentDisputes.SingleOrDefaultAsync(d => d.Id == disputeId && d.ObligationId == o.Id);
         if (dispute == null) return Result.NotFound();

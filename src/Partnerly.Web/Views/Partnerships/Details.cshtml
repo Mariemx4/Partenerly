@@ -46,6 +46,27 @@
         <form method="post" asp-action="Change" asp-route-id="@d.Id"><input type="hidden" name="revision" value="@d.Revision" />
             <button class="btn danger" name="next" value="Declined">Decline</button></form>
     }
+    @if (d.Stage == DealStage.ClientApproval)
+    {
+        @* The prototype's "Client approval" state: only the client itself (never the agency) sends or declines. *@
+        <status-chip value="Client approval" />
+        @if (d.CanApproveRelease)
+        {
+            <form method="post" asp-action="Approve" asp-route-id="@d.Id">
+                <input type="hidden" name="revision" value="@d.Revision" /><input type="hidden" name="version" value="@d.VersionNo" />
+                <button class="btn" name="approve" value="true">Approve sending</button>
+            </form>
+            <form method="post" asp-action="Approve" asp-route-id="@d.Id">
+                <input type="hidden" name="revision" value="@d.Revision" /><input type="hidden" name="version" value="@d.VersionNo" />
+                <button class="btn danger" name="approve" value="false">Decline</button>
+            </form>
+        }
+        else { <small>@(d.PreparedByAgency ?? "Your agency") prepared these terms. They are sent once the client approves them.</small> }
+    }
+    else if (d.AwaitingClientApproval)
+    {
+        <status-chip value="Awaiting partner response" />
+    }
     @if (d.AwaitingPartner)
     {
         <status-chip value="Awaiting partner response" />

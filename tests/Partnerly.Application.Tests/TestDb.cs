@@ -101,6 +101,10 @@ public sealed class TestDb : IAsyncLifetime
     public Task<ActorContext> ActorAsync(Guid user, Guid? workspace) =>
         Run(sp => sp.GetRequiredService<ActorResolver>().ResolveAsync(user, workspace, "127.0.0.1"));
 
+    /// <summary>An agency member's actor with a client scope requested (the resolver decides whether it applies).</summary>
+    public Task<ActorContext> ActorAsync(Guid user, Guid workspace, Guid? clientScope) =>
+        Run(sp => sp.GetRequiredService<ActorResolver>().ResolveAsync(user, workspace, clientScope, "127.0.0.1"));
+
     /// <summary>Adds an active membership directly (bypassing invitations) for test setup.</summary>
     public Task AddMemberAsync(Guid user, Guid workspace, WorkspaceType type, string roleCode) => Run(async sp =>
     {

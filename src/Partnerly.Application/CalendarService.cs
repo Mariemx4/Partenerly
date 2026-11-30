@@ -150,6 +150,7 @@ public sealed class CalendarService
         if (!actor.HasWorkspace) return Result.Forbidden();
         var c = await CollaborationAsync(actor, collaborationId);
         if (c == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, c.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(Permissions.CalendarManage)) return Result.Forbidden();
         (Meeting Meeting, MeetingVersion Version) created;
         try { created = MeetingRules.Schedule(c, actor.Workspace, actor.UserId, input, Now); }
@@ -168,6 +169,7 @@ public sealed class CalendarService
         if (!actor.HasWorkspace) return Result.Forbidden();
         var (m, c) = await LoadAsync(actor, meetingId);
         if (m == null || c == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, c.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(Permissions.CalendarManage)) return Result.Forbidden();
         if (m.Revision != revision) return Result.Conflict("This meeting changed. Review its current time before rescheduling.");
         MeetingVersion version;
@@ -185,6 +187,7 @@ public sealed class CalendarService
         if (!actor.HasWorkspace) return Result.Forbidden();
         var (m, c) = await LoadAsync(actor, meetingId);
         if (m == null || c == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, c.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(Permissions.CalendarManage)) return Result.Forbidden();
         var current = await data.MeetingVersions.AsNoTracking().SingleAsync(v => v.MeetingId == m.Id && v.VersionNo == m.VersionNo);
         var answered = await data.MeetingRsvps.AnyAsync(r => r.MeetingId == m.Id && r.VersionNo == versionNo && r.WorkspaceId == actor.Workspace);
@@ -208,6 +211,7 @@ public sealed class CalendarService
         if (!actor.HasWorkspace) return Result.Forbidden();
         var (m, c) = await LoadAsync(actor, meetingId);
         if (m == null || c == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, c.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(Permissions.CalendarManage)) return Result.Forbidden();
         if (m.Revision != revision) return Result.Conflict("This meeting changed. Review it before cancelling.");
         try { MeetingRules.Cancel(m, c, actor.Workspace, reason, Now); }

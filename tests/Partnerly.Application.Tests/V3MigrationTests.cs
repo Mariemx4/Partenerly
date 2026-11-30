@@ -34,9 +34,9 @@ public sealed class V3MandateMigrationTests(World w) : IClassFixture<World>
         var context = scope.ServiceProvider.GetRequiredService<PartnerlyDbContext>();
         var migrator = context.GetService<IMigrator>();
         var previous = context.Database.GetMigrations().TakeWhile(m => !m.EndsWith("_MandatesFromGrants")).Last();
+        // Created through the current model before the schema moves back (onboarding writes audit columns added later).
+        var (_, second) = await w.Db.CreateOwnerAsync($"ag{Guid.NewGuid():N}@example.test", WorkspaceType.Agency, "Second Agency");
         await migrator.MigrateAsync(previous);
-        var (secondUser, second) = await w.Db.CreateOwnerAsync($"ag{Guid.NewGuid():N}@example.test", WorkspaceType.Agency, "Second Agency");
-        _ = secondUser;
         // Brand accepted both agencies (only one may stay active); creator invited the agency (pending); the outsider has a team grant.
         await Exec($"""
             INSERT INTO "Grants" ("Id","OwnerId","DelegateId","Kind","Accepted") VALUES
@@ -68,5 +68,33 @@ public sealed class V3MandateMigrationTests(World w) : IClassFixture<World>
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
         Assert.Equal(3L, await Scalar<long>("""SELECT count(*) FROM "Mandates" """));
         Assert.Equal(1L, await Scalar<long>("""SELECT count(*) FROM "Mandates" WHERE "Status" = 'active'"""));
+    }
+}
+
+public sealed class V3ActingMigrationTests(World w) : IClassFixture<World>
+{
+    private async Task<T> Scalar<T>(string sql)
+    {
+        await using var conn = new NpgsqlConnection(w.Db.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return (T)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    [Fact]
+    public async Task Approval_columns_and_audit_attribution_survive_up_down_up()
+    {
+        var sent = await w.NewDealAsync(); // a direct application: 900 TND
+        await using var scope = w.Db.Scope();
+        var context = scope.ServiceProvider.GetRequiredService<PartnerlyDbContext>();
+        var migrator = context.GetService<IMigrator>();
+        var previous = context.Database.GetMigrations().TakeWhile(m => !m.EndsWith("_ActingForClients")).Last();
+        await migrator.MigrateAsync(previous);
+        Assert.Equal(0L, await Scalar<long>("""SELECT count(*) FROM information_schema.columns WHERE table_name = 'AuditEntries' AND column_name = 'MandateVersionId'"""));
+        Assert.Equal("Proposed", await Scalar<string>($"""SELECT "Stage" FROM "Proposals" WHERE "Id" = '{sent}'"""));
+        await migrator.MigrateAsync();
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+        Assert.Equal(900m, await Scalar<decimal>($"""SELECT "ReleasedFee" FROM "Proposals" WHERE "Id" = '{sent}'"""));
+        Assert.Equal(1L, await Scalar<long>("""SELECT count(DISTINCT trigger_name) FROM information_schema.triggers WHERE trigger_name = 'TR_OfferApprovals_AppendOnly'"""));
     }
 }

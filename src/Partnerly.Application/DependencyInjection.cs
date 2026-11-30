@@ -10,7 +10,7 @@ public static class DependencyInjection
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IAuditLog>(sp => new AuditLog(sp.GetRequiredService<IPartnerlyData>(), sp.GetRequiredService<TimeProvider>()));
-        services.AddScoped(sp => new ActorResolver(Data(sp), Audit(sp)));
+        services.AddScoped(sp => new ActorResolver(Data(sp), Audit(sp), Clock(sp)));
         services.AddScoped(sp => new OnboardingService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new TeamService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new PlatformAdminService(Data(sp), Clock(sp), Audit(sp)));

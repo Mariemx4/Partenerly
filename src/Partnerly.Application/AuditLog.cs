@@ -6,6 +6,7 @@ public static class AuditActions
 {
     public const string WorkspaceCreated = "workspace.created";
     public const string WorkspaceSwitchDenied = "workspace.switch_denied";
+    public const string ScopeSwitchDenied = "workspace.scope_denied";
     public const string InvitationCreated = "invitation.created";
     public const string InvitationAccepted = "invitation.accepted";
     public const string InvitationRevoked = "invitation.revoked";
@@ -21,6 +22,8 @@ public static class AuditActions
     public const string ProposalCountered = "proposal.countered";
     public const string ProposalStageChanged = "proposal.stage_changed";
     public const string AgreementCreated = "agreement.created";
+    public const string ProposalReleased = "proposal.released_by_client";
+    public const string ProposalRefused = "proposal.refused_by_client";
     public const string PaymentReported = "payment.reported";
     public const string PaymentConfirmed = "payment.confirmed";
     public const string PaymentRejected = "payment.rejected";
@@ -64,8 +67,14 @@ internal interface IAuditLog
 
 internal sealed class AuditLog(IPartnerlyData data, TimeProvider clock) : IAuditLog
 {
+    /// <summary>Records the acting and represented workspace, the membership and, when delegated, the exact mandate version (rule 7).</summary>
     public void Record(ActorContext actor, string action, string entityType, object? entityId, string? details = null) =>
-        Record(actor.UserId, actor.WorkspaceId, actor.IpAddress, action, entityType, entityId, details);
+        data.AuditEntries.Add(new AuditEntry
+        {
+            OccurredUtc = clock.GetUtcNow().UtcDateTime, UserId = actor.UserId, WorkspaceId = actor.WorkspaceId, ActingWorkspaceId = actor.HomeWorkspaceId,
+            MembershipId = actor.MembershipId, MandateVersionId = actor.Delegation?.MandateVersionId, IpAddress = Truncate(actor.IpAddress, 64),
+            Action = action, EntityType = entityType, EntityId = Truncate(entityId?.ToString(), 64), Details = Truncate(details, 500)
+        });
 
     public void Record(Guid? userId, Guid? workspaceId, string? ip, string action, string entityType, object? entityId, string? details = null) =>
         data.AuditEntries.Add(new AuditEntry

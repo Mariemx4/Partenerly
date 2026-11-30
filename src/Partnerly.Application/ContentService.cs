@@ -48,6 +48,7 @@ public sealed class ContentService
         if (!actor.HasWorkspace) return Result.Forbidden();
         var d = await LoadAsync(actor, collaborationId, deliverableId);
         if (d == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, d.Collaboration.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(Permissions.ContentSubmit)) return Result.Forbidden();
         if (d.Collaboration.CreatorId != actor.Workspace) return Result.Forbidden("Only the creator side submits content.");
         string? link = null;
@@ -87,6 +88,7 @@ public sealed class ContentService
         if (!actor.HasWorkspace) return Result.Forbidden();
         var d = await LoadAsync(actor, collaborationId, deliverableId);
         if (d == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, d.Collaboration.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(Permissions.ContentApprove)) return Result.Forbidden();
         if (d.Collaboration.OwnerId != actor.Workspace) return Result.Forbidden("Only the brand side reviews content.");
         var submission = await data.Submissions.SingleOrDefaultAsync(s => s.Id == request.SubmissionId && s.DeliverableId == d.Id);
@@ -114,6 +116,7 @@ public sealed class ContentService
         if (!actor.HasWorkspace) return Result.Forbidden();
         var d = await LoadAsync(actor, collaborationId, deliverableId);
         if (d == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, d.Collaboration.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(Permissions.ContentSubmit)) return Result.Forbidden();
         if (d.Collaboration.CreatorId != actor.Workspace) return Result.Forbidden("Only the creator side records the publication.");
         var (url, error) = ContentRules.Https(request.Url, "publication");
@@ -138,6 +141,7 @@ public sealed class ContentService
         if (!actor.HasWorkspace) return Result.Forbidden();
         var d = await LoadAsync(actor, collaborationId, deliverableId);
         if (d == null) return Result.NotFound();
+        if (await PartnershipQueries.DualRepresentationAsync(data, actor, d.Collaboration.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
         if (!actor.Has(Permissions.ReportSubmit)) return Result.Forbidden();
         if (d.Collaboration.CreatorId != actor.Workspace) return Result.Forbidden("Only the creator side records results.");
         var published = await data.Publications.Where(p => p.DeliverableId == d.Id).OrderByDescending(p => p.CreatedUtc)

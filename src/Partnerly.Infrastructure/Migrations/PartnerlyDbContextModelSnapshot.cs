@@ -270,6 +270,9 @@ namespace Partnerly.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<Guid?>("ActingWorkspaceId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Action")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -291,6 +294,12 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Property<string>("IpAddress")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("MandateVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("MembershipId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTime>("OccurredUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1165,6 +1174,32 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("NotificationReads", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.OfferApproval", b =>
+                {
+                    b.Property<long>("VersionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Approved")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DecidedByWorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("DecidedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("VersionId");
+
+                    b.HasIndex("DecidedByUserId");
+
+                    b.HasIndex("DecidedByWorkspaceId");
+
+                    b.ToTable("OfferApprovals", (string)null);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.OfferDeliverable", b =>
                 {
                     b.Property<long>("Id")
@@ -1252,6 +1287,12 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<bool>("NeedsClientApproval")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("PreparedByAgencyId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("ProposalId")
                         .HasColumnType("uuid");
@@ -1922,6 +1963,9 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Property<string>("Pitch")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<decimal>("ReleasedFee")
+                        .HasColumnType("numeric");
 
                     b.Property<int>("Revision")
                         .IsConcurrencyToken()
@@ -3872,6 +3916,26 @@ namespace Partnerly.Infrastructure.Migrations
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.OfferApproval", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByWorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.OfferVersion", null)
+                        .WithOne()
+                        .HasForeignKey("Partnerly.Domain.OfferApproval", "VersionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
