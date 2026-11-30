@@ -1,25 +1,27 @@
-@model CaseDetails
+@model Partnerly.Web.Controllers.CasePage
 @{
-    var closed = Model.Status is CaseStatus.Resolved or CaseStatus.Dismissed;
-    var outcomes = Enum.GetValues<CaseOutcome>().Where(o => CaseRules.OutcomeFits(Model.Kind, o)).ToList();
+    var M = Model.Case;
+    var D = Model.Dispute;
+    var closed = M.Status is CaseStatus.Resolved or CaseStatus.Dismissed;
+    var outcomes = Enum.GetValues<CaseOutcome>().Where(o => CaseRules.OutcomeFits(M.Kind, o)).ToList();
 }
-<page-head title="@Model.Label" lead="@($"{Fmt.Kind(Model.Kind)} · opened {Fmt.DateTime(Model.CreatedUtc)}")" eyebrow="MODERATION CASE">
-    <status-chip value="@Fmt.CaseState(Model.Status)" />
+<page-head title="@M.Label" lead="@($"{Fmt.Kind(M.Kind)} · opened {Fmt.DateTime(M.CreatedUtc)}")" eyebrow="MODERATION CASE">
+    <status-chip value="@Fmt.CaseState(M.Status)" />
 </page-head>
-@if (Model.Conflicted)
+@if (M.Conflicted)
 {
     <div class="notice bad" role="alert">You belong to a workspace involved in this case. You can read it, but another team member must take and decide it.</div>
 }
 <div class="split">
     <div>
         <section class="panel">
-            <h2>@(Model.Kind == CaseKind.Verification ? "Request" : "Report")</h2>
-            <kv label="Reason" value="@Fmt.Category(Model.Category)" />
-            <kv label="Concerns" value="@(Model.SubjectName ?? "—")" />
-            @if (Model.SubjectStatus is { } st && st != WorkspaceStatus.Active) { <kv label="Workspace status" value="@st.ToString()" /> }
-            <kv label="Opened by" value="@($"{Model.ReporterEmail}{(Model.ReporterWorkspace is { } rw ? " · " + rw : "")}")" />
-            <p class="prewrap">@Model.Detail</p>
-            @if (Model.SubjectPublic && Model.SubjectWorkspaceId is { } sw)
+            <h2>@(M.Kind == CaseKind.Verification ? "Request" : "Report")</h2>
+            <kv label="Reason" value="@Fmt.Category(M.Category)" />
+            <kv label="Concerns" value="@(M.SubjectName ?? "—")" />
+            @if (M.SubjectStatus is { } st && st != WorkspaceStatus.Active) { <kv label="Workspace status" value="@st.ToString()" /> }
+            <kv label="Opened by" value="@($"{M.ReporterEmail}{(M.ReporterWorkspace is { } rw ? " · " + rw : "")}")" />
+            <p class="prewrap">@M.Detail</p>
+            @if (M.SubjectPublic && M.SubjectWorkspaceId is { } sw)
             {
                 <a class="btn text" asp-controller="Discover" asp-action="Details" asp-route-id="@sw">Public profile →</a>
             }
@@ -27,27 +29,73 @@
         <div class="gap"></div>
         <section class="panel">
             <h2>Evidence</h2>
-            @if (Model.Evidence.Count == 0) { <p><small>No files were attached.</small></p> }
-            @foreach (var e in Model.Evidence)
+            @if (M.Evidence.Count == 0) { <p><small>No files were attached.</small></p> }
+            @foreach (var e in M.Evidence)
             {
                 <line-row name="@e.FileName" detail="@($"{e.Kind} · {e.SizeBytes / 1024 + 1} KB · private, downloads are audited")" avatar="false">
-                    <a class="btn text" asp-action="Evidence" asp-route-id="@Model.Id" asp-route-fileId="@e.FileId">Download</a>
+                    <a class="btn text" asp-action="Evidence" asp-route-id="@M.Id" asp-route-fileId="@e.FileId">Download</a>
                 </line-row>
             }
         </section>
         <div class="gap"></div>
+        @if (D != null)
+        {
+            <section class="panel">
+                <h2>@(D.Kind == CaseKind.PaymentDispute ? "Payment dispute" : "Agency fee dispute")</h2>
+                <kv label="Record" value="@D.Record" />
+                <kv label="Amount (fixed)" value="@Fmt.Money(D.Amount, D.Currency)" />
+                <kv label="Payer → payee" value="@($"{D.PayerName} → {D.PayeeName}")" />
+                <kv label="Status" value="@D.Status" />
+                <kv label="Disputed by" value="@($"{D.OpenedBy} · {Fmt.DateTime(D.OpenedUtc)}")" />
+                <p class="prewrap">@D.Reason</p>
+                <h3>Transfer reports</h3>
+                @if (D.Reports.Count == 0) { <p><small>The payer has not reported a transfer.</small></p> }
+                @foreach (var r in D.Reports)
+                {
+                    <div class="soft payment-record">
+                        <div class="row between"><b>@Fmt.Method(r.Method) · @r.Reference</b><status-chip value="@Fmt.Decision(r.Decision)" /></div>
+                        <small>@Fmt.DateTime(r.CreatedUtc) · transfer dated @Fmt.Date(r.TransferredOn)</small>
+                        @if (r.Note != null) { <p class="prewrap">@r.Note</p> }
+                        @if (r.HasProof) { <a class="btn text" asp-action="Proof" asp-route-id="@M.Id" asp-route-reportId="@r.Id">Proof: @r.ProofName (audited)</a> }
+                    </div>
+                }
+                @if (D.Resolved)
+                {
+                    <p><b>Resolved:</b> @Fmt.Outcome(D.Outcome)@(D.ResolutionNote != null ? " · " + D.ResolutionNote : "")</p>
+                }
+                else if (!closed && !M.Conflicted)
+                {
+                    <form method="post" asp-action="Resolve" asp-route-id="@M.Id">
+                        <input type="hidden" name="revision" value="@M.Revision" />
+                        <label>Resolution<select name="outcome">
+                            <option value="ResolvedAsPaid">Resolved as paid (accept a transfer report and its proof)</option>
+                            <option value="BackToPending">Back to pending</option>
+                            <option value="Dismissed">Dismiss (the parties keep resolving it)</option>
+                        </select></label>
+                        <label>Accepted transfer report (only for "resolved as paid")<select name="acceptedReportId">
+                            <option value="">None</option>
+                            @foreach (var r in D.Reports.Where(r => r.Decision == null)) { <option value="@r.Id">@Fmt.Method(r.Method) · @r.Reference · @Fmt.Date(r.TransferredOn)</option> }
+                        </select></label>
+                        <label>Recorded reason (both parties see it)<textarea name="reason" rows="3" minlength="10" maxlength="1000" required></textarea></label>
+                        <p><small>Paid needs the exact report and a proof (its file@(D.CaseHasEvidence ? " or this case's evidence" : "")). Amounts never change; no payee confirmation is written for them.</small></p>
+                        <button class="btn" type="submit">Record resolution</button>
+                    </form>
+                }
+            </section>
+            <div class="gap"></div>
+        }
         <section class="panel">
             <h2>Decisions</h2>
-            @if (Model.Decisions.Count == 0) { <p><small>No decision yet.</small></p> }
-            @foreach (var d in Model.Decisions)
+            @if (M.Decisions.Count == 0) { <p><small>No decision yet.</small></p> }
+            @foreach (var d in M.Decisions)
             {
                 <line-row name="@Fmt.Outcome(d.Outcome)" detail="@($"{Fmt.DateTime(d.CreatedUtc)} · {d.StaffEmail}")" avatar="false" />
                 <p class="smallprint prewrap">@d.Reason</p>
             }
-            @if (!closed && !Model.Conflicted && Model.Kind is not (CaseKind.Verification or CaseKind.PaymentDispute or CaseKind.AgencyFeeDispute))
+            @if (!closed && !M.Conflicted && M.Kind is not (CaseKind.Verification or CaseKind.PaymentDispute or CaseKind.AgencyFeeDispute))
             {
-                <form method="post" asp-action="Decide" asp-route-id="@Model.Id">
-                    <input type="hidden" name="revision" value="@Model.Revision" />
+                <form method="post" asp-action="Decide" asp-route-id="@M.Id">
+                    <input type="hidden" name="revision" value="@M.Revision" />
                     <label>Moderation decision<select name="outcome">
                         @foreach (var o in outcomes) { <option value="@o">@Fmt.Outcome(o)</option> }
                     </select></label>
@@ -61,14 +109,14 @@
     <div>
         <section class="panel">
             <h2>Assignment</h2>
-            <kv label="Assigned to" value="@(Model.AssigneeEmail ?? "Nobody")" />
+            <kv label="Assigned to" value="@(M.AssigneeEmail ?? "Nobody")" />
             @if (!closed)
             {
-                <form method="post" asp-action="Assign" asp-route-id="@Model.Id">
-                    <input type="hidden" name="revision" value="@Model.Revision" />
+                <form method="post" asp-action="Assign" asp-route-id="@M.Id">
+                    <input type="hidden" name="revision" value="@M.Revision" />
                     <label>Moderator<select name="staff">
                         <option value="">Unassigned</option>
-                        @foreach (var s in Model.Staff) { <option value="@s.UserId" selected="@(s.UserId == Model.AssigneeUserId)">@s.Email</option> }
+                        @foreach (var s in M.Staff) { <option value="@s.UserId" selected="@(s.UserId == M.AssigneeUserId)">@s.Email</option> }
                     </select></label>
                     <button class="btn secondary" type="submit">Save assignment</button>
                 </form>
@@ -78,11 +126,11 @@
         <section class="panel">
             <h2>Internal notes</h2>
             <p><small>Staff only. Never shown to the reporter or the workspace concerned.</small></p>
-            @foreach (var n in Model.Notes)
+            @foreach (var n in M.Notes)
             {
                 <div class="payment-record panel"><small>@n.Author · @Fmt.DateTime(n.CreatedUtc)</small><p class="prewrap">@n.Text</p></div>
             }
-            <form method="post" asp-action="Note" asp-route-id="@Model.Id">
+            <form method="post" asp-action="Note" asp-route-id="@M.Id">
                 <label>Add a note<textarea name="text" rows="3" maxlength="2000" required></textarea></label>
                 <button class="btn secondary" type="submit">Add note</button>
             </form>

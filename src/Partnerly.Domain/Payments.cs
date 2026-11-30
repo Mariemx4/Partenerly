@@ -53,19 +53,48 @@ public sealed class PaymentDispute
 }
 
 /// <summary>
-/// How a dispute ended: the payee confirmed receipt (<see cref="Received"/>, obligation paid) or the party that opened it
-/// withdrew it (<see cref="Withdrawn"/>, obligation back where it was). Admin resolution is a later version.
+/// How a dispute ended: the payee confirmed receipt (<see cref="Received"/>, obligation paid), the party that opened it
+/// withdrew it (<see cref="Withdrawn"/>, obligation back where it was), or — after escalation — Partnerly moderation
+/// decided (<see cref="ModeratedPaid"/>: a transfer report and its proof were accepted with a recorded reason;
+/// <see cref="ModeratedPending"/>: back to pending). A moderated resolution never writes a payee decision: it is its own record.
 /// </summary>
-public enum DisputeOutcome { Received, Withdrawn }
+public enum DisputeOutcome { Received, Withdrawn, ModeratedPaid, ModeratedPending }
 
 public sealed class PaymentDisputeResolution
 {
     public Guid DisputeId { get; init; }
     public DisputeOutcome Outcome { get; init; }
     public string? Note { get; init; }
-    public Guid ResolvedByWorkspaceId { get; init; }
+    /// <summary>The party that ended it; null for a moderated resolution (no workspace acts).</summary>
+    public Guid? ResolvedByWorkspaceId { get; init; }
     public Guid? ResolvedByUserId { get; init; }
     public DateTime ResolvedUtc { get; init; }
+    /// <summary>Moderated resolutions: the moderation case and the transfer report whose proof was accepted.</summary>
+    public Guid? CaseId { get; init; }
+    public Guid? AcceptedReportId { get; init; }
+
+    public bool Moderated => Outcome is DisputeOutcome.ModeratedPaid or DisputeOutcome.ModeratedPending;
+}
+
+/// <summary>
+/// Rules for a moderator ending an escalated dispute (payments and agency fees). Staff never act as payer or payee: they
+/// cannot confirm a report, edit an amount or mark paid without an accepted report, its proof and a recorded reason.
+/// </summary>
+public static class ModeratedResolution
+{
+    public static string CheckReason(string? reason)
+    {
+        var text = reason?.Trim() ?? "";
+        if (text.Length is < 10 or > PaymentDispute.ReasonMax) throw new WorkflowException("Record the reason for this resolution (10 to 1,000 characters).");
+        return text;
+    }
+
+    /// <summary>"Resolved as paid" needs the exact transfer report being accepted and a proof (the report's file or case evidence).</summary>
+    public static void CheckPaid(Guid? acceptedReportId, bool reportBelongs, bool hasProof)
+    {
+        if (acceptedReportId == null || !reportBelongs) throw new WorkflowException("Choose the transfer report whose proof you accept.");
+        if (!hasProof) throw new WorkflowException("A payment can be resolved as paid only with a proof of transfer (the report's file or case evidence).");
+    }
 }
 
 /// <summary>What a payer enters in the "Report transfer" dialog.</summary>
@@ -152,6 +181,26 @@ public static class PaymentRules
     /// Received: only the payee (the one who can attest receipt); the obligation becomes paid. Withdrawn: only the party
     /// that opened the dispute; the obligation returns to the status it had (an undecided report stays open).
     /// </summary>
+    /// <summary>A moderator ends an escalated dispute: paid (accepted report + proof + reason) or back to pending.</summary>
+    public static PaymentDisputeResolution Moderate(PaymentObligation o, PaymentDispute dispute, bool alreadyResolved, Guid staffUserId, Guid caseId,
+        bool paid, string? reason, PaymentReport? acceptedReport, bool caseHasEvidence, DateTime nowUtc)
+    {
+        if (dispute.ObligationId != o.Id) throw new WorkflowException("This dispute belongs to another payment.");
+        if (alreadyResolved || o.Status != ObligationStatus.Disputed) throw new StaleVersionException();
+        var text = ModeratedResolution.CheckReason(reason);
+        if (paid)
+        {
+            ModeratedResolution.CheckPaid(acceptedReport?.Id, acceptedReport?.ObligationId == o.Id, acceptedReport?.ProofFileId != null || caseHasEvidence);
+            o.MoveTo(ObligationStatus.Paid);
+        }
+        else o.MoveTo(ObligationStatus.Pending);
+        return new PaymentDisputeResolution
+        {
+            DisputeId = dispute.Id, Outcome = paid ? DisputeOutcome.ModeratedPaid : DisputeOutcome.ModeratedPending, Note = text,
+            ResolvedByWorkspaceId = null, ResolvedByUserId = staffUserId, ResolvedUtc = nowUtc, CaseId = caseId, AcceptedReportId = paid ? acceptedReport!.Id : null
+        };
+    }
+
     public static PaymentDisputeResolution Resolve(PaymentObligation o, PaymentDispute dispute, bool alreadyResolved, Guid actor, Guid? userId,
         DisputeOutcome outcome, string? note, DateTime nowUtc)
     {

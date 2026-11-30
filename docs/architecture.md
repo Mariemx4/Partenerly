@@ -221,3 +221,7 @@ dismissed (the brief's vocabulary); decisions carry an outcome enum and the reas
 their own append-only table (the draft had one `note` column on decisions); cases record the reported record as
 (`SubjectType`, `SubjectId`) plus a captured label instead of `reported_actor_id`.
 `docs/design/Partnerly-Responsive.html` is the approved visual design.
+
+## V4a D3: dispute resolution
+
+Payment and agency-fee disputes can be escalated to a moderation case. Staff never act as payer/payee: a moderated resolution has no acting workspace and creates no payee receipt decision. Paid requires an accepted transfer report, private proof and a recorded reason. Returning to pending sets old unanswered reports aside without deleting them. Both parties receive permission-filtered notifications. Staff belonging to either party cannot decide. EF migration: `20261130121001_DisputeResolution`; allowed/denied, evidence, append-only, concurrency and HTTP flows are tested.

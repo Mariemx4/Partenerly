@@ -38,6 +38,10 @@ public static class AuditActions
     public const string PaymentRejected = "payment.rejected";
     public const string PaymentDisputed = "payment.disputed";
     public const string PaymentDisputeResolved = "payment.dispute_resolved";
+    public const string PaymentDisputeEscalated = "payment.dispute_escalated";
+    public const string AgencyFeeDisputed = "agency_fee.disputed";
+    public const string AgencyFeeDisputeResolved = "agency_fee.dispute_resolved";
+    public const string AgencyFeeDisputeEscalated = "agency_fee.dispute_escalated";
     public const string MeetingScheduled = "meeting.scheduled";
     public const string MeetingRescheduled = "meeting.rescheduled";
     public const string MeetingAnswered = "meeting.answered";

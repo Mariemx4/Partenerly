@@ -124,7 +124,8 @@ public sealed class CollaborationService
             .Select(f => new { f.File, f.SharedByWorkspaceId }).ToListAsync();
         var sharedFiles = shared.Select(f => new FileDto(f.File.Id, f.File.FileName, f.File.Kind, f.File.SizeBytes,
             f.SharedByWorkspaceId == c.CreatorId ? c.Creator.Name : c.Owner.Name, f.File.CreatedUtc)).ToList();
-        return new CollaborationDetails(c.Id, c.Proposal.CampaignId, c.Proposal.Campaign.Title, c.Proposal.Campaign.Brief, c.Owner.Name, c.Creator.Name,
+        return new CollaborationDetails(c.Id, c.Proposal.CampaignId, c.Proposal.Campaign.Title, c.Proposal.Campaign.Brief,
+            c.Owner.Name, c.Creator.Name,
             c.Status, owner, c.Revision, c.CreatedUtc, new AgreementDto(agreement.Id, agreement.RevisionNo, agreement.AcceptedUtc, acceptedBy, terms),
             deliverables, obligations,
             actor.Has(Permissions.MessageRead) ? await data.Messages.CountAsync(m => m.ProposalId == id) : 0,
@@ -203,9 +204,13 @@ public sealed class CollaborationService
             var disputeOf = disputes.ToDictionary(d => d.Id, d => d.ObligationId);
             var disputeIds = disputeOf.Keys.ToList();
             foreach (var r in await data.DisputeResolutions.AsNoTracking().Where(r => disputeIds.Contains(r.DisputeId)).ToListAsync())
-                items.Add(new(r.ResolvedUtc, ActivityKind.Payment, r.Outcome == DisputeOutcome.Received
-                    ? $"{Name(r.ResolvedByWorkspaceId)} confirmed receipt and closed the {What(disputeOf[r.DisputeId])} dispute"
-                    : $"{Name(r.ResolvedByWorkspaceId)} withdrew the {What(disputeOf[r.DisputeId])} dispute"));
+                items.Add(new(r.ResolvedUtc, ActivityKind.Payment, r.Outcome switch
+                {
+                    DisputeOutcome.Received => $"{Name(r.ResolvedByWorkspaceId!.Value)} confirmed receipt and closed the {What(disputeOf[r.DisputeId])} dispute",
+                    DisputeOutcome.Withdrawn => $"{Name(r.ResolvedByWorkspaceId!.Value)} withdrew the {What(disputeOf[r.DisputeId])} dispute",
+                    DisputeOutcome.ModeratedPaid => $"Partnerly moderation resolved the {What(disputeOf[r.DisputeId])} dispute as paid (proof accepted)",
+                    _ => $"Partnerly moderation returned the {What(disputeOf[r.DisputeId])} to pending"
+                }));
         }
         if (meetings)
         {

@@ -5,6 +5,7 @@
     var f = Model;
     var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
     var open = f.OpenReport;
+    var dispute = f.OpenDispute;
 }
 <ui-dialog label="Details" title="@($"{f.KindLabel} · {f.Title}")">
     <kv label="Amount" value="@Fmt.Money(f.Amount, f.Currency)" />
@@ -15,12 +16,47 @@
     @foreach (var r in f.Reports)
     {
         <div class="soft payment-record">
-            <div class="row between"><b>@Fmt.Method(r.Method) · @r.Reference</b><status-chip value="@Fmt.Decision(r.Decision)" /></div>
+            <div class="row between"><b>@Fmt.Method(r.Method) · @r.Reference</b><status-chip value="@(r.SetAside ? "Set aside" : Fmt.Decision(r.Decision))" tone="@(r.SetAside ? "bad" : null)" /></div>
             <small>Reported by @f.ClientName on @Fmt.DateTime(r.CreatedUtc) · transfer dated @Fmt.Date(r.TransferredOn)</small>
             @if (r.Note != null) { <p class="preserve">@r.Note</p> }
             @if (r.Decision == PaymentDecision.Rejected) { <p class="preserve"><small>Rejected by @f.AgencyName: </small>@r.Reason</p> }
             else if (r.Decision == PaymentDecision.Confirmed) { <small>Confirmed by @f.AgencyName on @Fmt.DateTime(r.DecidedUtc!.Value)</small> }
         </div>
+    }
+    @foreach (var x in f.Disputes ?? [])
+    {
+        <div class="soft payment-record">
+            <div class="row between"><b>Dispute opened by @x.OpenedBy</b><status-chip value="@Fmt.Outcome(x.Outcome)" /></div>
+            <small>@Fmt.DateTime(x.CreatedUtc)</small>
+            <p class="preserve">@x.Reason</p>
+            @if (x.Outcome != null) { <small>@x.ResolvedBy · @Fmt.DateTime(x.ResolvedUtc!.Value)@(x.Note != null ? $" · {x.Note}" : "")</small> }
+            else if (x.Escalated) { <small>With the Partnerly team for review.</small> }
+        </div>
+    }
+    @if (f.CanMarkReceived && dispute != null)
+    {
+        <form method="post" asp-controller="Finances" asp-action="Resolve" asp-route-id="@f.Id">
+            <input type="hidden" name="disputeId" value="@dispute.Id" /><input type="hidden" name="revision" value="@f.Revision" />
+            <label>Note (optional)<textarea name="note" rows="2" maxlength="1000"></textarea></label>
+            <button class="btn" type="submit" name="outcome" value="Received">Confirm money received</button>
+        </form>
+    }
+    @if (f.CanWithdrawDispute && dispute != null)
+    {
+        <form method="post" asp-controller="Finances" asp-action="Resolve" asp-route-id="@f.Id">
+            <input type="hidden" name="disputeId" value="@dispute.Id" /><input type="hidden" name="revision" value="@f.Revision" />
+            <button class="btn secondary" type="submit" name="outcome" value="Withdrawn">Withdraw dispute</button>
+        </form>
+    }
+    @if (f.CanEscalate && dispute != null)
+    {
+        <h3>Ask Partnerly to review</h3>
+        <form method="post" asp-controller="Finances" asp-action="Escalate" asp-route-id="@f.Id" enctype="multipart/form-data">
+            <input type="hidden" name="disputeId" value="@dispute.Id" />
+            <label>What should the Partnerly team look at?<textarea name="detail" rows="2" minlength="10" maxlength="2000" required></textarea></label>
+            <label>Evidence (optional, private: JPG, PNG, WEBP or PDF)<input type="file" name="files" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" /></label>
+            <button class="btn secondary" type="submit">Send to Partnerly</button>
+        </form>
     }
     @if (f.CanReport)
     {
@@ -45,6 +81,15 @@
             <input type="hidden" name="reportId" value="@open.Id" /><input type="hidden" name="revision" value="@f.Revision" />
             <label>Reason for rejecting<textarea name="reason" rows="2" maxlength="1000" required></textarea></label>
             <button class="btn danger" type="submit">Reject report</button>
+        </form>
+    }
+    @if (f.CanDispute)
+    {
+        <h3>Report a problem</h3>
+        <form method="post" asp-controller="Finances" asp-action="Dispute" asp-route-id="@f.Id">
+            <input type="hidden" name="revision" value="@f.Revision" />
+            <label>What is wrong with this fee?<textarea name="reason" rows="2" maxlength="1000" required></textarea></label>
+            <button class="btn text" type="submit">Open dispute</button>
         </form>
     }
     @if (f.CanCancel)

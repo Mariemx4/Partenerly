@@ -147,6 +147,8 @@ public static class Fmt
     {
         DisputeOutcome.Received => "Resolved · received",
         DisputeOutcome.Withdrawn => "Withdrawn",
+        DisputeOutcome.ModeratedPaid => "Resolved by Partnerly · paid",
+        DisputeOutcome.ModeratedPending => "Resolved by Partnerly · back to pending",
         _ => "Disputed"
     };
 

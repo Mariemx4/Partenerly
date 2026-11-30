@@ -6,6 +6,7 @@ using Partnerly.Web.Security;
 namespace Partnerly.Web.Controllers;
 
 public sealed record ModerationHome(QueuePage Queue, IReadOnlyList<ModerationRow> Directory);
+public sealed record CasePage(CaseDetails Case, DisputeSummaryDto? Dispute);
 
 /// <summary>
 /// Platform staff (PlatformAdmins + two-factor sign-in). Platform oversight (landing), the moderation queue ("Disputes" in
@@ -14,7 +15,7 @@ public sealed record ModerationHome(QueuePage Queue, IReadOnlyList<ModerationRow
 /// Every method is checked again in the services.
 /// </summary>
 [RequirePlatformModerator]
-public sealed class ModerationController(ModerationService moderation, CaseService cases) : PartnerlyController
+public sealed class ModerationController(ModerationService moderation, CaseService cases, DisputeCaseService disputes) : PartnerlyController
 {
     public async Task<IActionResult> Index()
     {
@@ -39,7 +40,24 @@ public sealed class ModerationController(ModerationService moderation, CaseServi
     {
         ViewData["Title"] = "Case";
         ViewData["Nav"] = "disputes";
-        return Show(await cases.CaseAsync(Actor, id), View);
+        var c = await cases.CaseAsync(Actor, id);
+        if (!c.Succeeded) return Show(c, _ => NotFound());
+        var dispute = c.Value!.Kind is CaseKind.PaymentDispute or CaseKind.AgencyFeeDispute ? (await disputes.SummaryAsync(Actor, id)).Value : null;
+        return View(new CasePage(c.Value, dispute));
+    }
+
+    /// <summary>Ends an escalated payment or agency-fee dispute with a new resolution record (never an edit).</summary>
+    [HttpPost]
+    public async Task<IActionResult> Resolve(Guid id, CaseOutcome outcome, string? reason, Guid? acceptedReportId, int revision) =>
+        After(await disputes.ResolveAsync(Actor, id, outcome, reason, acceptedReportId, revision), () => RedirectToAction(nameof(Case), new { id }));
+
+    /// <summary>The transfer proof of a report in an escalated payment dispute: staff only, audited.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Proof(Guid id, Guid reportId)
+    {
+        var result = await disputes.ProofAsync(Actor, id, reportId);
+        if (!result.Succeeded) return Show(result, _ => NotFound());
+        return FileResponses.Send(this, result.Value!);
     }
 
     [HttpPost]

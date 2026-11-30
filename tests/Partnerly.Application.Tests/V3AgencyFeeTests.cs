@@ -290,7 +290,8 @@ public sealed class V3AgencyFeeMigrationTests(World w) : IClassFixture<World>
         Assert.Equal(1L, await Count("""SELECT count(*) FROM "Mandates" """));
         await migrator.MigrateAsync();
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
-        Assert.Equal(3L, await Count("""SELECT count(*) FROM information_schema.tables WHERE table_name LIKE 'AgencyFee%'"""));
+        // The three V3 tables (V4a D3 adds AgencyFeeDisputes and AgencyFeeDisputeResolutions next to them).
+        Assert.Equal(3L, await Count("""SELECT count(*) FROM information_schema.tables WHERE table_name IN ('AgencyFees','AgencyFeeReports','AgencyFeeDecisions')"""));
         Assert.Equal(1L, await Count("""SELECT count(DISTINCT trigger_name) FROM information_schema.triggers WHERE trigger_name = 'TR_AgencyFees_Fixed'"""));
         Assert.Equal(1L, await Count("""SELECT count(*) FROM "Mandates" """));
     }

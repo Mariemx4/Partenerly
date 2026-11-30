@@ -31,6 +31,8 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<AgencyFee> IPartnerlyData.AgencyFees => Set<AgencyFee>();
     DbSet<AgencyFeeReport> IPartnerlyData.AgencyFeeReports => Set<AgencyFeeReport>();
     DbSet<AgencyFeeDecision> IPartnerlyData.AgencyFeeDecisions => Set<AgencyFeeDecision>();
+    DbSet<AgencyFeeDispute> IPartnerlyData.AgencyFeeDisputes => Set<AgencyFeeDispute>();
+    DbSet<AgencyFeeDisputeResolution> IPartnerlyData.AgencyFeeDisputeResolutions => Set<AgencyFeeDisputeResolution>();
     DbSet<ClientDetails> IPartnerlyData.ClientDetails => Set<ClientDetails>();
     DbSet<CreatorNetworkEntry> IPartnerlyData.CreatorNetwork => Set<CreatorNetworkEntry>();
     DbSet<OfferVersion> IPartnerlyData.OfferVersions => Set<OfferVersion>();
@@ -222,6 +224,29 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
             d.Property(x => x.Decision).HasConversion(Snake<PaymentDecision>()).HasMaxLength(16);
             d.Property(x => x.Reason).HasMaxLength(PaymentDispute.ReasonMax);
+        });
+        model.Entity<AgencyFeeDispute>(d =>
+        {
+            d.ToTable("AgencyFeeDisputes");
+            d.HasOne<AgencyFee>().WithMany().HasForeignKey(x => x.FeeId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.OpenedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.OpenedByUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Reason).HasMaxLength(PaymentDispute.ReasonMax);
+            d.Property(x => x.OpenedFrom).HasConversion(Snake<AgencyFeeStatus>()).HasMaxLength(16);
+            d.HasIndex(x => new { x.FeeId, x.CreatedUtc });
+        });
+        model.Entity<AgencyFeeDisputeResolution>(r =>
+        {
+            r.ToTable("AgencyFeeDisputeResolutions", t => t.HasCheckConstraint("CK_AgencyFeeDisputeResolutions_Moderated", ModeratedCheck));
+            r.HasKey(x => x.DisputeId);
+            r.HasOne<AgencyFeeDispute>().WithOne().HasForeignKey<AgencyFeeDisputeResolution>(x => x.DisputeId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ResolvedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ResolvedByUserId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<AgencyFeeReport>().WithMany().HasForeignKey(x => x.AcceptedReportId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Outcome).HasConversion(Snake<DisputeOutcome>()).HasMaxLength(24);
+            r.Property(x => x.Note).HasMaxLength(PaymentDispute.ReasonMax);
+            r.Ignore(x => x.Moderated);
         });
         model.Entity<InvitationMandate>(i =>
         {
@@ -447,13 +472,17 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
         });
         model.Entity<PaymentDisputeResolution>(r =>
         {
-            r.ToTable("PaymentDisputeResolutions");
+            // A party resolution names the workspace; a moderated one names the case and a recorded reason, never a workspace.
+            r.ToTable("PaymentDisputeResolutions", t => t.HasCheckConstraint("CK_PaymentDisputeResolutions_Moderated", ModeratedCheck));
             r.HasKey(x => x.DisputeId);
             r.HasOne<PaymentDispute>().WithOne().HasForeignKey<PaymentDisputeResolution>(x => x.DisputeId);
             r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ResolvedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
             r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ResolvedByUserId).OnDelete(DeleteBehavior.Restrict);
-            r.Property(x => x.Outcome).HasConversion(Snake<DisputeOutcome>()).HasMaxLength(16);
+            r.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<PaymentReport>().WithMany().HasForeignKey(x => x.AcceptedReportId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Outcome).HasConversion(Snake<DisputeOutcome>()).HasMaxLength(24);
             r.Property(x => x.Note).HasMaxLength(PaymentDispute.ReasonMax);
+            r.Ignore(x => x.Moderated);
         });
         model.Entity<PartnershipReview>(r =>
         {
@@ -720,6 +749,12 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             a.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.GrantedBy).OnDelete(DeleteBehavior.SetNull);
         });
     }
+
+    /// <summary>Party resolutions name a workspace; moderated ones name a case and carry a reason; "paid" names the accepted report.</summary>
+    private const string ModeratedCheck =
+        "(\"Outcome\" IN ('received','withdrawn') AND \"ResolvedByWorkspaceId\" IS NOT NULL AND \"CaseId\" IS NULL) OR " +
+        "(\"Outcome\" IN ('moderated_paid','moderated_pending') AND \"ResolvedByWorkspaceId\" IS NULL AND \"CaseId\" IS NOT NULL " +
+        "AND \"Note\" IS NOT NULL AND length(trim(\"Note\")) >= 10 AND (\"Outcome\" = 'moderated_pending' OR \"AcceptedReportId\" IS NOT NULL))";
 
     /// <summary>V4a: moderation cases with private evidence, staff notes and decisions (append-only except the case's status).</summary>
     private static void ConfigureModeration(ModelBuilder model)

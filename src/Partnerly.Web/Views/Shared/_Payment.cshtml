@@ -19,7 +19,7 @@
         @foreach (var r in o.Reports)
         {
             <div class="soft payment-record">
-                <div class="row between"><b>@Fmt.Method(r.Method) · @r.Reference</b><status-chip value="@Fmt.Decision(r.Decision)" /></div>
+                <div class="row between"><b>@Fmt.Method(r.Method) · @r.Reference</b><status-chip value="@(r.SetAside ? "Set aside" : Fmt.Decision(r.Decision))" tone="@(r.SetAside ? "bad" : null)" /></div>
                 <small>Reported by @r.ReportedBy on @Fmt.DateTime(r.CreatedUtc) · transfer dated @Fmt.Date(r.TransferredOn)</small>
                 @if (r.Note != null) { <p class="preserve">@r.Note</p> }
                 @if (r.Proof != null) { <a class="btn text" asp-controller="Payments" asp-action="Proof" asp-route-id="@o.Id" asp-route-reportId="@r.Id">Proof: @r.Proof.FileName</a> }
@@ -34,6 +34,7 @@
                 <small>@Fmt.DateTime(x.CreatedUtc)</small>
                 <p class="preserve">@x.Reason</p>
                 @if (x.Outcome != null) { <small>@x.ResolvedBy · @Fmt.DateTime(x.ResolvedUtc!.Value)@(x.Note != null ? $" · {x.Note}" : "")</small> }
+                else if (x.Escalated) { <small>With the Partnerly team for review.</small> }
             </div>
         }
     }
@@ -77,6 +78,17 @@
             <input type="hidden" name="disputeId" value="@dispute.Id" /><input type="hidden" name="revision" value="@o.Revision" /><input type="hidden" name="back" value="@back" />
             <button class="btn secondary" type="submit" name="outcome" value="Withdrawn">Withdraw dispute</button>
         </form>
+    }
+    @if (o.CanEscalate && dispute != null)
+    {
+        <h3>Ask Partnerly to review</h3>
+        <form method="post" asp-controller="Payments" asp-action="Escalate" asp-route-id="@o.Id" enctype="multipart/form-data">
+            <input type="hidden" name="disputeId" value="@dispute.Id" /><input type="hidden" name="back" value="@back" />
+            <label>What should the Partnerly team look at?<textarea name="detail" rows="2" minlength="10" maxlength="2000" required></textarea></label>
+            <label>Evidence (optional, private: JPG, PNG, WEBP or PDF)<input type="file" name="files" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" /></label>
+            <button class="btn secondary" type="submit">Send to Partnerly</button>
+        </form>
+        <small>A moderator can only mark this paid with an accepted transfer proof and a recorded reason, or return it to pending.</small>
     }
     @if (o.CanDispute)
     {

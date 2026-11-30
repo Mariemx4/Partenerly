@@ -36,6 +36,8 @@ internal interface IPartnerlyData
     DbSet<AgencyFee> AgencyFees { get; }
     DbSet<AgencyFeeReport> AgencyFeeReports { get; }
     DbSet<AgencyFeeDecision> AgencyFeeDecisions { get; }
+    DbSet<AgencyFeeDispute> AgencyFeeDisputes { get; }
+    DbSet<AgencyFeeDisputeResolution> AgencyFeeDisputeResolutions { get; }
     DbSet<ClientDetails> ClientDetails { get; }
     DbSet<CreatorNetworkEntry> CreatorNetwork { get; }
     DbSet<OfferVersion> OfferVersions { get; }

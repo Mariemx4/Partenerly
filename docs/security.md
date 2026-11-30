@@ -225,12 +225,12 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [ ] Audit-log reader for admins and an export/retention policy (the log can be written but not yet browsed).
 - [x] Agency publishing grants were replaced by mandates and client assignments (V3 C1). Team grants between brands remain (V1).
 - [ ] Mandate and agency-fee events send no notifications yet (notifications are tied to partnerships). Add workspace-level notifications.
-- [ ] Agency fees have no dispute flow (rejection with a reason only); dispute resolution is V4.
+- [x] Agency-fee dispute flow — V4a D3: either party disputes/escalates; immutable staff resolutions require a reason and accepted proof for paid.
 - [x] Notifications are filtered per reader by role (V2b B3); narrow roles see only the kinds they may read.
 - [ ] Email delivery of notifications (preferences are stored, nothing is sent yet).
 - [ ] Other sessions are signed out within the 5-minute stamp interval after a password/email change, not instantly. Lower
   the interval or add server-side session revocation if that is too long.
-- [ ] Payment disputes can only be ended by the payee (received) or withdrawn by the opener; admin resolution is V4.
+- [x] Payment dispute administration — V4a D3: MFA staff can resolve an escalated case with accepted proof and a reason, or return it to pending; both parties notified.
 - [ ] Public profile images are served without per-request audit (by design: anyone may view them). Add caching headers/CDN
   only after a malware scanner exists.
 - [x] Membership revocation no longer rotates the security stamp (V2a A0); it blocks only that workspace.
