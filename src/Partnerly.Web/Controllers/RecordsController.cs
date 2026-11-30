@@ -21,7 +21,7 @@ public sealed class RecordsController(CalendarService calendar, PaymentService p
     public async Task<IActionResult> Finance(PaymentFilter? filter, Guid? campaign, string? tab) =>
         Show(await payments.FinanceAsync(Actor, filter ?? PaymentFilter.All, campaign), f =>
         {
-            ViewData["Tab"] = tab is "invoices" or "summary" ? tab : "payments";
+            ViewData["Tab"] = tab is "invoices" or "summary" || (tab == "agency" && f.AgencyFees.Count > 0) ? tab : "payments";
             return View(f);
         });
 

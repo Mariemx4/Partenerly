@@ -1,0 +1,58 @@
+@* One agency fee: details, the immutable report history and the actions this side may take (client: report; agency: confirm, reject, cancel). *@
+@model AgencyFeeDto
+@inject TimeProvider Clock
+@{
+    var f = Model;
+    var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
+    var open = f.OpenReport;
+}
+<ui-dialog label="Details" title="@($"{f.KindLabel} · {f.Title}")">
+    <kv label="Amount" value="@Fmt.Money(f.Amount, f.Currency)" />
+    <kv label="Payer → payee" value="@($"{f.ClientName} → {f.AgencyName}")" />
+    <kv label="Due" value="@Fmt.Date(f.DueOn)" />
+    <kv label="Status" value="@Fmt.Status(f.Status)" />
+    <p><small>An agency fee is its own record. It is never deducted from a creator payment and never counted in a client budget.</small></p>
+    @foreach (var r in f.Reports)
+    {
+        <div class="soft payment-record">
+            <div class="row between"><b>@Fmt.Method(r.Method) · @r.Reference</b><status-chip value="@Fmt.Decision(r.Decision)" /></div>
+            <small>Reported by @f.ClientName on @Fmt.DateTime(r.CreatedUtc) · transfer dated @Fmt.Date(r.TransferredOn)</small>
+            @if (r.Note != null) { <p class="preserve">@r.Note</p> }
+            @if (r.Decision == PaymentDecision.Rejected) { <p class="preserve"><small>Rejected by @f.AgencyName: </small>@r.Reason</p> }
+            else if (r.Decision == PaymentDecision.Confirmed) { <small>Confirmed by @f.AgencyName on @Fmt.DateTime(r.DecidedUtc!.Value)</small> }
+        </div>
+    }
+    @if (f.CanReport)
+    {
+        <h3>Report the transfer</h3>
+        <form method="post" asp-controller="Finances" asp-action="Report" asp-route-id="@f.Id">
+            <input type="hidden" name="revision" value="@f.Revision" />
+            <label>Method<select name="method"><option value="BankTransfer">Bank transfer</option><option value="Cash">Cash</option><option value="Other">Other</option></select></label>
+            <label>Reference<input name="reference" maxlength="120" required /></label>
+            <label>Transfer date<input type="date" name="transferredOn" value="@today.ToString("yyyy-MM-dd")" max="@today.ToString("yyyy-MM-dd")" required /></label>
+            <label>Note (optional)<textarea name="note" rows="2" maxlength="500"></textarea></label>
+            <button class="btn" type="submit">Report transfer sent</button>
+        </form>
+    }
+    @if (f.CanDecide && open != null)
+    {
+        <h3>Did you receive @Fmt.Money(f.Amount, f.Currency)?</h3>
+        <form method="post" asp-controller="Finances" asp-action="Confirm" asp-route-id="@f.Id">
+            <input type="hidden" name="reportId" value="@open.Id" /><input type="hidden" name="revision" value="@f.Revision" />
+            <button class="btn" type="submit">Confirm receipt</button>
+        </form>
+        <form method="post" asp-controller="Finances" asp-action="Reject" asp-route-id="@f.Id">
+            <input type="hidden" name="reportId" value="@open.Id" /><input type="hidden" name="revision" value="@f.Revision" />
+            <label>Reason for rejecting<textarea name="reason" rows="2" maxlength="1000" required></textarea></label>
+            <button class="btn danger" type="submit">Reject report</button>
+        </form>
+    }
+    @if (f.CanCancel)
+    {
+        <form method="post" asp-controller="Finances" asp-action="Cancel" asp-route-id="@f.Id">
+            <input type="hidden" name="revision" value="@f.Revision" />
+            <button class="btn secondary" type="submit">Cancel this record</button>
+        </form>
+        <small>Only a fee without a transfer report can be cancelled. Its amount never changes.</small>
+    }
+</ui-dialog>

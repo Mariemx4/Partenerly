@@ -43,6 +43,8 @@ public static class Fmt
         _ => status.ToString()
     };
 
+    public static string Status(AgencyFeeStatus status) => status.ToString();
+
     public static string Status(ObligationStatus status) => status switch
     {
         ObligationStatus.Paid => "Paid",

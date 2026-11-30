@@ -28,9 +28,13 @@ public sealed record CampaignFinanceDto(Guid CampaignId, string Title, bool IsOw
     public int UsedPercent => Budget is > 0 ? (int)Math.Min(100, Committed * 100 / Budget.Value) : 0;
 }
 
+/// <summary>
+/// <see cref="AgencyFees"/>: what the workspace owes its agencies (direct members only). Kept apart from creator payments:
+/// <see cref="Committed"/>, <see cref="Paid"/> and <see cref="Outstanding"/> never include them.
+/// </summary>
 public sealed record FinanceDto(IReadOnlyList<ObligationDto> Rows, IReadOnlyList<MoneyTotal> Committed, IReadOnlyList<MoneyTotal> Paid,
     IReadOnlyList<MoneyTotal> Outstanding, IReadOnlyList<CampaignFinanceDto> Campaigns, PaymentFilter Filter, Guid? CampaignFilter, int TotalRows,
-    bool CanOpenCollaborations);
+    bool CanOpenCollaborations, IReadOnlyList<AgencyFeeDto> AgencyFees, AgencyFeeTotals AgencyFeeTotals);
 
 /// <summary>An illustrative invoice preview built from one obligation. It is not a tax invoice and is never stored as one.</summary>
 public sealed record InvoicePreviewDto(string Number, string IssuedBy, string BillTo, string Service, string Record, decimal Amount, string Currency,
@@ -50,9 +54,11 @@ public sealed class PaymentService
     private readonly TimeProvider clock;
     private readonly IAuditLog audit;
     private readonly FileService files;
+    private readonly AgencyFeeService agencyFees;
 
-    internal PaymentService(IPartnerlyData data, TimeProvider clock, IAuditLog audit, FileService files)
+    internal PaymentService(IPartnerlyData data, TimeProvider clock, IAuditLog audit, FileService files, AgencyFeeService agencyFees)
     {
+        this.agencyFees = agencyFees;
         this.data = data;
         this.clock = clock;
         this.audit = audit;
@@ -98,8 +104,10 @@ public sealed class PaymentService
             })
             .Where(r => selected == null || r.CampaignId == selected)
             .ToList();
+        var fees = await agencyFees.ClientListAsync(actor);
         return new FinanceDto(rows, Sum(live), Sum(live.Where(r => r.Status == ObligationStatus.Paid)), Sum(live.Where(r => r.Status != ObligationStatus.Paid)),
-            campaigns, Enum.IsDefined(filter) ? filter : PaymentFilter.All, selected, all.Count, actor.Has(Permissions.CollaborationRead));
+            campaigns, Enum.IsDefined(filter) ? filter : PaymentFilter.All, selected, all.Count, actor.Has(Permissions.CollaborationRead),
+            fees, AgencyFeeService.Totals(fees));
     }
 
     /// <summary>The Payments tab of one collaboration (finance.read; the collaboration must be visible).</summary>

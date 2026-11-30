@@ -28,6 +28,9 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<MandateDecision> IPartnerlyData.MandateDecisions => Set<MandateDecision>();
     DbSet<ClientAssignment> IPartnerlyData.ClientAssignments => Set<ClientAssignment>();
     DbSet<InvitationMandate> IPartnerlyData.InvitationMandates => Set<InvitationMandate>();
+    DbSet<AgencyFee> IPartnerlyData.AgencyFees => Set<AgencyFee>();
+    DbSet<AgencyFeeReport> IPartnerlyData.AgencyFeeReports => Set<AgencyFeeReport>();
+    DbSet<AgencyFeeDecision> IPartnerlyData.AgencyFeeDecisions => Set<AgencyFeeDecision>();
     DbSet<ClientDetails> IPartnerlyData.ClientDetails => Set<ClientDetails>();
     DbSet<CreatorNetworkEntry> IPartnerlyData.CreatorNetwork => Set<CreatorNetworkEntry>();
     DbSet<OfferVersion> IPartnerlyData.OfferVersions => Set<OfferVersion>();
@@ -171,6 +174,50 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             a.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AgencyId).OnDelete(DeleteBehavior.Restrict);
             a.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
             a.HasIndex(x => new { x.MandateId, x.Active });
+        });
+        model.Entity<AgencyFee>(f =>
+        {
+            f.ToTable("AgencyFees", t =>
+            {
+                t.HasCheckConstraint("CK_AgencyFees_Amount", "\"Amount\" > 0");
+                t.HasCheckConstraint("CK_AgencyFees_Parties", "\"AgencyId\" <> \"ClientId\"");
+            });
+            f.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AgencyId).OnDelete(DeleteBehavior.Restrict);
+            f.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            f.HasOne<Mandate>().WithMany().HasForeignKey(x => x.MandateId).OnDelete(DeleteBehavior.Restrict);
+            f.HasOne<MandateVersion>().WithMany().HasForeignKey(x => x.MandateVersionId).OnDelete(DeleteBehavior.Restrict);
+            f.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            f.Property(x => x.Title).HasMaxLength(AgencyFee.TitleMax);
+            f.Property(x => x.Amount).HasPrecision(12, 3);
+            Currency(f.Property(x => x.Currency));
+            f.Property(x => x.Kind).HasConversion(Snake<AgencyFeeKind>()).HasMaxLength(16);
+            f.Property(x => x.Status).HasConversion(Snake<AgencyFeeStatus>()).HasMaxLength(16);
+            f.Property(x => x.Revision).IsConcurrencyToken();
+            f.HasIndex(x => new { x.AgencyId, x.MandateId });
+            f.HasIndex(x => new { x.ClientId, x.DueOn });
+        });
+        model.Entity<AgencyFeeReport>(r =>
+        {
+            r.ToTable("AgencyFeeReports");
+            r.HasOne<AgencyFee>().WithMany().HasForeignKey(x => x.FeeId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ReportedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ReportedByUserId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Method).HasConversion(Snake<PaymentMethod>()).HasMaxLength(16);
+            r.Property(x => x.Reference).HasMaxLength(PaymentReport.ReferenceMax);
+            r.Property(x => x.Note).HasMaxLength(PaymentReport.NoteMax);
+            r.HasIndex(x => new { x.FeeId, x.CreatedUtc });
+        });
+        model.Entity<AgencyFeeDecision>(d =>
+        {
+            d.ToTable("AgencyFeeDecisions", t => t.HasCheckConstraint("CK_AgencyFeeDecisions_Reason",
+                "\"Decision\" = 'confirmed' OR (\"Reason\" IS NOT NULL AND length(trim(\"Reason\")) > 0)"));
+            // The report id is the key: a report is answered once, so a confirm racing a reject cannot both win.
+            d.HasKey(x => x.ReportId);
+            d.HasOne<AgencyFeeReport>().WithOne().HasForeignKey<AgencyFeeDecision>(x => x.ReportId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.DecidedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Decision).HasConversion(Snake<PaymentDecision>()).HasMaxLength(16);
+            d.Property(x => x.Reason).HasMaxLength(PaymentDispute.ReasonMax);
         });
         model.Entity<InvitationMandate>(i =>
         {

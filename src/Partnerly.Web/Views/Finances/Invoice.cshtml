@@ -1,0 +1,22 @@
+@model AgencyFeeInvoiceDto
+@inject CurrentActor Current
+@{
+    ViewData["Title"] = "Invoice preview";
+    var agency = Current.Actor?.HomeWorkspaceType == WorkspaceType.Agency;
+}
+@if (agency) { <a class="btn text" asp-action="Index" asp-route-tab="invoices">← Invoices</a> }
+else { <a class="btn text" asp-controller="Records" asp-action="Finance" asp-route-tab="agency">← Agency fees</a> }
+<div class="gap"></div>
+<page-head title="Invoice preview." lead="Illustrative document, not a valid tax invoice." />
+<div class="panel invoice">
+    <div class="row between"><partial name="_Logo" /><status-chip value="@Fmt.Status(Model.Status)" /></div>
+    <div class="gap"></div>
+    <kv label="Preview number" value="@Model.Number" />
+    <kv label="Issued by" value="@Model.IssuedBy" />
+    <kv label="Bill to" value="@Model.BillTo" />
+    <kv label="Service" value="@Model.Service" />
+    <kv label="Amount" value="@Fmt.Money(Model.Amount, Model.Currency)" />
+    <kv label="Recorded on" value="@Fmt.Date(Model.IssuedOn)" />
+    <kv label="Due" value="@Fmt.Date(Model.DueOn)" />
+    <div class="notice"><b>Not a tax invoice.</b> This preview is generated from the agency fee record for reference only. Issue a legal invoice with your own accounting tool.</div>
+</div>

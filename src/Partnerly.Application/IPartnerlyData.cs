@@ -32,6 +32,9 @@ internal interface IPartnerlyData
     DbSet<MandateDecision> MandateDecisions { get; }
     DbSet<ClientAssignment> ClientAssignments { get; }
     DbSet<InvitationMandate> InvitationMandates { get; }
+    DbSet<AgencyFee> AgencyFees { get; }
+    DbSet<AgencyFeeReport> AgencyFeeReports { get; }
+    DbSet<AgencyFeeDecision> AgencyFeeDecisions { get; }
     DbSet<ClientDetails> ClientDetails { get; }
     DbSet<CreatorNetworkEntry> CreatorNetwork { get; }
     DbSet<OfferVersion> OfferVersions { get; }

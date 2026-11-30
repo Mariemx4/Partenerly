@@ -22,6 +22,11 @@ public static class AuditActions
     public const string ClientDetailsChanged = "client.details_changed";
     public const string ClientAssigned = "client.assigned";
     public const string ClientUnassigned = "client.unassigned";
+    public const string AgencyFeeRecorded = "agency_fee.recorded";
+    public const string AgencyFeeReported = "agency_fee.reported";
+    public const string AgencyFeeConfirmed = "agency_fee.confirmed";
+    public const string AgencyFeeRejected = "agency_fee.rejected";
+    public const string AgencyFeeCancelled = "agency_fee.cancelled";
     public const string ProposalCountered = "proposal.countered";
     public const string ProposalStageChanged = "proposal.stage_changed";
     public const string AgreementCreated = "agreement.created";

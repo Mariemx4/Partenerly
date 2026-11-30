@@ -5,7 +5,8 @@
     ViewData["Title"] = creator ? "Earnings" : "Finances";
     ViewData["Nav"] = "finances";
     var tab = ViewData["Tab"]?.ToString() ?? "payments";
-    var tabs = new[] { ("payments", "Payments"), ("invoices", "Invoices"), ("summary", "Summary") };
+    var tabs = new List<(string, string)> { ("payments", "Payments"), ("invoices", "Invoices"), ("summary", "Summary") };
+    if (Model.AgencyFees.Count > 0) tabs.Add(("agency", "Agency fees"));
     var paid = Model.Paid.Sum(t => t.Amount);
     var committed = Model.Committed.Sum(t => t.Amount);
     var percent = committed == 0 ? 0 : (int)(paid * 100 / committed);
@@ -22,7 +23,23 @@
         <a class="tab @(tab == key ? "on" : "")" asp-action="Finance" asp-route-tab="@(key == "payments" ? null : key)" aria-current="@(tab == key ? "page" : null)">@label</a>
     }
 </nav>
-@if (Model.TotalRows == 0)
+@if (tab == "agency")
+{
+    <div class="metrics">
+        <stat-tile label="Agency fees" value="@Fmt.Money(Model.AgencyFeeTotals.Recorded)" note="What you owe your agencies" />
+        <stat-tile label="Paid" value="@Fmt.Money(Model.AgencyFeeTotals.Received)" note="Confirmed by the agency" />
+        <stat-tile label="Outstanding" value="@Fmt.Money(Model.AgencyFeeTotals.Outstanding)" note="Not yet confirmed" />
+    </div>
+    <partial name="_AgencyFeeTable" model="Model.AgencyFees" />
+    <small>Agency fees are separate from creator payments and are not included in the totals above the tabs.</small>
+    @foreach (var f in Model.AgencyFees.Where(f => f.Status != AgencyFeeStatus.Cancelled))
+    {
+        <line-row name="@($"{f.AgencyName} · {f.Title}")" detail="@Fmt.Money(f.Amount, f.Currency)" avatar="false">
+            <a class="btn secondary" asp-controller="Finances" asp-action="Invoice" asp-route-id="@f.Id">Invoice preview</a>
+        </line-row>
+    }
+}
+else if (Model.TotalRows == 0)
 {
     <empty-state text="Accepted agreements with a fee will appear here." />
 }

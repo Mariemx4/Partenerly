@@ -1,0 +1,122 @@
+@* The prototype's financeV3() for agencies: Overview, Agency fees, Creator payments, Client budgets, Invoices. *@
+@model AgencyFinanceDto
+@inject TimeProvider Clock
+@{
+    ViewData["Title"] = "Finances";
+    ViewData["Nav"] = "finances";
+    var tab = ViewData["Tab"]?.ToString() ?? "overview";
+    var tabs = new[] { ("overview", "Overview"), ("fees", "Agency fees"), ("creators", "Creator payments"), ("budgets", "Client budgets"), ("invoices", "Invoices") };
+    var today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
+}
+<page-head title="Finances." lead="Agency fees, creator payments and client budgets, each kept separate.">
+    @if (Model.CanRecordFees && Model.FeeClients.Count > 0)
+    {
+        <ui-dialog label="+ Record agency fee" title="Record agency fee" button="">
+            <form method="post" asp-action="Record">
+                <label>Client<select name="mandateId">@foreach (var c in Model.FeeClients) { <option value="@c.MandateId">@c.Name</option> }</select></label>
+                <label>Kind<select name="kind"><option value="ServiceFee">Service fee</option><option value="Commission">Commission</option><option value="Other">Other</option></select></label>
+                <label>Description<input name="title" maxlength="120" required /></label>
+                <div class="row fields-2">
+                    <label>Amount (TND)<input type="number" name="amount" min="0.001" step="0.001" required /></label>
+                    <label>Due date<input type="date" name="dueOn" value="@today.AddDays(30).ToString("yyyy-MM-dd")" required /></label>
+                </div>
+                <p><small>The client pays the agency directly. The amount cannot be changed once recorded, and nothing is deducted from creator payments.</small></p>
+                <button class="btn" type="submit">Record fee</button>
+            </form>
+        </ui-dialog>
+    }
+</page-head>
+<div class="metrics">
+    <stat-tile label="Agency fees received" value="@Fmt.Money(Model.FeeTotals.Received)" note="@($"Outstanding {Fmt.Money(Model.FeeTotals.Outstanding)}")" />
+    <stat-tile label="Creator payments" value="@Fmt.Money(Model.CreatorCommitted)" note="Clients' obligations · not agency revenue" />
+    <stat-tile label="Client budgets" value="@Fmt.Money(Model.BudgetTotal)" note="Planning figures · not agency revenue" />
+</div>
+<nav class="tabs" aria-label="Finance sections">
+    @foreach (var (key, label) in tabs)
+    {
+        <a class="tab @(tab == key ? "on" : "")" asp-action="Index" asp-route-tab="@(key == "overview" ? null : key)" aria-current="@(tab == key ? "page" : null)">@label</a>
+    }
+</nav>
+@if (tab == "fees")
+{
+    @if (Model.Fees.Count == 0) { <empty-state text="No agency fee recorded yet." /> }
+    else { <partial name="_AgencyFeeTable" model="Model.Fees" /> }
+}
+else if (tab == "creators")
+{
+    @if (Model.CreatorPayments.Count == 0) { <empty-state text="No creator payment in clients that share finance with you." /> }
+    else
+    {
+        <div class="table"><table>
+            <thead><tr><th>Client</th><th>Collaboration</th><th>Payer → payee</th><th>Amount</th><th>Due</th><th>Status</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.CreatorPayments)
+            {
+                <tr>
+                    <td data-label="Client"><b>@r.ClientName</b></td>
+                    <td data-label="Collaboration">@r.Payment.CampaignTitle · @r.Payment.Label</td>
+                    <td data-label="Payer → payee">@r.Payment.PayerName → @r.Payment.PayeeName</td>
+                    <td data-label="Amount">@Fmt.Money(r.Payment.Amount, r.Payment.Currency)</td>
+                    <td data-label="Due">@Fmt.Date(r.Payment.DueOn)</td>
+                    <td data-label="Status"><status-chip value="@Fmt.Status(r.Payment.Status)" /></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+        <small>Creator fees are paid by the client to the creator. Switch to the client to report or confirm a transfer.</small>
+    }
+}
+else if (tab == "budgets")
+{
+    @if (Model.Budgets.Count == 0) { <empty-state text="Restricted financial records" /> }
+    else
+    {
+        <div class="table"><table>
+            <thead><tr><th>Client</th><th>Budget</th><th>Planned agency fee</th></tr></thead>
+            <tbody>
+            @foreach (var b in Model.Budgets)
+            {
+                <tr>
+                    <td data-label="Client"><b>@b.ClientName</b></td>
+                    <td data-label="Budget">@(b.Budget is { } x ? Fmt.Money(x, b.Currency) : "Not set")</td>
+                    <td data-label="Planned agency fee">@(b.PlannedFee is { } p ? Fmt.Money(p, b.Currency) : "Not set")</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+        <small>Budgets are the client's money, noted by the agency for planning. They are never agency revenue.</small>
+    }
+}
+else if (tab == "invoices")
+{
+    @if (Model.Fees.Count == 0) { <empty-state text="Invoice previews appear once a fee is recorded." /> }
+    @foreach (var f in Model.Fees.Where(f => f.Status != AgencyFeeStatus.Cancelled))
+    {
+        <line-row name="@($"{f.ClientName} · {f.Title}")" detail="@($"{f.KindLabel} · {Fmt.Money(f.Amount, f.Currency)}")" avatar="false">
+            <a class="btn secondary" asp-action="Invoice" asp-route-id="@f.Id">Preview</a>
+        </line-row>
+    }
+    <small>Invoice previews are illustrative documents, not valid tax invoices.</small>
+}
+else
+{
+    <div class="panel">
+        <h2>Agency fees</h2>
+        <kv label="Recorded" value="@Fmt.Money(Model.FeeTotals.Recorded)" />
+        <kv label="Received" value="@Fmt.Money(Model.FeeTotals.Received)" />
+        <kv label="Outstanding" value="@Fmt.Money(Model.FeeTotals.Outstanding)" />
+    </div>
+    <div class="gap"></div>
+    <div class="panel">
+        <h2>Creator payments</h2>
+        <kv label="Committed" value="@Fmt.Money(Model.CreatorCommitted)" />
+        <kv label="Paid" value="@Fmt.Money(Model.CreatorPaid)" />
+        <p><small>Clients' obligations to creators. Never added to agency fees.</small></p>
+    </div>
+    @if (Model.HiddenClients > 0)
+    {
+        <p><small>@Model.HiddenClients client@(Model.HiddenClients == 1 ? "" : "s") without finance in the mandate @(Model.HiddenClients == 1 ? "is" : "are") not shown.</small></p>
+    }
+}
+<div class="gap"></div>
+<small>Partnerly records transfers made outside the platform. It never moves money.</small>

@@ -1,0 +1,19 @@
+@* Agency fee records (agency Finances and the client's "Agency fees" tab). *@
+@model IReadOnlyList<AgencyFeeDto>
+<div class="table"><table>
+    <thead><tr><th>Fee</th><th>Payer → payee</th><th>Amount</th><th>Due</th><th>Status</th><th><span class="visually-hidden">Action</span></th></tr></thead>
+    <tbody>
+    @foreach (var f in Model)
+    {
+        <tr>
+            <td data-label="Fee"><b>@f.Title</b><br /><small>@f.KindLabel</small></td>
+            <td data-label="Payer → payee">@f.ClientName → @f.AgencyName</td>
+            <td data-label="Amount">@Fmt.Money(f.Amount, f.Currency)</td>
+            <td data-label="Due">@Fmt.Date(f.DueOn)</td>
+            <td data-label="Status"><div class="row"><status-chip value="@Fmt.Status(f.Status)" />@if (f.Late) { <status-chip value="Late" /> }</div></td>
+            <td data-label=""><div class="row"><partial name="_AgencyFee" model="f" />
+                @if (f.CanReport || f.CanDecide) { <small>Action needed</small> }</div></td>
+        </tr>
+    }
+    </tbody>
+</table></div>

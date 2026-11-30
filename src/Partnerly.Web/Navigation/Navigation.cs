@@ -38,6 +38,8 @@ public static class Menu
     private static NavItem Collaborations => new("collaborations", "Collaborations", "Collaborations", "Index", "work", Permissions.CollaborationRead);
     private static NavItem Calendar => new("calendar", "Calendar", "Records", "Calendar", "calendar", Permissions.CalendarRead);
     private static NavItem Finances(string label) => new("finances", label, "Records", "Finance", "finances", Permissions.FinanceRead);
+    /// <summary>The agency Finances page (agency fees, creator payments, client budgets): the member's own role decides.</summary>
+    private static NavItem AgencyFinances => new("finances", "Finances", "Finances", "Index", "finances", Permissions.FinanceRead, Home: true);
     private static NavItem Relationships => new("relationships", "Relationships", "Relationships", "Index", "relationships", Permissions.CollaborationRead);
     private static NavItem Team => new("team", "Team", "Members", "Index", "team", Permissions.TeamInvite, Home: true);
     private static NavItem Access(string label) => new("access", label, "Access", "Index", "access", Permissions.MandateManage);
@@ -72,7 +74,7 @@ public static class Menu
             [
                 new("Workspace", [Overview, Clients,
                     Creators, Discover("Discover"), Campaigns("Campaigns"), Proposals, Messages]),
-                new("Manage", [Collaborations, Calendar, Finances("Finances"), Team, Soon("reports", "Reports", "reports", Permissions.ReportRead)]),
+                new("Manage", [Collaborations, Calendar, AgencyFinances, Team, Soon("reports", "Reports", "reports", Permissions.ReportRead)]),
                 new("Account", [Notifications, Profile, Settings, Future]),
             ],
             _ => []
@@ -114,7 +116,7 @@ public static class Menu
         var inbox = new NavShortcut(Messages, "Inbox", "messages");
         var discover = new NavShortcut(Discover("Discover"), "Discover", "discover");
         var calendar = new NavShortcut(Calendar, "Calendar", "calendar");
-        var finances = new NavShortcut(Finances("Finances"), "Finances", "finances");
+        var finances = new NavShortcut(actor.HomeWorkspaceType == WorkspaceType.Agency ? AgencyFinances : Finances("Finances"), "Finances", "finances");
         var campaigns = new NavShortcut(Campaigns("Campaigns"), "Campaigns", "campaign");
         List<NavShortcut> primary = actor.HomeWorkspaceType switch
         {

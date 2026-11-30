@@ -23,6 +23,18 @@ public sealed record AgencyOverviewDto(string AgencyName, int AuthorizedClients,
 public sealed record NetworkEntryDto(Guid CreatorId, string Name, string City, string Specialty, string? Representation, bool Public);
 public sealed record CreatorsPageDto(IReadOnlyList<ClientCardDto> Represented, IReadOnlyList<NetworkEntryDto> Network, bool CanInvite, bool CanManageNetwork);
 
+public sealed record CreatorPaymentRow(Guid ClientId, string ClientName, ObligationDto Payment);
+public sealed record ClientBudgetRow(Guid MandateId, string ClientName, decimal? Budget, decimal? PlannedFee, string Currency);
+public sealed record FeeClientOption(Guid MandateId, string Name);
+/// <summary>
+/// The agency Finances page. Three separate figures that are never added together: agency fees (agency revenue),
+/// creator payments (the clients' obligations, read through each mandate) and client budgets (agency planning notes).
+/// </summary>
+public sealed record AgencyFinanceDto(string AgencyName, IReadOnlyList<AgencyFeeDto> Fees, AgencyFeeTotals FeeTotals,
+    IReadOnlyList<CreatorPaymentRow> CreatorPayments, IReadOnlyList<MoneyTotal> CreatorCommitted, IReadOnlyList<MoneyTotal> CreatorPaid,
+    IReadOnlyList<ClientBudgetRow> Budgets, IReadOnlyList<MoneyTotal> BudgetTotal, IReadOnlyList<FeeClientOption> FeeClients, bool CanRecordFees,
+    int HiddenClients);
+
 public sealed record EditClientRequest(string? ContactEmail, Guid? AccountManagerMembershipId, decimal? Budget, decimal? AgencyFee);
 
 /// <summary>
@@ -41,10 +53,12 @@ public sealed class AgencyService
     private readonly CampaignService campaigns;
     private readonly CollaborationService collaborations;
     private readonly PaymentService payments;
+    private readonly AgencyFeeService fees;
 
     internal AgencyService(IPartnerlyData data, TimeProvider clock, IAuditLog audit, ActorResolver resolver, MandateService mandates,
-        CampaignService campaigns, CollaborationService collaborations, PaymentService payments)
+        CampaignService campaigns, CollaborationService collaborations, PaymentService payments, AgencyFeeService fees)
     {
+        this.fees = fees;
         this.data = data;
         this.clock = clock;
         this.audit = audit;
@@ -165,6 +179,42 @@ public sealed class AgencyService
     }
 
     /// <summary>The agency Overview: only clients the member may see, and only what each mandate and the member's role allow.</summary>
+    /// <summary>
+    /// The agency Finances page (finance.read of the member's own role). Creator payments and client budgets appear only for
+    /// clients whose usable mandate grants finance AND that this member may see (owners: all; others: assigned); each
+    /// client is read through the resolver as that client, so a revoked or expired mandate drops out on the next request.
+    /// </summary>
+    public async Task<Result<AgencyFinanceDto>> FinancesAsync(ActorContext actor)
+    {
+        if (!IsAgencyMember(actor) || !actor.HasHome(Permissions.FinanceRead)) return Result.Forbidden();
+        var feeList = (await fees.AgencyListAsync(actor)).Value!;
+        var cards = await CardsAsync(actor, MandateService.VisibleToMember(data, actor));
+        var details = await data.ClientDetails.AsNoTracking().Where(d => d.AgencyId == actor.Home).ToDictionaryAsync(d => d.ClientId);
+        var creatorPayments = new List<CreatorPaymentRow>();
+        var budgets = new List<ClientBudgetRow>();
+        var hidden = 0;
+        foreach (var (m, card) in cards.Where(x => x.Mandate.Usable))
+        {
+            if (!card.BudgetVisible) { hidden++; continue; }
+            details.TryGetValue(m.ClientId, out var d);
+            budgets.Add(new ClientBudgetRow(m.Id, m.ClientName, d?.Budget, d?.AgencyFee, d?.Currency ?? Money.DefaultCurrency));
+            var scoped = await resolver.ResolveAsync(actor.UserId, actor.Home, m.ClientId, actor.IpAddress);
+            if (scoped.IsDelegated && scoped.WorkspaceId == m.ClientId && await payments.FinanceAsync(scoped) is { Succeeded: true } f)
+                creatorPayments.AddRange(f.Value!.Rows.Select(r => new CreatorPaymentRow(m.ClientId, m.ClientName, r)));
+        }
+        static IReadOnlyList<MoneyTotal> Sum(IEnumerable<(decimal Amount, string Currency)> list) =>
+            list.GroupBy(x => x.Currency).Select(g => new MoneyTotal(g.Sum(x => x.Amount), g.Key)).OrderBy(t => t.Currency).ToList();
+        var live = creatorPayments.Where(r => r.Payment.Status != ObligationStatus.Cancelled).ToList();
+        var canRecord = actor.HasHome(Permissions.AgencyFeeManage);
+        var name = await data.Workspaces.Where(w => w.Id == actor.Home).Select(w => w.Name).SingleAsync();
+        return new AgencyFinanceDto(name, feeList, AgencyFeeService.Totals(feeList), creatorPayments.OrderBy(r => r.Payment.DueOn).ToList(),
+            Sum(live.Select(r => (r.Payment.Amount, r.Payment.Currency))),
+            Sum(live.Where(r => r.Payment.Status == ObligationStatus.Paid).Select(r => (r.Payment.Amount, r.Payment.Currency))),
+            budgets.OrderBy(b => b.ClientName).ToList(), Sum(budgets.Where(b => b.Budget != null).Select(b => (b.Budget!.Value, b.Currency))),
+            canRecord ? cards.Where(x => x.Mandate.Usable).Select(x => new FeeClientOption(x.Mandate.Id, x.Mandate.ClientName)).OrderBy(o => o.Name).ToList() : [],
+            canRecord, hidden);
+    }
+
     public async Task<Result<AgencyOverviewDto>> OverviewAsync(ActorContext actor)
     {
         if (!IsAgencyMember(actor)) return Result.Forbidden();

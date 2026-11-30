@@ -27,11 +27,13 @@ public static class DependencyInjection
         services.AddScoped(sp => new ProfileService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
         services.AddScoped(sp => new RelationshipService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new CalendarService(Data(sp), Clock(sp), Audit(sp)));
-        services.AddScoped(sp => new PaymentService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
+        services.AddScoped(sp => new AgencyFeeService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new PaymentService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>(), sp.GetRequiredService<AgencyFeeService>()));
         services.AddScoped(sp => new AccessService(Data(sp), Audit(sp)));
         services.AddScoped(sp => new MandateService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new AgencyService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<ActorResolver>(), sp.GetRequiredService<MandateService>(),
-            sp.GetRequiredService<CampaignService>(), sp.GetRequiredService<CollaborationService>(), sp.GetRequiredService<PaymentService>()));
+            sp.GetRequiredService<CampaignService>(), sp.GetRequiredService<CollaborationService>(), sp.GetRequiredService<PaymentService>(),
+            sp.GetRequiredService<AgencyFeeService>()));
         services.AddScoped(sp => new ModerationService(Data(sp), Audit(sp)));
         services.AddScoped(sp => new AccountAuditService(Audit(sp)));
         return services;
