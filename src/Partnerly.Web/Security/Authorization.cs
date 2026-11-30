@@ -50,6 +50,16 @@ public sealed class RequirePermissionAttribute(string permission) : AuthorizeAtt
     public string Permission { get; } = permission;
 }
 
+/// <summary>
+/// Requires <paramref name="permission"/> in the member's OWN role in its home workspace (the agency), whatever client scope
+/// is selected: agency pages (clients, creators, team, agency fees) never use delegated client permissions.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
+public sealed class RequireHomePermissionAttribute(string permission) : AuthorizeAttribute(PartnerlyPolicies.HomePermissionPrefix + permission)
+{
+    public string Permission { get; } = permission;
+}
+
 /// <summary>Requires an active membership in the current workspace, whatever the role (overview, notifications).</summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class RequireWorkspaceAttribute() : AuthorizeAttribute(PartnerlyPolicies.Workspace);
@@ -65,11 +75,13 @@ public sealed class RequireSignedInAttribute() : AuthorizeAttribute;
 public static class PartnerlyPolicies
 {
     public const string PermissionPrefix = "perm:";
+    public const string HomePermissionPrefix = "home:";
     public const string Workspace = "workspace";
     public const string PlatformModerator = "platform:moderator";
 }
 
 public sealed record PermissionRequirement(string Permission) : IAuthorizationRequirement;
+public sealed record HomePermissionRequirement(string Permission) : IAuthorizationRequirement;
 public sealed record WorkspaceRequirement : IAuthorizationRequirement;
 public sealed record PlatformModeratorRequirement : IAuthorizationRequirement;
 
@@ -83,6 +95,8 @@ public sealed class PartnerlyPolicyProvider(IOptions<AuthorizationOptions> optio
             PartnerlyPolicies.PlatformModerator => new PlatformModeratorRequirement(),
             _ when policyName.StartsWith(PartnerlyPolicies.PermissionPrefix, StringComparison.Ordinal) =>
                 new PermissionRequirement(policyName[PartnerlyPolicies.PermissionPrefix.Length..]),
+            _ when policyName.StartsWith(PartnerlyPolicies.HomePermissionPrefix, StringComparison.Ordinal) =>
+                new HomePermissionRequirement(policyName[PartnerlyPolicies.HomePermissionPrefix.Length..]),
             _ => null
         };
         return requirement == null
@@ -102,6 +116,7 @@ public sealed class ActorRequirementHandler(CurrentActor current) : IAuthorizati
             var met = requirement switch
             {
                 PermissionRequirement p => actor?.Has(p.Permission) == true,
+                HomePermissionRequirement h => actor?.HasHome(h.Permission) == true,
                 WorkspaceRequirement => actor?.HasWorkspace == true,
                 PlatformModeratorRequirement => actor?.IsModerator == true,
                 _ => (bool?)null

@@ -42,8 +42,9 @@ public sealed class MandateService
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private DateOnly Today => DateOnly.FromDateTime(Now);
 
-    private bool AgencyManager(ActorContext actor) =>
-        actor.IsDirect && actor.WorkspaceType == WorkspaceType.Agency && actor.Has(Permissions.MandateManage);
+    /// <summary>A member of an agency whose own role holds mandate.manage (whatever client scope is selected).</summary>
+    private static bool AgencyManager(ActorContext actor) =>
+        actor.HomeWorkspaceType == WorkspaceType.Agency && actor.HasHome(Permissions.MandateManage);
 
     private bool ClientManager(ActorContext actor) =>
         actor.IsDirect && actor.WorkspaceType is WorkspaceType.Brand or WorkspaceType.Creator && actor.Has(Permissions.MandateManage);
@@ -57,9 +58,8 @@ public sealed class MandateService
         if (!AgencyManager(actor)) return Result.Forbidden();
         var address = email?.Trim() ?? "";
         if (address.Length is 0 or > 254 || !MailAddress.TryCreate(address, out _)) return Result.Invalid("Enter the client's email address.");
-        var agency = await data.Workspaces.SingleAsync(w => w.Id == actor.Workspace);
-        MandateVersion check;
-        try { check = MandateRules.Version(Guid.Empty, 1, terms, actor.UserId, Today, Now); }
+        var agency = await data.Workspaces.SingleAsync(w => w.Id == actor.Home);
+        try { MandateRules.Version(Guid.Empty, 1, terms, actor.UserId, Today, Now); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         var normalized = address.ToUpperInvariant();
         var ownerOf = from a in data.Accounts
@@ -71,25 +71,46 @@ public sealed class MandateService
             .Where(w => w.Id != agency.Id && w.Status == WorkspaceStatus.Active && (w.Type == WorkspaceType.Brand || w.Type == WorkspaceType.Creator)
                 && (ownerOf.Contains(w.Id) || (w.ContactEmail != null && w.ContactEmail.ToUpper() == normalized)))
             .OrderBy(w => w.CreatedUtc).FirstOrDefaultAsync();
-        if (client == null || await data.Mandates.AnyAsync(m => m.AgencyId == agency.Id && m.ClientId == client.Id
+        if (client == null) return Result.Ok(InviteMessage);
+        await CreateAsync(actor, agency, client, terms);
+        return Result.Ok(InviteMessage);
+    }
+
+    /// <summary>"Request representation" for a public creator (from the Creators page): the creator decides on its Representation page.</summary>
+    public async Task<Result> InviteCreatorAsync(ActorContext actor, Guid creatorId, MandateTerms terms)
+    {
+        if (!AgencyManager(actor)) return Result.Forbidden();
+        var creator = await data.Workspaces.SingleOrDefaultAsync(w => w.Id == creatorId && w.Type == WorkspaceType.Creator && w.Listed && !w.HiddenByModerator
+            && w.Status == WorkspaceStatus.Active);
+        if (creator == null) return Result.NotFound();
+        var agency = await data.Workspaces.SingleAsync(w => w.Id == actor.Home);
+        try { MandateRules.Version(Guid.Empty, 1, terms, actor.UserId, Today, Now); }
+        catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
+        return await CreateAsync(actor, agency, creator, terms)
+            ? Result.Ok($"Representation requested. {creator.Name} decides on its Representation page.")
+            : Result.Invalid($"{creator.Name} already has an open invitation or representation with your agency.");
+    }
+
+    private async Task<bool> CreateAsync(ActorContext actor, Workspace agency, Workspace client, MandateTerms terms)
+    {
+        if (await data.Mandates.AnyAsync(m => m.AgencyId == agency.Id && m.ClientId == client.Id
                 && (m.Status == MandateStatus.Pending || m.Status == MandateStatus.Active)))
-            return Result.Ok(InviteMessage);
+            return false;
         var mandate = MandateRules.Invite(agency, client, actor.UserId, Now);
         var version = MandateRules.Version(mandate.Id, 1, terms, actor.UserId, Today, Now);
         data.Mandates.Add(mandate);
         data.MandateVersions.Add(version);
         audit.Record(actor, AuditActions.MandateProposed, nameof(Mandate), mandate.Id, $"client={client.Id};version=1;{Describe(version)}");
         try { await data.SaveChangesAsync(); }
-        catch (DbUpdateException) { /* a simultaneous invitation for the same pair: same outcome for the caller */ }
-        _ = check;
-        return Result.Ok(InviteMessage);
+        catch (DbUpdateException) { return false; /* a simultaneous invitation for the same pair */ }
+        return true;
     }
 
     /// <summary>New terms on an active mandate (request-permissions dialog). The accepted version stays in force until the client answers.</summary>
     public async Task<Result> RequestChangesAsync(ActorContext actor, Guid mandateId, int revision, MandateTerms terms)
     {
         if (!AgencyManager(actor)) return Result.Forbidden();
-        var m = await data.Mandates.SingleOrDefaultAsync(x => x.Id == mandateId && x.AgencyId == actor.Workspace);
+        var m = await data.Mandates.SingleOrDefaultAsync(x => x.Id == mandateId && x.AgencyId == actor.Home);
         if (m == null) return Result.NotFound();
         if (m.Status != MandateStatus.Active) return Result.Invalid("Terms can change only while the client has authorized the agency.");
         if (m.Revision != revision) return Result.Conflict("These terms changed. Review the current mandate.");
@@ -121,7 +142,7 @@ public sealed class MandateService
     {
         if (actor.HomeWorkspaceType != WorkspaceType.Agency) return Result.Forbidden();
         var list = await ListAsync(actor, VisibleToMember(data, actor), clientSide: false);
-        return new AgencyClientsPage(list, actor.IsDirect && actor.Has(Permissions.MandateManage));
+        return new AgencyClientsPage(list, AgencyManager(actor));
     }
 
     /// <summary>Mandates of the member's agency it may see: all for owners, assigned ones for everyone else.</summary>
@@ -148,7 +169,7 @@ public sealed class MandateService
         var versionIds = versions.SelectMany(g => g).Select(v => v.Id).ToList();
         var decisions = await data.MandateDecisions.AsNoTracking().Where(d => versionIds.Contains(d.VersionId)).ToDictionaryAsync(d => d.VersionId);
         var now = Now;
-        var manage = actor.Has(Permissions.MandateManage) && actor.IsDirect;
+        var manage = clientSide ? actor.Has(Permissions.MandateManage) && actor.IsDirect : AgencyManager(actor);
         return rows.Select(r =>
         {
             var m = r.Mandate;

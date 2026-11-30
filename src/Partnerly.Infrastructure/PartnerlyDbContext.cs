@@ -27,6 +27,8 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<MandatePermission> IPartnerlyData.MandatePermissions => Set<MandatePermission>();
     DbSet<MandateDecision> IPartnerlyData.MandateDecisions => Set<MandateDecision>();
     DbSet<ClientAssignment> IPartnerlyData.ClientAssignments => Set<ClientAssignment>();
+    DbSet<ClientDetails> IPartnerlyData.ClientDetails => Set<ClientDetails>();
+    DbSet<CreatorNetworkEntry> IPartnerlyData.CreatorNetwork => Set<CreatorNetworkEntry>();
     DbSet<OfferVersion> IPartnerlyData.OfferVersions => Set<OfferVersion>();
     DbSet<OfferDeliverable> IPartnerlyData.OfferDeliverables => Set<OfferDeliverable>();
     DbSet<OfferApproval> IPartnerlyData.OfferApprovals => Set<OfferApproval>();
@@ -132,6 +134,32 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             p.ToTable("MandatePermissions");
             p.HasKey(x => new { x.VersionId, x.PermissionCode });
             p.HasOne<Permission>().WithMany().HasForeignKey(x => x.PermissionCode).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<ClientDetails>(d =>
+        {
+            d.ToTable("ClientDetails", t =>
+            {
+                t.HasCheckConstraint("CK_ClientDetails_Budget", "\"Budget\" IS NULL OR \"Budget\" >= 0");
+                t.HasCheckConstraint("CK_ClientDetails_Fee", "\"AgencyFee\" IS NULL OR \"AgencyFee\" >= 0");
+            });
+            d.HasKey(x => new { x.AgencyId, x.ClientId });
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AgencyId);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<Membership>().WithMany().HasForeignKey(x => x.AccountManagerMembershipId).OnDelete(DeleteBehavior.SetNull);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UpdatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.ContactEmail).HasMaxLength(ClientDetails.EmailMax);
+            d.Property(x => x.Budget).HasPrecision(12, 3);
+            d.Property(x => x.AgencyFee).HasPrecision(12, 3);
+            Currency(d.Property(x => x.Currency));
+            d.Property(x => x.Revision).IsConcurrencyToken();
+        });
+        model.Entity<CreatorNetworkEntry>(n =>
+        {
+            n.ToTable("CreatorNetwork");
+            n.HasKey(x => new { x.AgencyId, x.CreatorId });
+            n.HasOne<Workspace>().WithMany().HasForeignKey(x => x.AgencyId);
+            n.HasOne<Workspace>().WithMany().HasForeignKey(x => x.CreatorId).OnDelete(DeleteBehavior.Restrict);
+            n.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AddedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<ClientAssignment>(a =>
         {

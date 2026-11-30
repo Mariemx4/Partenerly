@@ -94,6 +94,35 @@ public sealed class ClientAssignment
     public DateTime? RemovedUtc { get; set; }
 }
 
+/// <summary>
+/// The agency's own notes about a client (Edit details): contact email, account manager, planned budget and agency fee.
+/// Agency-side metadata only: it never changes the mandate or what the agency may do. Key = agency + client.
+/// </summary>
+public sealed class ClientDetails
+{
+    public const int EmailMax = 254;
+
+    public Guid AgencyId { get; init; }
+    public Guid ClientId { get; init; }
+    public string? ContactEmail { get; set; }
+    public Guid? AccountManagerMembershipId { get; set; }
+    public decimal? Budget { get; set; }
+    public decimal? AgencyFee { get; set; }
+    public string Currency { get; init; } = Money.DefaultCurrency;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTime UpdatedUtc { get; set; }
+    public int Revision { get; set; }
+}
+
+/// <summary>An agency's shortlist of creators. It grants nothing: only an active creator mandate is authority.</summary>
+public sealed class CreatorNetworkEntry
+{
+    public Guid AgencyId { get; init; }
+    public Guid CreatorId { get; init; }
+    public Guid? AddedByUserId { get; init; }
+    public DateTime AddedUtc { get; init; }
+}
+
 public enum MandateAnswer { Accepted, Declined }
 
 /// <summary>The client's immutable answer to one version (key = version id: a version is answered once).</summary>

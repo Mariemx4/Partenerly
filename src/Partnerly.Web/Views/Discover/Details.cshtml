@@ -1,4 +1,5 @@
 @model Partnerly.Web.Controllers.ProfilePage
+@inject CurrentActor Current
 @inject TimeProvider Clock
 @{
     OfferTermsForm blankTerms = OfferTermsForm.Blank<ProposeForm>(DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime));
@@ -39,6 +40,13 @@
     else if (!Model.InWorkspace)
     {
         <a class="btn" asp-controller="Account" asp-action="Register">Connect</a>
+    }
+    @if (creator && Current.Actor is { } viewer && viewer.HomeWorkspaceType == WorkspaceType.Agency && viewer.HasHome(Permissions.DirectorySave))
+    {
+        <form method="post" asp-controller="Creators" asp-action="Add" asp-route-id="@p.Id">
+            <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+            <button class="btn secondary" type="submit">+ Add to network</button>
+        </form>
     }
     @if (Model.Saved is { } saved)
     {

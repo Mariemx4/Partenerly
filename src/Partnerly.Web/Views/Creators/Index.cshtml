@@ -1,0 +1,49 @@
+@* The prototype's Creators page: represented talent (creator mandates) and the agency's professional network. *@
+@model CreatorsPageDto
+@{ ViewData["Title"] = "Creators"; }
+<page-head title="Creators." lead="Represented talent and your professional network. Only an authorized representation lets you act for a creator.">
+    @if (Model.CanInvite)
+    {
+        <ui-dialog label="+ Invite creator" title="Invite creator" button="">
+            <form method="post" asp-action="Invite">
+                <label>Creator email (an owner's sign-in or the workspace contact email)<input name="email" type="email" maxlength="254" required /></label>
+                <partial name="_MandateFields" model="new MandateFieldsView(null, true)" />
+                <button class="btn" type="submit">Send invitation</button>
+            </form>
+        </ui-dialog>
+    }
+</page-head>
+<h2>Represented creators</h2>
+@if (Model.Represented.Count == 0) { <empty-state text="No represented creators yet." /> }
+<div class="grid">
+    @foreach (var c in Model.Represented) { <partial name="_ClientCard" model="c" /> }
+</div>
+<div class="gap"></div>
+<div class="row between"><h2>Creator network</h2><a class="btn text" asp-controller="Discover" asp-action="Index" asp-route-kind="Creator">Find creators</a></div>
+<p><small>The network is your shortlist. It gives no access to a creator's workspace.</small></p>
+@if (Model.Network.Count == 0) { <empty-state text="Add creators from Discover to build your network." /> }
+<div class="grid">
+@foreach (var n in Model.Network)
+{
+    <article class="panel">
+        <div class="soft">@(string.IsNullOrEmpty(n.Specialty) ? "Creator" : n.Specialty)</div>
+        <line-row name="@n.Name" detail="@n.City"><status-chip value="@(n.Representation ?? "In network")" /></line-row>
+        <div class="row">
+            @if (n.Public) { <a class="btn secondary" asp-controller="Discover" asp-action="Details" asp-route-id="@n.CreatorId">View profile</a> }
+            @if (Model.CanInvite && n.Public && n.Representation is null or "Declined" or "Revoked")
+            {
+                <ui-dialog label="Request representation" title="@($"Representation terms · {n.Name}")" button="secondary">
+                    <form method="post" asp-action="Represent" asp-route-id="@n.CreatorId">
+                        <partial name="_MandateFields" model="new MandateFieldsView(null, true)" />
+                        <button class="btn" type="submit">Request representation</button>
+                    </form>
+                </ui-dialog>
+            }
+            @if (Model.CanManageNetwork)
+            {
+                <form method="post" asp-action="Remove" asp-route-id="@n.CreatorId"><button class="btn text" type="submit">Remove</button></form>
+            }
+        </div>
+    </article>
+}
+</div>

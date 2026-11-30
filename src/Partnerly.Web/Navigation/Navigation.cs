@@ -41,6 +41,7 @@ public static class Menu
     private static NavItem Team => new("team", "Team", "Members", "Index", "team", Permissions.TeamInvite);
     private static NavItem Access(string label) => new("access", label, "Access", "Index", "access", Permissions.MandateManage);
     private static NavItem Clients => new("clients", "Clients", "Clients", "Index", "client", null);
+    private static NavItem Creators => new("creators", "Creators", "Creators", "Index", "team", null);
     private static NavItem Notifications => new("notifications", "Notifications", "Workspace", "Notifications", "bell", null, MobileOnly: true);
     private static NavItem Profile => new("profile", "My profile", "Workspace", "Profile", "profile", Permissions.WorkspaceManage);
     private static NavItem Settings => new("settings", "Settings", "Settings", "Index", "settings", null);
@@ -69,7 +70,7 @@ public static class Menu
             WorkspaceType.Agency =>
             [
                 new("Workspace", [Overview, Clients,
-                    Soon("creators", "Creators", "team", Permissions.ClientAssign), Discover("Discover"), Campaigns("Campaigns"), Proposals, Messages]),
+                    Creators, Discover("Discover"), Campaigns("Campaigns"), Proposals, Messages]),
                 new("Manage", [Collaborations, Calendar, Finances("Finances"), Team, Soon("reports", "Reports", "reports", Permissions.ReportRead)]),
                 new("Account", [Notifications, Profile, Settings, Future]),
             ],

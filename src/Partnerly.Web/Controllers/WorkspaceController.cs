@@ -8,10 +8,14 @@ using Partnerly.Web.Security;
 
 namespace Partnerly.Web.Controllers;
 
-public sealed class WorkspaceController(WorkspaceService workspaces, WorkspaceSwitcher switcher, NotificationService notifications, ProfileService profiles) : PartnerlyController
+public sealed class WorkspaceController(WorkspaceService workspaces, WorkspaceSwitcher switcher, NotificationService notifications, ProfileService profiles,
+    AgencyService agency) : PartnerlyController
 {
+    /// <summary>The overview: the agency Overview for an agency member in "All client workspaces", otherwise the workspace's own.</summary>
     [RequireWorkspace]
-    public async Task<IActionResult> Index() => Show(await workspaces.OverviewAsync(Actor), View);
+    public async Task<IActionResult> Index() => Actor.HomeWorkspaceType == WorkspaceType.Agency && !Actor.IsDelegated
+        ? Show(await agency.OverviewAsync(Actor), o => View("AgencyOverview", o))
+        : Show(await workspaces.OverviewAsync(Actor), View);
 
     /// <summary>Lists the user's active workspaces. Same service method as GET /api/v1/workspaces/me.</summary>
     [HttpGet, RequireSignedIn]

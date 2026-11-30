@@ -31,6 +31,8 @@ internal interface IPartnerlyData
     DbSet<MandatePermission> MandatePermissions { get; }
     DbSet<MandateDecision> MandateDecisions { get; }
     DbSet<ClientAssignment> ClientAssignments { get; }
+    DbSet<ClientDetails> ClientDetails { get; }
+    DbSet<CreatorNetworkEntry> CreatorNetwork { get; }
     DbSet<OfferVersion> OfferVersions { get; }
     DbSet<OfferDeliverable> OfferDeliverables { get; }
     DbSet<OfferApproval> OfferApprovals { get; }

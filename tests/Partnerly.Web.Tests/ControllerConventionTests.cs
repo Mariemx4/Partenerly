@@ -20,6 +20,7 @@ public sealed class ControllerConventionTests
     private static bool Explicit(MemberInfo member) =>
         member.GetCustomAttributes<AllowAnonymousAttribute>(true).Any()
         || member.GetCustomAttributes<RequirePermissionAttribute>(true).Any()
+        || member.GetCustomAttributes<RequireHomePermissionAttribute>(true).Any()
         || member.GetCustomAttributes<RequireWorkspaceAttribute>(true).Any()
         || member.GetCustomAttributes<RequirePlatformModeratorAttribute>(true).Any()
         || member.GetCustomAttributes<RequireSignedInAttribute>(true).Any();
@@ -64,7 +65,8 @@ public sealed class ControllerConventionTests
     {
         var known = RoleCatalog.Permissions.Select(p => p.Code).ToHashSet();
         var used = Controllers.SelectMany(c => Actions(c).Cast<MemberInfo>().Append(c))
-            .SelectMany(m => m.GetCustomAttributes<RequirePermissionAttribute>(true)).Select(a => a.Permission).ToList();
+            .SelectMany(m => m.GetCustomAttributes<RequirePermissionAttribute>(true).Select(a => a.Permission)
+                .Concat(m.GetCustomAttributes<RequireHomePermissionAttribute>(true).Select(a => a.Permission))).ToList();
         Assert.NotEmpty(used);
         Assert.All(used, code => Assert.Contains(code, known));
     }

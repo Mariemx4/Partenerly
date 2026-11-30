@@ -1,0 +1,103 @@
+@* The prototype's Client detail: Overview, Permissions, Campaigns, Collaborations, Budget. *@
+@model ClientDetailDto
+@{
+    var d = Model;
+    var c = d.Card;
+    ViewData["Title"] = c.Name;
+    var tab = ViewData["Tab"]?.ToString() ?? "overview";
+    var tabs = new[] { ("overview", "Overview"), ("permissions", "Permissions"), ("campaigns", "Campaigns"), ("collaborations", "Collaborations"), ("budget", "Budget") };
+    var creator = c.Type == WorkspaceType.Creator;
+}
+<a class="btn text" asp-action="Index">← Clients</a>
+<div class="gap"></div>
+<page-head title="@($"{c.Name}.")" lead="@(creator ? "Represented creator" : "Client workspace")"><status-chip value="@c.StatusLabel" /></page-head>
+<nav class="tabs" aria-label="Client sections">
+    @foreach (var (key, label) in tabs)
+    {
+        <a class="tab @(tab == key ? "on" : "")" asp-action="Details" asp-route-id="@c.MandateId" asp-route-tab="@(key == "overview" ? null : key)" aria-current="@(tab == key ? "page" : null)">@label</a>
+    }
+</nav>
+@if (tab == "permissions")
+{
+    @foreach (var cap in d.Granted) { <kv label="@cap.Label" value="Granted" /> }
+    @foreach (var cap in d.NotGranted) { <kv label="@cap.Label" value="Not granted" /> }
+    <p><small>Team, settings, completion, reviews and confirming receipt of money always stay with the client.</small></p>
+    @if (d.Mandate.CanRequestChanges && d.Mandate.Active != null)
+    {
+        <ui-dialog label="Request changes" title="Request permissions" button="secondary">
+            <form method="post" asp-action="RequestChanges" asp-route-id="@d.Mandate.Id">
+                <input type="hidden" name="revision" value="@d.Mandate.Revision" />
+                <partial name="_MandateFields" model="new MandateFieldsView(d.Mandate.Active, creator)" />
+                <p><small>The current terms stay in force until the client authorizes the new version.</small></p>
+                <button class="btn" type="submit">Request changes</button>
+            </form>
+        </ui-dialog>
+    }
+    @if (d.Mandate.Pending != null && d.Mandate.Active != null) { <p><small>Version @d.Mandate.Pending.VersionNo is waiting for the client.</small></p> }
+}
+else if (tab == "campaigns")
+{
+    @if (d.Campaigns == null) { <empty-state text="Campaigns are not part of this mandate, or your role cannot read them." /> }
+    else if (d.Campaigns.Count == 0) { <empty-state text="No campaigns yet." /> }
+    else
+    {
+        @foreach (var k in d.Campaigns)
+        {
+            <line-row name="@k.Title" detail="@($"{Fmt.Date(k.Deadline)} · {k.Applications} applications")" avatar="false"><status-chip value="@Fmt.Status(k.Status)" /></line-row>
+        }
+        <p><small>Switch to this client to open or edit them.</small></p>
+    }
+}
+else if (tab == "collaborations")
+{
+    @if (d.Collaborations == null) { <empty-state text="Collaborations are not part of this mandate, or your role cannot read them." /> }
+    else { <partial name="_CollabTable" model="(d.Collaborations, d.Card.BudgetVisible)" /> }
+}
+else if (tab == "budget")
+{
+    @if (d.Budget is { } b)
+    {
+        <div class="metrics">
+            <stat-tile label="Budget" value="@(b.Budget is { } x ? Fmt.Money(x, b.Currency) : "Not set")" note="Agency planning figure" />
+            <stat-tile label="Allocated" value="@Fmt.Money(b.Allocated)" note="Creator fees in accepted agreements" />
+            <stat-tile label="Agency fee" value="@(b.AgencyFee is { } f ? Fmt.Money(f, b.Currency) : "Not set")" note="Separate from client budget" />
+        </div>
+    }
+    else { <empty-state text="Restricted financial records" /> }
+}
+else
+{
+    <kv label="Contact" value="@(d.ContactEmail ?? "Not set")" />
+    <kv label="Account manager" value="@(c.AccountManager ?? "Unassigned")" />
+    <kv label="Commercial approval" value="@(c.RequiresApproval ? "Required" : "Delegated")" />
+    @if (c.CommissionPct is { } pct) { <kv label="Agency commission" value="@($"{pct:0.##} %")" /> }
+    <div class="row">
+        @if (c.CanSwitch)
+        {
+            <form method="post" asp-controller="Workspace" asp-action="Scope"><input type="hidden" name="clientId" value="@c.ClientId" />
+                <button class="btn" type="submit">Switch workspace</button></form>
+        }
+        @if (c.CanEdit)
+        {
+            <ui-dialog label="Edit details" title="Edit client details" button="secondary">
+                <form method="post" asp-action="Edit" asp-route-id="@c.MandateId">
+                    <input type="hidden" name="revision" value="@d.DetailsRevision" />
+                    <label>Contact email<input type="email" name="contactEmail" maxlength="254" value="@d.ContactEmail" /></label>
+                    <label>Account manager<select name="accountManager"><option value="">Unassigned</option>
+                        @foreach (var m in d.Managers) { <option value="@m.MembershipId" selected="@(m.MembershipId == d.AccountManagerMembershipId)">@m.Label</option> }
+                    </select></label>
+                    @if (c.BudgetVisible)
+                    {
+                        <div class="row fields-2">
+                            <label>Budget (TND)<input type="number" name="budget" min="0" step="0.001" value="@c.Budget?.ToString("0.###")" /></label>
+                            <label>Agency fee (TND)<input type="number" name="agencyFee" min="0" step="0.001" value="@d.AgencyFee?.ToString("0.###")" /></label>
+                        </div>
+                    }
+                    else { <p><small>Budget and agency fee are restricted: the mandate does not include finance.</small></p> }
+                    <p><small>Agency-side notes. They never change what the client authorized.</small></p>
+                    <button class="btn" type="submit">Save details</button>
+                </form>
+            </ui-dialog>
+        }
+    </div>
+}

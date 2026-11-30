@@ -495,6 +495,63 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("ClientAssignments", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.ClientDetails", b =>
+                {
+                    b.Property<Guid>("AgencyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AccountManagerMembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("AgencyFee")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<decimal?>("Budget")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("TND")
+                        .IsFixedLength();
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("AgencyId", "ClientId");
+
+                    b.HasIndex("AccountManagerMembershipId");
+
+                    b.HasIndex("ClientId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("ClientDetails", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ClientDetails_Budget", "\"Budget\" IS NULL OR \"Budget\" >= 0");
+
+                            t.HasCheckConstraint("CK_ClientDetails_Fee", "\"AgencyFee\" IS NULL OR \"AgencyFee\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Collaboration", b =>
                 {
                     b.Property<Guid>("Id")
@@ -619,6 +676,29 @@ namespace Partnerly.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_ContentReviews_Feedback", "\"Decision\" <> 'changes_requested' OR length(trim(coalesce(\"Feedback\", ''))) > 0");
                         });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.CreatorNetworkEntry", b =>
+                {
+                    b.Property<Guid>("AgencyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CreatorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AddedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AddedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("AgencyId", "CreatorId");
+
+                    b.HasIndex("AddedByUserId");
+
+                    b.HasIndex("CreatorId");
+
+                    b.ToTable("CreatorNetwork", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.Deliverable", b =>
@@ -3568,6 +3648,31 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.ClientDetails", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Membership", null)
+                        .WithMany()
+                        .HasForeignKey("AccountManagerMembershipId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("AgencyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Collaboration", b =>
                 {
                     b.HasOne("Partnerly.Domain.Workspace", "Creator")
@@ -3655,6 +3760,26 @@ namespace Partnerly.Infrastructure.Migrations
                         .WithOne()
                         .HasForeignKey("Partnerly.Domain.ContentReview", "SubmissionId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.CreatorNetworkEntry", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("AddedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("AgencyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("CreatorId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

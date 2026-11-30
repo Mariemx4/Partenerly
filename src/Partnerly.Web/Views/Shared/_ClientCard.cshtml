@@ -1,0 +1,13 @@
+@* The prototype's clientCards(): name, status, account manager, permissions and the budget (or "Restricted"). *@
+@model ClientCardDto
+@{ var c = Model; }
+<article class="panel client-card">
+    <div class="row"><avatar name="@c.Name" /><div><b>@c.Name</b><p>@(string.IsNullOrEmpty(c.Specialty) ? (c.Type == WorkspaceType.Creator ? "Creator" : "Brand") : c.Specialty)</p></div></div>
+    <status-chip value="@c.StatusLabel" />
+    <p>Account manager: @(c.AccountManager ?? "Unassigned")</p>
+    <p><small>@(c.Permissions.Count == 0 ? "No permissions" : string.Join(" · ", c.Permissions))</small></p>
+    <div class="row between">
+        <div><small>Client budget</small><h3>@(c.BudgetVisible ? (c.Budget is { } b ? Fmt.Money(b, Money.DefaultCurrency) : "Not set") : "Restricted")</h3></div>
+        <a class="btn secondary" asp-controller="Clients" asp-action="Details" asp-route-id="@c.MandateId">View</a>
+    </div>
+</article>

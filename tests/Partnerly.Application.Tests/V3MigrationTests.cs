@@ -98,3 +98,32 @@ public sealed class V3ActingMigrationTests(World w) : IClassFixture<World>
         Assert.Equal(1L, await Scalar<long>("""SELECT count(DISTINCT trigger_name) FROM information_schema.triggers WHERE trigger_name = 'TR_OfferApprovals_AppendOnly'"""));
     }
 }
+
+public sealed class V3ClientDetailsMigrationTests(World w) : IClassFixture<World>
+{
+    private async Task<long> Count(string sql)
+    {
+        await using var conn = new NpgsqlConnection(w.Db.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return (long)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    [Fact]
+    public async Task Client_details_and_network_tables_are_added_up_down_up_keeping_mandates()
+    {
+        Assert.True((await w.Call<MandateService, Result>(s => s.InviteAsync(w.Agency, w.BrandEmail,
+            new MandateTerms(["campaigns"], true, null, null, w.Today, null, null)))).Succeeded);
+        await using var scope = w.Db.Scope();
+        var context = scope.ServiceProvider.GetRequiredService<PartnerlyDbContext>();
+        var migrator = context.GetService<IMigrator>();
+        var previous = context.Database.GetMigrations().TakeWhile(m => !m.EndsWith("_ClientDetailsAndNetwork")).Last();
+        await migrator.MigrateAsync(previous);
+        Assert.Equal(1L, await Count("""SELECT count(*) FROM "Mandates" """));
+        Assert.Equal(0L, await Count("""SELECT count(*) FROM information_schema.tables WHERE table_name IN ('ClientDetails','CreatorNetwork')"""));
+        await migrator.MigrateAsync();
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+        Assert.Equal(1L, await Count("""SELECT count(*) FROM "Mandates" """));
+        Assert.Equal(2L, await Count("""SELECT count(*) FROM information_schema.tables WHERE table_name IN ('ClientDetails','CreatorNetwork')"""));
+    }
+}

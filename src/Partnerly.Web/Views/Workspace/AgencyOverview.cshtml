@@ -1,0 +1,43 @@
+@* The prototype's agency overview(): authorized clients, active collaborations, visible budgets, delegated proposals, upcoming. *@
+@model AgencyOverviewDto
+@inject TimeProvider Clock
+@{
+    ViewData["Title"] = "Overview";
+    var now = Clock.GetUtcNow().UtcDateTime;
+}
+<div class="eyebrow">@Fmt.Today(now)</div>
+<page-head title="@($"{Fmt.Greeting(now)}, {Fmt.FirstName(Model.AgencyName)}.")" lead="Manage client relationships and creative partnerships.">
+    @if (Model.CanInvite) { <a class="btn" asp-controller="Clients" asp-action="Index">+ Add client</a> }
+</page-head>
+<div class="metrics">
+    <stat-tile label="Authorized clients" value="@Fmt.Count(Model.AuthorizedClients)" note="Client workspaces" />
+    <stat-tile label="Active collaborations" value="@Fmt.Count(Model.ActiveCollaborations)" note="Across your clients" />
+    <stat-tile label="Visible budgets" value="@Fmt.Money(Model.VisibleBudgets)" note="Separate from agency fees" />
+</div>
+<div class="spot"><div class="eyebrow">Your next priority</div>
+    <h2>Review delegated proposals.</h2>
+    <p>@Model.AwaitingApproval proposal@(Model.AwaitingApproval == 1 ? "" : "s") awaiting client approval.</p>
+    <a class="btn green" asp-controller="Clients" asp-action="Index">Open clients →</a>
+</div>
+<div class="split">
+    <div>
+        <h2>Client workspaces</h2>
+        <div class="gap"></div>
+        @if (Model.Clients.Count == 0) { <empty-state text="No client yet." /> }
+        <div class="grid">@foreach (var c in Model.Clients) { <partial name="_ClientCard" model="c" /> }</div>
+        <div class="gap"></div>
+        <h2>Active collaborations</h2>
+        <partial name="_CollabTable" model="(Model.Active, true)" />
+    </div>
+    <div class="rail">
+        <h2>Upcoming</h2>
+        @if (Model.Upcoming.Count == 0) { <p><small>No meetings scheduled.</small></p> }
+        @foreach (var m in Model.Upcoming)
+        {
+            <line-row name="@m.Title" detail="@($"{m.CampaignTitle} · {Fmt.MeetingTime(MeetingRules.Local(m.StartsUtc, m.TimeZone), m.TimeZone)}")" />
+        }
+        <div class="gap"></div>
+        <div class="soft"><h3>Delegation matters.</h3><p>Access is limited to the mandate granted by the client.</p>
+            <a class="btn secondary" asp-controller="Clients" asp-action="Index">Manage access</a></div>
+    </div>
+</div>

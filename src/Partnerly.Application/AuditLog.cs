@@ -19,6 +19,7 @@ public static class AuditActions
     public const string MandateAuthorized = "mandate.authorized";
     public const string MandateDeclined = "mandate.declined";
     public const string MandateRevoked = "mandate.revoked";
+    public const string ClientDetailsChanged = "client.details_changed";
     public const string ProposalCountered = "proposal.countered";
     public const string ProposalStageChanged = "proposal.stage_changed";
     public const string AgreementCreated = "agreement.created";
