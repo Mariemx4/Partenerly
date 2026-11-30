@@ -40,6 +40,7 @@ public static class Menu
     private static NavItem Finances(string label) => new("finances", label, "Records", "Finance", "finances", Permissions.FinanceRead);
     /// <summary>The agency Finances page (agency fees, creator payments, client budgets): the member's own role decides.</summary>
     private static NavItem AgencyFinances => new("finances", "Finances", "Finances", "Index", "finances", Permissions.FinanceRead, Home: true);
+    private static NavItem Reports => new("reports", "Reports", "Reports", "Index", "reports", Permissions.ReportRead);
     private static NavItem Relationships => new("relationships", "Relationships", "Relationships", "Index", "relationships", Permissions.CollaborationRead);
     private static NavItem Team => new("team", "Team", "Members", "Index", "team", Permissions.TeamInvite, Home: true);
     private static NavItem Access(string label) => new("access", label, "Access", "Index", "access", Permissions.MandateManage);
@@ -61,20 +62,20 @@ public static class Menu
             WorkspaceType.Brand =>
             [
                 new("Workspace", [Overview, Discover("Discover creators"), Campaigns("Campaigns"), Proposals, Messages]),
-                new("Manage", [Collaborations, Calendar, Finances("Finances"), Relationships, Team, Access("Agency access")]),
+                new("Manage", [Collaborations, Calendar, Finances("Finances"), Reports, Relationships, Team, Access("Agency access")]),
                 new("Account", [Notifications, Profile, Settings, Future]),
             ],
             WorkspaceType.Creator =>
             [
                 new("Workspace", [Overview, Discover("Discover brands"), Campaigns("Opportunities"), Proposals, Messages]),
-                new("Manage", [Collaborations, Calendar, Finances("Earnings"), Relationships, Access("Representation")]),
+                new("Manage", [Collaborations, Calendar, Finances("Earnings"), Reports, Relationships, Access("Representation")]),
                 new("Account", [Notifications, Profile, Settings, Future]),
             ],
             WorkspaceType.Agency =>
             [
                 new("Workspace", [Overview, Clients,
                     Creators, Discover("Discover"), Campaigns("Campaigns"), Proposals, Messages]),
-                new("Manage", [Collaborations, Calendar, AgencyFinances, Team, Soon("reports", "Reports", "reports", Permissions.ReportRead)]),
+                new("Manage", [Collaborations, Calendar, AgencyFinances, Team, Reports]),
                 new("Account", [Notifications, Profile, Settings, Future]),
             ],
             _ => []

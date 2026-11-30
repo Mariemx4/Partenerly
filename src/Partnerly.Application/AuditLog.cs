@@ -27,6 +27,7 @@ public static class AuditActions
     public const string AgencyFeeConfirmed = "agency_fee.confirmed";
     public const string AgencyFeeRejected = "agency_fee.rejected";
     public const string AgencyFeeCancelled = "agency_fee.cancelled";
+    public const string ReportsExported = "reports.exported";
     public const string ProposalCountered = "proposal.countered";
     public const string ProposalStageChanged = "proposal.stage_changed";
     public const string AgreementCreated = "agreement.created";

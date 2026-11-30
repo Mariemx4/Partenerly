@@ -1,0 +1,42 @@
+@* The prototype's reports(): totals, then one panel per collaboration. Figures are self-reported by creators. *@
+@model ReportsPage
+@{
+    ViewData["Title"] = "Reports";
+    ViewData["Nav"] = "reports";
+    var t = Model.Totals;
+}
+<page-head title="Reports." lead="@(Model.AgencyView ? "Client-specific or internal agency performance." : "Results of your collaborations.")">
+    @if (Model.Rows.Count > 0)
+    {
+        <form method="post" asp-action="Export"><button class="btn secondary" type="submit">Export CSV</button></form>
+    }
+</page-head>
+<div class="metrics">
+    <stat-tile label="Views" value="@Fmt.Number(t.Views)" note="Self-reported" />
+    <stat-tile label="Clicks" value="@Fmt.Number(t.Clicks)" note="Self-reported" />
+    <stat-tile label="Completed" value="@Fmt.Count(t.Completed)" note="@($"of {Fmt.Count(t.Collaborations)} collaborations")" />
+</div>
+@if (Model.Rows.Count == 0)
+{
+    <empty-state text="Results appear here once creators report them on their deliverables." />
+}
+<div class="grid">
+@foreach (var r in Model.Rows)
+{
+    <article class="panel">
+        <div class="row between"><h3>@r.Title</h3><status-chip value="@Fmt.Status(r.Status)" /></div>
+        <small>@(Model.AgencyView ? $"{r.ClientName} · with {r.Partner}" : $"With {r.Partner}")</small>
+        <kv label="Views" value="@Fmt.Number(r.Views)" />
+        <kv label="Engagement" value="@(r.EngagementPct is { } e ? $"{e:0.##} %" : "—")" />
+        <kv label="Clicks" value="@Fmt.Number(r.Clicks)" />
+        <kv label="Results" value="@($"{r.Reported} of {r.Deliverables} deliverables" + (r.LastMeasured is { } d ? $" · measured {Fmt.Date(d)}" : ""))" />
+        @if (!Model.AgencyView) { <a class="btn text" asp-controller="Collaborations" asp-action="Details" asp-route-id="@r.CollaborationId" asp-route-tab="deliverables">Open collaboration</a> }
+    </article>
+}
+</div>
+@if (Model.HiddenClients > 0)
+{
+    <p><small>@Model.HiddenClients client@(Model.HiddenClients == 1 ? "" : "s") without reports in the mandate @(Model.HiddenClients == 1 ? "is" : "are") not included.</small></p>
+}
+<div class="gap"></div>
+<small>Self-reported: creators enter these figures manually. Partnerly does not verify them or connect to social platforms.</small>

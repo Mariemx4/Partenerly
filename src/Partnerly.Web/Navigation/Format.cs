@@ -18,6 +18,8 @@ public static class Fmt
     public static string Date(DateOnly date) => date.ToString("d MMM yyyy", En);
     public static string Date(DateTime utc) => utc.ToString("d MMM yyyy", En);
     public static string DateTime(DateTime utc) => utc.ToString("d MMM · HH:mm", En) + " UTC";
+    public static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+
     public static string Count(int value) => value.ToString("00", CultureInfo.InvariantCulture);
 
     /// <summary>The prototype's status vocabulary for a negotiation.</summary>

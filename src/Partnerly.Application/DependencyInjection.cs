@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped(sp => new AgencyService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<ActorResolver>(), sp.GetRequiredService<MandateService>(),
             sp.GetRequiredService<CampaignService>(), sp.GetRequiredService<CollaborationService>(), sp.GetRequiredService<PaymentService>(),
             sp.GetRequiredService<AgencyFeeService>()));
+        services.AddScoped(sp => new ReportService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<ActorResolver>()));
         services.AddScoped(sp => new ModerationService(Data(sp), Audit(sp)));
         services.AddScoped(sp => new AccountAuditService(Audit(sp)));
         return services;

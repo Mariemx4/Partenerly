@@ -25,9 +25,6 @@ public sealed class SoonController : PartnerlyController
         ("Advanced reporting", "ROI, exports and custom reports"),
     ]));
 
-    [HttpGet, RequirePermission(Permissions.ReportRead)]
-    public IActionResult Reports() => Page("reports", new("Reports.", "Client-specific or internal agency performance.", "V3"));
-
     [HttpGet, RequirePlatformModerator]
     public IActionResult Users() => Page("users", new("User accounts.", "Account review, verification and suspension.", "V4"));
 
