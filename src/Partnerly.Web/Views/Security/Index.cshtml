@@ -1,0 +1,36 @@
+@model Partnerly.Web.Controllers.SecurityPage
+<page-head title="Security." lead="Two-factor sign-in and recent-password checks for sensitive actions." />
+@if (Model.StaffGrant && !Model.StaffActive)
+{
+    <div class="notice bad" role="alert">Platform tools (moderation, disputes, user accounts) open only after an authenticator sign-in.
+        @(Model.TwoFactorEnabled ? "Sign out and sign in again with your authenticator code." : "Set up two-factor sign-in below, then they unlock.")</div>
+}
+<div class="split">
+    <section class="panel">
+        <h2>Two-factor sign-in</h2>
+        <div class="line between"><small>Status</small><status-chip value="@(Model.TwoFactorEnabled ? "Active" : "Off")" /></div>
+        <div class="line between"><small>Account</small><b>@Model.Email</b></div>
+        @if (Model.TwoFactorEnabled)
+        {
+            <div class="line between"><small>Recovery codes left</small><b>@Model.RecoveryCodesLeft</b></div>
+            <div class="gap"></div>
+            <div class="row">
+                <form method="post" asp-action="RecoveryCodes"><input type="hidden" name="back" value="/Security" /><button class="btn secondary" type="submit">New recovery codes</button></form>
+                <form method="post" asp-action="Disable"><input type="hidden" name="back" value="/Security" /><button class="btn danger" type="submit">Turn off</button></form>
+            </div>
+            <p><small>New recovery codes replace the old ones. Both actions ask for your password if you have not confirmed it in the last 5 minutes.</small></p>
+        }
+        else
+        {
+            <p>Use an authenticator app (any TOTP app) in addition to your password. You get 10 single-use recovery codes.</p>
+            <a class="btn" asp-action="Authenticator">Set up an authenticator</a>
+        }
+    </section>
+    <section class="panel">
+        <h2>Password confirmation</h2>
+        <p>Account deletion, data export, suspensions and MFA resets ask for your password again. A confirmation lasts 5 minutes.</p>
+        <div class="line between"><small>Confirmed recently</small><status-chip value="@(Model.Reauthenticated ? "Active" : "No")" /></div>
+        <div class="gap"></div>
+        <a class="btn secondary" asp-action="Confirm" asp-route-returnUrl="/Security">Confirm password now</a>
+    </section>
+</div>

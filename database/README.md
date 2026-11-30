@@ -1,58 +1,68 @@
-# PostgreSQL and local data
+# PostgreSQL, migrations and local fixtures
 
-Docker Compose creates a PostgreSQL 16 database named `partnerly`. The application uses Npgsql and EF Core. Database identifiers and Identity tables in `schema.sql` match the runnable code.
+The running application uses **PostgreSQL 16**, Npgsql, EF Core and ASP.NET Core Identity. The authoritative schema is the EF model and [migrations](../src/Partnerly.Infrastructure/Migrations), not the planned SQL under `docs/architecture/02-database`.
 
-## Where data comes from
+## Files and responsibilities
 
-| File | Purpose |
+| Location | Purpose |
 | --- | --- |
-| `schema.sql` | Idempotent PostgreSQL SQL regenerated from the EF migrations with `dotnet ef migrations script --idempotent` (see below). Use it for inspection or controlled manual application. EF migrations remain the only source of truth. |
-| `seed/catalog.json` | Development only: five fictional workspaces, each with an owner account, `admin@partnerly.example` as platform admin, three campaign briefs, a negotiated collaboration, its conversation and a future meeting. |
-| `../src/Partnerly.Infrastructure/SampleCatalog.cs` | Creates Identity accounts through UserManager, workspaces, owner memberships and the platform-admin grant, then the business fixtures, using stable IDs. Idempotent per item. |
-| `../src/Partnerly.Infrastructure/Migrations/` | Authoritative schema changes and EF model snapshot. |
+| `schema.sql` | Generated, idempotent SQL reference exported from the application's EF migrations. Inspect it for schema review; normal application upgrades use EF migrations. |
+| `seed/catalog.json` | Fictional Development workspaces, accounts and campaign/partnership fixtures |
+| [SampleCatalog.cs](../src/Partnerly.Infrastructure/SampleCatalog.cs) | Idempotent Development seed loader, with Identity account creation and agency fixtures |
+| [Migrations](../src/Partnerly.Infrastructure/Migrations) | Ordered schema changes, constraints, append-only triggers and EF model snapshot |
 
-The application applies migrations before loading fixtures. Seeding runs only in Development with `Seed:Enabled=true`, under a transaction-scoped advisory lock. Existing users, workspaces, memberships and admin grants are kept; business fixtures load once (checked by the first stable campaign ID). The seed transaction succeeds or rolls back as a unit. Restarting the app preserves user edits. Dates are relative to first initialization, so deadlines and meetings are useful on first launch.
+Startup currently applies pending migrations before loading fixtures. Seeding requires Development and `Seed:Enabled=true`, and uses a transaction-scoped advisory lock. Existing accounts and workspace data are preserved; business fixtures load once. Demo credentials are listed in the [root README](../README.md#demo-and-staff-access).
 
-The catalog uses illustrative businesses, reserved email domains, negotiated fees in TND and professional portfolio photography. The people and businesses are fictional. Photographs describe the work and do not identify account holders.
+For a local installation without fixtures, set `PARTNERLY_SEED_ENABLED=false` in an untracked `.env` before starting Compose. Existing records remain. The Development demo buttons will not create missing demo accounts.
 
-## Schema at a glance
+## Implemented schema through V4a
 
-| Tables | Relationship |
+| Area | Representative tables |
 | --- | --- |
-| `AspNetUsers` (+ Identity tables) | Accounts, password hashes, email confirmation, lockout and security stamps. |
-| `Workspaces` | A brand, creator or agency with its public profile fields. Former `Profiles` rows kept their ids. |
-| `Memberships` | User ↔ workspace with one role and a status (`invited`/`active`/`revoked`). One live membership per pair (partial unique index). |
-| `Roles`, `Permissions`, `RolePermissions` | Predefined roles per workspace type and their permission codes, seeded by migration in every environment. |
-| `Invitations` | Email-bound team invitations: SHA-256 token hash only, 7-day expiry, single use. |
-| `PlatformAdmins` | Platform admin/moderator grants, separate from workspace roles. |
-| `AuditEntries` | Append-only audit trail; a trigger rejects UPDATE, DELETE and TRUNCATE. |
-| `Campaigns`, `Proposals` | A workspace publishes briefs. Another workspace may send one proposal per brief. `Proposals.Revision` is the concurrency token. |
-| `OfferVersions` | Append-only scope and fee history. |
-| `Messages`, `Notifications` | Messages belong to the partnership. Each notification targets one workspace. |
-| `Meetings`, `Reviews` | Meetings appear for both partners. Each side may leave one review per completed partnership. |
-| `Grants` | Workspace-to-workspace publishing access (team / agency), interim until agency mandates (V3). |
+| Identity and access | `AspNetUsers` and Identity tables, `Workspaces`, `Memberships`, `Roles`, `Permissions`, `RolePermissions`, `Invitations`, `PlatformAdmins` |
+| Campaigns and negotiation | `Campaigns`, `Proposals`, `OfferVersions`, offer deliverables and approvals |
+| Partnership history | `Collaborations`, `Agreements`, deliverables, submissions, reviews, publications, results, completion and cancellation records |
+| Finance | Payment obligations, reports, decisions, disputes and resolutions; separate agency fees, reports, decisions and disputes |
+| Agencies | `Mandates`, immutable versions/permissions/decisions, `ClientAssignments`, invitation mandates, client details and creator network |
+| Governance | `ModerationCases`, private evidence, internal notes, immutable decisions, `GovernanceDecisions`, `UserAccessStates`, workspace verification/status |
+| Supporting data | Private file metadata and sharing links, versioned meetings/RSVPs, typed workspace notifications and per-user reads, profiles and preferences, append-only `AuditEntries` |
 
-Amounts use `numeric(12,3)` with a `character(3)` currency (TND). All timestamps are UTC. Campaign deadlines are calendar dates.
+Legacy `Grants` are brand-to-brand publishing permissions; agency representation uses mandates. Amounts use `numeric(12,3)` and TND currency. Instants are UTC; deadlines and transfer dates use calendar dates. Plans/subscriptions, account data export/deletion and email outbox delivery remain V4b work.
 
-## Change the model
+## Migration workflow
 
-From the solution root, install the project-pinned EF command and regenerate both the migration and the SQL snapshot after every model change. `database/schema.sql` is always produced by the last command below; never edit it by hand and never run the planned-model SQL in `docs/architecture/02-database/` against the application database.
+Run these commands from the repository root using the pinned EF tool:
 
-```powershell
+```sh
 dotnet tool restore
 dotnet ef migrations add YourChange --project src/Partnerly.Infrastructure --startup-project src/Partnerly.Web
 dotnet ef migrations script --idempotent --project src/Partnerly.Infrastructure --startup-project src/Partnerly.Web --output database/schema.sql
 ```
 
-For a fresh installation with empty discovery, start Compose with `PARTNERLY_SEED_ENABLED=false` in a local `.env` file. In the Visual Studio profile use the environment variable `Seed__Enabled=false`. Disabling fixture loading preserves existing records. To experiment with a separate fresh database, choose a new Compose project and stop the original stack to release the host ports.
+Review generated migrations, including constraints and history triggers; run the full tests with PostgreSQL available. Exercise Up → Down → Up with representative pre-upgrade data in a disposable database. Never edit `schema.sql` manually or run the planned-model SQL against an application database.
 
-## Photographs
+V4a adds `ModerationCases`, `DisputeResolution` and `GovernanceControls`. Downgrade guards refuse to erase new dispute resolutions, agency-fee disputes, verification state or account-access decisions. EF commits migrations individually, so a multi-version downgrade is not an atomic restore operation. Keep verified database **and private-file** backups before deploying an upgrade; automated backup/restore drills remain open launch work.
 
-These four downloaded Unsplash photographs ship under `src/Partnerly.Web/wwwroot/images/` and render offline. Each URL identifies the specific image used.
+Production currently uses startup migrations and the same database identity for migration/runtime access. Splitting those roles is an explicit pre-launch requirement, not an implemented deployment guarantee.
 
-- Camera portfolio cover — https://images.unsplash.com/photo-1452780212940-6f5c0d14d848
-- Pottery wheel — https://images.unsplash.com/photo-1493106641515-6b5631de4bb9
-- Roasted coffee — https://images.unsplash.com/photo-1447933601403-0c6688de566e
-- Skincare still life — https://images.unsplash.com/photo-1608571423902-eed4a5ad8108
+## Isolated preview and tests
 
-Image license information: https://unsplash.com/license
+The [V4aPreview launch profile](../src/Partnerly.Web/Properties/launchSettings.json) uses `partnerly_v4a_preview` and separate file storage, rather than the Docker app's `partnerly` database. Create it once with:
+
+```sh
+docker compose up -d db
+docker compose exec -T db createdb -U partnerly partnerly_v4a_preview
+```
+
+Tests create/drop databases with generated names on the local Compose PostgreSQL server, or the server supplied by `PARTNERLY_TEST_POSTGRES`. Use a dedicated test server and test credentials, never production. Disabling fixtures or stopping the stack does not delete existing data.
+
+## Illustrative photographs
+
+The fictional seed catalog uses bundled portfolio photography; photos do not identify the fictional account holders. The images render offline from `src/Partnerly.Web/wwwroot/images/`.
+
+- [Camera portfolio cover](https://images.unsplash.com/photo-1452780212940-6f5c0d14d848)
+- [Pottery wheel](https://images.unsplash.com/photo-1493106641515-6b5631de4bb9)
+- [Roasted coffee](https://images.unsplash.com/photo-1447933601403-0c6688de566e)
+- [Skincare still life](https://images.unsplash.com/photo-1608571423902-eed4a5ad8108)
+
+See the [Unsplash license](https://unsplash.com/license) and review asset licensing before your own public release.

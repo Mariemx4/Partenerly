@@ -89,9 +89,10 @@ public static class Menu
     private static readonly NavItem[] PlatformItems =
     [
         new("moderation", "Moderation", "Moderation", "Index", "shield", PlatformPermission),
-        new("users", "User accounts", "Soon", "Users", "team", PlatformPermission),
-        new("disputes", "Disputes", "Soon", "Disputes", "flag", PlatformPermission),
-        new("agencies", "Agencies", "Soon", "Agencies", "client", PlatformPermission),
+        new("users", "User accounts", "Governance", "Users", "team", PlatformPermission),
+        new("disputes", "Disputes", "Moderation", "Disputes", "flag", PlatformPermission),
+        new("agencies", "Agencies", "Governance", "Agencies", "client", PlatformPermission),
+        new("audit", "Audit log", "Governance", "Audit", "shield", PlatformPermission),
     ];
 
     /// <summary>Marker used for platform items: they need a PlatformAdmins grant, not a workspace permission.</summary>

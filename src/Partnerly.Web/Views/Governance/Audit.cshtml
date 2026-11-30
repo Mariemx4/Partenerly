@@ -1,0 +1,11 @@
+@model Partnerly.Web.Controllers.StaffAuditPage
+<page-head title="Audit log." lead="Read-only history of security and business actions. Viewing this page is audited." />
+<form method="get" class="panel">
+    <div class="formgrid"><label>Actor user ID<input name="actor" value="@Model.Filter.Actor" /></label><label>Workspace ID<input name="workspace" value="@Model.Filter.Workspace" /></label>
+    <label>Action<input name="action" value="@Model.Filter.Action" maxlength="100" /></label><label>From (UTC)<input type="date" name="from" value="@Model.Filter.From?.ToString("yyyy-MM-dd")" /></label><label>To (UTC)<input type="date" name="to" value="@Model.Filter.To?.ToString("yyyy-MM-dd")" /></label></div><button class="btn secondary" type="submit">Filter history</button>
+</form>
+<div class="gap"></div>
+@foreach (var a in Model.Rows)
+{
+    <div class="panel payment-record"><b>@a.Action</b><p><small>@Fmt.DateTime(a.At) · @a.EntityType · @a.EntityId</small></p><p class="smallprint">Actor: @a.Actor<br />Workspace: @a.Workspace</p></div>
+}

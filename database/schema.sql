@@ -1451,3 +1451,2921 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127115916_CampaignDraftsAndRevision') THEN
+    DROP INDEX "IX_Campaigns_OwnerId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127115916_CampaignDraftsAndRevision') THEN
+    ALTER TABLE "Campaigns" ADD "IsDraft" boolean NOT NULL DEFAULT FALSE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127115916_CampaignDraftsAndRevision') THEN
+    ALTER TABLE "Campaigns" ADD "Revision" integer NOT NULL DEFAULT 0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127115916_CampaignDraftsAndRevision') THEN
+    CREATE INDEX "IX_Campaigns_OwnerId_IsDraft" ON "Campaigns" ("OwnerId", "IsDraft");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127115916_CampaignDraftsAndRevision') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261127115916_CampaignDraftsAndRevision', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    DROP INDEX "IX_OfferVersions_ProposalId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" RENAME COLUMN "Scope" TO "Message";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "Proposals" ADD "ExpiresUtc" timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "Proposals" ADD "VersionNo" integer NOT NULL DEFAULT 0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD "AuthorUserId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD "DepositPct" numeric(5,2) NOT NULL DEFAULT 0.0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD "EndsOn" date NOT NULL DEFAULT DATE '-infinity';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD "ExpiresUtc" timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD "RevisionLimit" integer NOT NULL DEFAULT 0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD "StartsOn" date NOT NULL DEFAULT DATE '-infinity';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD "UsageDays" integer NOT NULL DEFAULT 0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD "UsageRights" character varying(200) NOT NULL DEFAULT '';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD "VersionNo" integer NOT NULL DEFAULT 0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE TABLE "Collaborations" (
+        "Id" uuid NOT NULL,
+        "OwnerId" uuid NOT NULL,
+        "CreatorId" uuid NOT NULL,
+        "Status" character varying(16) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "CompletedUtc" timestamp with time zone,
+        "CancelledUtc" timestamp with time zone,
+        "Revision" integer NOT NULL,
+        CONSTRAINT "PK_Collaborations" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_Collaborations_Proposals_Id" FOREIGN KEY ("Id") REFERENCES "Proposals" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_Collaborations_Workspaces_CreatorId" FOREIGN KEY ("CreatorId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Collaborations_Workspaces_OwnerId" FOREIGN KEY ("OwnerId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE TABLE "OfferDeliverables" (
+        "Id" bigint GENERATED BY DEFAULT AS IDENTITY,
+        "OfferVersionId" bigint NOT NULL,
+        "Position" integer NOT NULL,
+        "Type" character varying(32) NOT NULL,
+        "Platform" character varying(32) NOT NULL,
+        "Quantity" integer NOT NULL,
+        "DueOn" date NOT NULL,
+        "Description" character varying(200),
+        CONSTRAINT "PK_OfferDeliverables" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_OfferDeliverables_Quantity" CHECK ("Quantity" > 0),
+        CONSTRAINT "FK_OfferDeliverables_OfferVersions_OfferVersionId" FOREIGN KEY ("OfferVersionId") REFERENCES "OfferVersions" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE TABLE "Agreements" (
+        "Id" uuid NOT NULL,
+        "CollaborationId" uuid NOT NULL,
+        "ProposalId" uuid NOT NULL,
+        "OfferVersionId" bigint NOT NULL,
+        "RevisionNo" integer NOT NULL,
+        "AcceptedUtc" timestamp with time zone NOT NULL,
+        "AcceptedByWorkspaceId" uuid NOT NULL,
+        "AcceptedByUserId" uuid,
+        CONSTRAINT "PK_Agreements" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_Agreements_AspNetUsers_AcceptedByUserId" FOREIGN KEY ("AcceptedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Agreements_Collaborations_CollaborationId" FOREIGN KEY ("CollaborationId") REFERENCES "Collaborations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_Agreements_OfferVersions_OfferVersionId" FOREIGN KEY ("OfferVersionId") REFERENCES "OfferVersions" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Agreements_Proposals_ProposalId" FOREIGN KEY ("ProposalId") REFERENCES "Proposals" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Agreements_Workspaces_AcceptedByWorkspaceId" FOREIGN KEY ("AcceptedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE TABLE "Deliverables" (
+        "Id" uuid NOT NULL,
+        "CollaborationId" uuid NOT NULL,
+        "AgreementId" uuid NOT NULL,
+        "SourceSpecId" bigint,
+        "Type" character varying(32) NOT NULL,
+        "Platform" character varying(32) NOT NULL,
+        "Quantity" integer NOT NULL,
+        "DueOn" date NOT NULL,
+        "Description" character varying(200),
+        "Status" character varying(24) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "Revision" integer NOT NULL,
+        CONSTRAINT "PK_Deliverables" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Deliverables_Quantity" CHECK ("Quantity" > 0),
+        CONSTRAINT "FK_Deliverables_Agreements_AgreementId" FOREIGN KEY ("AgreementId") REFERENCES "Agreements" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Deliverables_Collaborations_CollaborationId" FOREIGN KEY ("CollaborationId") REFERENCES "Collaborations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_Deliverables_OfferDeliverables_SourceSpecId" FOREIGN KEY ("SourceSpecId") REFERENCES "OfferDeliverables" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE TABLE "PaymentObligations" (
+        "Id" uuid NOT NULL,
+        "CollaborationId" uuid NOT NULL,
+        "AgreementId" uuid NOT NULL,
+        "Kind" character varying(16) NOT NULL,
+        "PayerId" uuid NOT NULL,
+        "PayeeId" uuid NOT NULL,
+        "Amount" numeric(12,3) NOT NULL,
+        "Currency" character(3) NOT NULL DEFAULT 'TND',
+        "DueOn" date NOT NULL,
+        "Status" character varying(16) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "ReportedUtc" timestamp with time zone,
+        "ReportedByUserId" uuid,
+        "PaidUtc" timestamp with time zone,
+        "ConfirmedByUserId" uuid,
+        "Revision" integer NOT NULL,
+        CONSTRAINT "PK_PaymentObligations" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_PaymentObligations_Amount" CHECK ("Amount" > 0),
+        CONSTRAINT "CK_PaymentObligations_Parties" CHECK ("PayerId" <> "PayeeId"),
+        CONSTRAINT "FK_PaymentObligations_Agreements_AgreementId" FOREIGN KEY ("AgreementId") REFERENCES "Agreements" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PaymentObligations_AspNetUsers_ConfirmedByUserId" FOREIGN KEY ("ConfirmedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PaymentObligations_AspNetUsers_ReportedByUserId" FOREIGN KEY ("ReportedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PaymentObligations_Collaborations_CollaborationId" FOREIGN KEY ("CollaborationId") REFERENCES "Collaborations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_PaymentObligations_Workspaces_PayeeId" FOREIGN KEY ("PayeeId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PaymentObligations_Workspaces_PayerId" FOREIGN KEY ("PayerId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    INSERT INTO "OfferVersions" ("ProposalId", "AuthorId", "Message", "Fee", "Currency", "CreatedUtc")
+    SELECT p."Id", CASE WHEN p."OwnerMadeLatestOffer" THEN c."OwnerId" ELSE p."CreatorId" END, p."Pitch", p."Fee", p."Currency", p."CreatedUtc"
+    FROM "Proposals" p JOIN "Campaigns" c ON c."Id" = p."CampaignId"
+    WHERE NOT EXISTS (SELECT 1 FROM "OfferVersions" v WHERE v."ProposalId" = p."Id");
+
+    UPDATE "OfferVersions" v SET "VersionNo" = n.rn
+    FROM (SELECT "Id", row_number() OVER (PARTITION BY "ProposalId" ORDER BY "CreatedUtc", "Id") AS rn FROM "OfferVersions") n
+    WHERE n."Id" = v."Id";
+
+    UPDATE "OfferVersions" v SET "StartsOn" = v."CreatedUtc"::date, "EndsOn" = GREATEST(c."Deadline", v."CreatedUtc"::date),
+        "UsageRights" = 'Not specified (V1 offer)', "UsageDays" = 0, "DepositPct" = 0, "RevisionLimit" = 2
+    FROM "Proposals" p JOIN "Campaigns" c ON c."Id" = p."CampaignId"
+    WHERE p."Id" = v."ProposalId";
+
+    INSERT INTO "OfferDeliverables" ("OfferVersionId", "Position", "Type", "Platform", "Quantity", "DueOn", "Description")
+    SELECT v."Id", 1, 'Other', 'Other', 1, v."EndsOn", 'V1 scope: see the offer message' FROM "OfferVersions" v;
+
+    UPDATE "Proposals" p SET "VersionNo" = (SELECT max(v."VersionNo") FROM "OfferVersions" v WHERE v."ProposalId" = p."Id");
+
+    INSERT INTO "Collaborations" ("Id", "OwnerId", "CreatorId", "Status", "CreatedUtc", "Revision")
+    SELECT p."Id", c."OwnerId", p."CreatorId", CASE WHEN p."Stage" = 'Completed' THEN 'completed' ELSE 'in_progress' END, v."CreatedUtc", 0
+    FROM "Proposals" p JOIN "Campaigns" c ON c."Id" = p."CampaignId"
+    JOIN "OfferVersions" v ON v."ProposalId" = p."Id" AND v."VersionNo" = p."VersionNo"
+    WHERE p."Stage" IN ('Accepted', 'Submitted', 'Completed');
+
+    INSERT INTO "Agreements" ("Id", "CollaborationId", "ProposalId", "OfferVersionId", "RevisionNo", "AcceptedUtc", "AcceptedByWorkspaceId")
+    SELECT gen_random_uuid(), p."Id", p."Id", v."Id", 1, v."CreatedUtc", CASE WHEN p."OwnerMadeLatestOffer" THEN p."CreatorId" ELSE c."OwnerId" END
+    FROM "Proposals" p JOIN "Campaigns" c ON c."Id" = p."CampaignId"
+    JOIN "OfferVersions" v ON v."ProposalId" = p."Id" AND v."VersionNo" = p."VersionNo"
+    WHERE p."Stage" IN ('Accepted', 'Submitted', 'Completed');
+
+    INSERT INTO "Deliverables" ("Id", "CollaborationId", "AgreementId", "SourceSpecId", "Type", "Platform", "Quantity", "DueOn", "Description", "Status", "CreatedUtc", "Revision")
+    SELECT gen_random_uuid(), a."CollaborationId", a."Id", d."Id", d."Type", d."Platform", d."Quantity", d."DueOn", d."Description",
+        CASE p."Stage" WHEN 'Completed' THEN 'approved' WHEN 'Submitted' THEN 'submitted' ELSE 'pending' END, a."AcceptedUtc", 0
+    FROM "Agreements" a JOIN "OfferDeliverables" d ON d."OfferVersionId" = a."OfferVersionId" JOIN "Proposals" p ON p."Id" = a."ProposalId";
+
+    INSERT INTO "PaymentObligations" ("Id", "CollaborationId", "AgreementId", "Kind", "PayerId", "PayeeId", "Amount", "Currency", "DueOn", "Status", "CreatedUtc", "Revision")
+    SELECT gen_random_uuid(), a."CollaborationId", a."Id", 'balance', c."OwnerId", p."CreatorId", v."Fee", v."Currency", v."EndsOn",
+        CASE p."Transfer" WHEN 'Confirmed' THEN 'paid' WHEN 'Reported' THEN 'reported' ELSE 'pending' END, a."AcceptedUtc", 0
+    FROM "Agreements" a JOIN "Proposals" p ON p."Id" = a."ProposalId" JOIN "Campaigns" c ON c."Id" = p."CampaignId"
+    JOIN "OfferVersions" v ON v."Id" = a."OfferVersionId"
+    WHERE v."Fee" > 0;
+
+    UPDATE "Proposals" SET "Stage" = 'Accepted' WHERE "Stage" IN ('Submitted', 'Completed');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_OfferVersions_AuthorUserId" ON "OfferVersions" ("AuthorUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE UNIQUE INDEX "IX_OfferVersions_ProposalId_VersionNo" ON "OfferVersions" ("ProposalId", "VersionNo");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD CONSTRAINT "CK_OfferVersions_Dates" CHECK ("EndsOn" >= "StartsOn");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD CONSTRAINT "CK_OfferVersions_Deposit" CHECK ("DepositPct" BETWEEN 0 AND 100);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD CONSTRAINT "CK_OfferVersions_Fee" CHECK ("Fee" >= 0);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD CONSTRAINT "CK_OfferVersions_Revisions" CHECK ("RevisionLimit" >= 0);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_Agreements_AcceptedByUserId" ON "Agreements" ("AcceptedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_Agreements_AcceptedByWorkspaceId" ON "Agreements" ("AcceptedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE UNIQUE INDEX "IX_Agreements_CollaborationId_RevisionNo" ON "Agreements" ("CollaborationId", "RevisionNo");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE UNIQUE INDEX "IX_Agreements_OfferVersionId" ON "Agreements" ("OfferVersionId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE UNIQUE INDEX "IX_Agreements_ProposalId" ON "Agreements" ("ProposalId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_Collaborations_CreatorId_Status" ON "Collaborations" ("CreatorId", "Status");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_Collaborations_OwnerId_Status" ON "Collaborations" ("OwnerId", "Status");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_Deliverables_AgreementId" ON "Deliverables" ("AgreementId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_Deliverables_CollaborationId_DueOn" ON "Deliverables" ("CollaborationId", "DueOn");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_Deliverables_SourceSpecId" ON "Deliverables" ("SourceSpecId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE UNIQUE INDEX "IX_OfferDeliverables_OfferVersionId_Position" ON "OfferDeliverables" ("OfferVersionId", "Position");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE UNIQUE INDEX "IX_PaymentObligations_AgreementId_Kind" ON "PaymentObligations" ("AgreementId", "Kind");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_PaymentObligations_CollaborationId" ON "PaymentObligations" ("CollaborationId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_PaymentObligations_ConfirmedByUserId" ON "PaymentObligations" ("ConfirmedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_PaymentObligations_PayeeId_Status" ON "PaymentObligations" ("PayeeId", "Status");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_PaymentObligations_PayerId_Status" ON "PaymentObligations" ("PayerId", "Status");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE INDEX "IX_PaymentObligations_ReportedByUserId" ON "PaymentObligations" ("ReportedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "OfferVersions" ADD CONSTRAINT "FK_OfferVersions_AspNetUsers_AuthorUserId" FOREIGN KEY ("AuthorUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    ALTER TABLE "Proposals" DROP COLUMN "Transfer";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    CREATE OR REPLACE FUNCTION partnerly_append_only() RETURNS trigger LANGUAGE plpgsql AS $fn$
+    BEGIN
+        RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+    END
+    $fn$;
+    CREATE TRIGGER "TR_OfferVersions_AppendOnly" BEFORE UPDATE OR DELETE ON "OfferVersions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_OfferDeliverables_AppendOnly" BEFORE UPDATE OR DELETE ON "OfferDeliverables"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_Agreements_AppendOnly" BEFORE UPDATE OR DELETE ON "Agreements"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127155223_ProposalTermsAndAgreements') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261127155223_ProposalTermsAndAgreements', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE TABLE "PerformanceReports" (
+        "Id" uuid NOT NULL,
+        "DeliverableId" uuid NOT NULL,
+        "VersionNo" integer NOT NULL,
+        "Views" bigint,
+        "Reach" bigint,
+        "Likes" bigint,
+        "Comments" bigint,
+        "Saves" bigint,
+        "Clicks" bigint,
+        "MeasuredOn" date NOT NULL,
+        "ByUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_PerformanceReports" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_PerformanceReports_Clicks" CHECK ("Clicks" IS NULL OR "Clicks" >= 0),
+        CONSTRAINT "CK_PerformanceReports_Comments" CHECK ("Comments" IS NULL OR "Comments" >= 0),
+        CONSTRAINT "CK_PerformanceReports_Likes" CHECK ("Likes" IS NULL OR "Likes" >= 0),
+        CONSTRAINT "CK_PerformanceReports_Reach" CHECK ("Reach" IS NULL OR "Reach" >= 0),
+        CONSTRAINT "CK_PerformanceReports_Saves" CHECK ("Saves" IS NULL OR "Saves" >= 0),
+        CONSTRAINT "CK_PerformanceReports_Views" CHECK ("Views" IS NULL OR "Views" >= 0),
+        CONSTRAINT "FK_PerformanceReports_AspNetUsers_ByUserId" FOREIGN KEY ("ByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PerformanceReports_Deliverables_DeliverableId" FOREIGN KEY ("DeliverableId") REFERENCES "Deliverables" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE TABLE "Submissions" (
+        "Id" uuid NOT NULL,
+        "DeliverableId" uuid NOT NULL,
+        "VersionNo" integer NOT NULL,
+        "SubmittedByWorkspaceId" uuid NOT NULL,
+        "SubmittedByUserId" uuid,
+        "Link" character varying(1800),
+        "Note" character varying(2000) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_Submissions" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Submissions_Version" CHECK ("VersionNo" > 0),
+        CONSTRAINT "FK_Submissions_AspNetUsers_SubmittedByUserId" FOREIGN KEY ("SubmittedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Submissions_Deliverables_DeliverableId" FOREIGN KEY ("DeliverableId") REFERENCES "Deliverables" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_Submissions_Workspaces_SubmittedByWorkspaceId" FOREIGN KEY ("SubmittedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE TABLE "ContentReviews" (
+        "Id" uuid NOT NULL,
+        "SubmissionId" uuid NOT NULL,
+        "ReviewerWorkspaceId" uuid NOT NULL,
+        "ReviewerUserId" uuid,
+        "Decision" character varying(24) NOT NULL,
+        "Feedback" character varying(2000),
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_ContentReviews" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_ContentReviews_Feedback" CHECK ("Decision" <> 'changes_requested' OR length(trim(coalesce("Feedback", ''))) > 0),
+        CONSTRAINT "FK_ContentReviews_AspNetUsers_ReviewerUserId" FOREIGN KEY ("ReviewerUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ContentReviews_Submissions_SubmissionId" FOREIGN KEY ("SubmissionId") REFERENCES "Submissions" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_ContentReviews_Workspaces_ReviewerWorkspaceId" FOREIGN KEY ("ReviewerWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE TABLE "Publications" (
+        "Id" uuid NOT NULL,
+        "DeliverableId" uuid NOT NULL,
+        "SubmissionId" uuid NOT NULL,
+        "Url" character varying(1800) NOT NULL,
+        "PublishedOn" date NOT NULL,
+        "ByUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_Publications" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_Publications_AspNetUsers_ByUserId" FOREIGN KEY ("ByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Publications_Deliverables_DeliverableId" FOREIGN KEY ("DeliverableId") REFERENCES "Deliverables" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_Publications_Submissions_SubmissionId" FOREIGN KEY ("SubmissionId") REFERENCES "Submissions" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE INDEX "IX_ContentReviews_ReviewerUserId" ON "ContentReviews" ("ReviewerUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE INDEX "IX_ContentReviews_ReviewerWorkspaceId" ON "ContentReviews" ("ReviewerWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE UNIQUE INDEX "IX_ContentReviews_SubmissionId" ON "ContentReviews" ("SubmissionId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE INDEX "IX_PerformanceReports_ByUserId" ON "PerformanceReports" ("ByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE UNIQUE INDEX "IX_PerformanceReports_DeliverableId_VersionNo" ON "PerformanceReports" ("DeliverableId", "VersionNo");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE INDEX "IX_Publications_ByUserId" ON "Publications" ("ByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE INDEX "IX_Publications_DeliverableId_CreatedUtc" ON "Publications" ("DeliverableId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE INDEX "IX_Publications_SubmissionId" ON "Publications" ("SubmissionId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE UNIQUE INDEX "IX_Submissions_DeliverableId_VersionNo" ON "Submissions" ("DeliverableId", "VersionNo");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE INDEX "IX_Submissions_SubmittedByUserId" ON "Submissions" ("SubmittedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE INDEX "IX_Submissions_SubmittedByWorkspaceId" ON "Submissions" ("SubmittedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    INSERT INTO "Submissions" ("Id", "DeliverableId", "VersionNo", "SubmittedByWorkspaceId", "Link", "Note", "CreatedUtc")
+    SELECT gen_random_uuid(), d."Id", 1, p."CreatorId", left(p."Delivery", 1800), 'Submitted in V1', d."CreatedUtc"
+    FROM "Proposals" p JOIN "Deliverables" d ON d."CollaborationId" = p."Id"
+    WHERE p."Delivery" IS NOT NULL;
+
+    INSERT INTO "ContentReviews" ("Id", "SubmissionId", "ReviewerWorkspaceId", "Decision", "Feedback", "CreatedUtc")
+    SELECT gen_random_uuid(), s."Id", c."OwnerId",
+        CASE WHEN d."Status" = 'approved' THEN 'approved' ELSE 'changes_requested' END,
+        CASE WHEN d."Status" = 'approved' THEN NULL ELSE 'Changes requested in V1' END, s."CreatedUtc"
+    FROM "Submissions" s JOIN "Deliverables" d ON d."Id" = s."DeliverableId" JOIN "Collaborations" c ON c."Id" = d."CollaborationId"
+    WHERE d."Status" IN ('approved', 'pending');
+
+    UPDATE "Deliverables" d SET "Status" = 'changes_requested'
+    WHERE d."Status" = 'pending' AND EXISTS (SELECT 1 FROM "Submissions" s WHERE s."DeliverableId" = d."Id");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    ALTER TABLE "Proposals" DROP COLUMN "Delivery";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    CREATE TRIGGER "TR_Submissions_AppendOnly" BEFORE UPDATE OR DELETE ON "Submissions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_ContentReviews_AppendOnly" BEFORE UPDATE OR DELETE ON "ContentReviews"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_Publications_AppendOnly" BEFORE UPDATE OR DELETE ON "Publications"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_PerformanceReports_AppendOnly" BEFORE UPDATE OR DELETE ON "PerformanceReports"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127161213_DeliverableContentReview') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261127161213_DeliverableContentReview', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE TABLE "Files" (
+        "Id" uuid NOT NULL,
+        "OwnerWorkspaceId" uuid NOT NULL,
+        "UploadedByUserId" uuid,
+        "StorageKey" character varying(32) NOT NULL,
+        "FileName" character varying(200) NOT NULL,
+        "Kind" character varying(16) NOT NULL,
+        "ContentType" character varying(64) NOT NULL,
+        "SizeBytes" bigint NOT NULL,
+        "Sha256" character(64) NOT NULL,
+        "ScanStatus" character varying(16) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_Files" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Files_Size" CHECK ("SizeBytes" > 0),
+        CONSTRAINT "FK_Files_AspNetUsers_UploadedByUserId" FOREIGN KEY ("UploadedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Files_Workspaces_OwnerWorkspaceId" FOREIGN KEY ("OwnerWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE TABLE "CollaborationFiles" (
+        "CollaborationId" uuid NOT NULL,
+        "FileId" uuid NOT NULL,
+        "SharedByWorkspaceId" uuid NOT NULL,
+        "SharedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_CollaborationFiles" PRIMARY KEY ("CollaborationId", "FileId"),
+        CONSTRAINT "FK_CollaborationFiles_Collaborations_CollaborationId" FOREIGN KEY ("CollaborationId") REFERENCES "Collaborations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_CollaborationFiles_Files_FileId" FOREIGN KEY ("FileId") REFERENCES "Files" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_CollaborationFiles_Workspaces_SharedByWorkspaceId" FOREIGN KEY ("SharedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE TABLE "SubmissionFiles" (
+        "SubmissionId" uuid NOT NULL,
+        "FileId" uuid NOT NULL,
+        CONSTRAINT "PK_SubmissionFiles" PRIMARY KEY ("SubmissionId", "FileId"),
+        CONSTRAINT "FK_SubmissionFiles_Files_FileId" FOREIGN KEY ("FileId") REFERENCES "Files" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_SubmissionFiles_Submissions_SubmissionId" FOREIGN KEY ("SubmissionId") REFERENCES "Submissions" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE INDEX "IX_CollaborationFiles_FileId" ON "CollaborationFiles" ("FileId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE INDEX "IX_CollaborationFiles_SharedByWorkspaceId" ON "CollaborationFiles" ("SharedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE INDEX "IX_Files_OwnerWorkspaceId" ON "Files" ("OwnerWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE UNIQUE INDEX "IX_Files_StorageKey" ON "Files" ("StorageKey");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE INDEX "IX_Files_UploadedByUserId" ON "Files" ("UploadedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE INDEX "IX_SubmissionFiles_FileId" ON "SubmissionFiles" ("FileId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    CREATE TRIGGER "TR_Files_AppendOnly" BEFORE UPDATE OR DELETE ON "Files"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_CollaborationFiles_AppendOnly" BEFORE UPDATE OR DELETE ON "CollaborationFiles"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_SubmissionFiles_AppendOnly" BEFORE UPDATE OR DELETE ON "SubmissionFiles"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127162333_CollaborationFiles') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261127162333_CollaborationFiles', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    ALTER TABLE "Reviews" ALTER COLUMN "Comment" TYPE character varying(800);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    ALTER TABLE "Reviews" ADD "ByUserId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    ALTER TABLE "Reviews" ADD "CreatedUtc" timestamp with time zone NOT NULL DEFAULT TIMESTAMPTZ '-infinity';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE TABLE "CancellationRequests" (
+        "Id" uuid NOT NULL,
+        "CollaborationId" uuid NOT NULL,
+        "RequestedByWorkspaceId" uuid NOT NULL,
+        "RequestedByUserId" uuid,
+        "Reason" character varying(1000) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_CancellationRequests" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_CancellationRequests_AspNetUsers_RequestedByUserId" FOREIGN KEY ("RequestedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_CancellationRequests_Collaborations_CollaborationId" FOREIGN KEY ("CollaborationId") REFERENCES "Collaborations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_CancellationRequests_Workspaces_RequestedByWorkspaceId" FOREIGN KEY ("RequestedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE TABLE "CompletionDecisions" (
+        "CollaborationId" uuid NOT NULL,
+        "PartyWorkspaceId" uuid NOT NULL,
+        "UserId" uuid,
+        "ConfirmedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_CompletionDecisions" PRIMARY KEY ("CollaborationId", "PartyWorkspaceId"),
+        CONSTRAINT "FK_CompletionDecisions_AspNetUsers_UserId" FOREIGN KEY ("UserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_CompletionDecisions_Collaborations_CollaborationId" FOREIGN KEY ("CollaborationId") REFERENCES "Collaborations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_CompletionDecisions_Workspaces_PartyWorkspaceId" FOREIGN KEY ("PartyWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE TABLE "CancellationDecisions" (
+        "RequestId" uuid NOT NULL,
+        "Answer" character varying(16) NOT NULL,
+        "DecidedByWorkspaceId" uuid NOT NULL,
+        "DecidedByUserId" uuid,
+        "DecidedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_CancellationDecisions" PRIMARY KEY ("RequestId"),
+        CONSTRAINT "FK_CancellationDecisions_AspNetUsers_DecidedByUserId" FOREIGN KEY ("DecidedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_CancellationDecisions_CancellationRequests_RequestId" FOREIGN KEY ("RequestId") REFERENCES "CancellationRequests" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_CancellationDecisions_Workspaces_DecidedByWorkspaceId" FOREIGN KEY ("DecidedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE INDEX "IX_Reviews_ByUserId" ON "Reviews" ("ByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    UPDATE "Reviews" r SET "CreatedUtc" = COALESCE(
+        (SELECT c."CompletedUtc" FROM "Collaborations" c WHERE c."Id" = r."ProposalId"),
+        (SELECT p."CreatedUtc" FROM "Proposals" p WHERE p."Id" = r."ProposalId"));
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    ALTER TABLE "Reviews" ADD CONSTRAINT "CK_Reviews_NoSelfReview" CHECK ("AuthorId" <> "SubjectId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    ALTER TABLE "Reviews" ADD CONSTRAINT "CK_Reviews_Stars" CHECK ("Stars" BETWEEN 1 AND 5);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE INDEX "IX_CancellationDecisions_DecidedByUserId" ON "CancellationDecisions" ("DecidedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE INDEX "IX_CancellationDecisions_DecidedByWorkspaceId" ON "CancellationDecisions" ("DecidedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE INDEX "IX_CancellationRequests_CollaborationId_CreatedUtc" ON "CancellationRequests" ("CollaborationId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE INDEX "IX_CancellationRequests_RequestedByUserId" ON "CancellationRequests" ("RequestedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE INDEX "IX_CancellationRequests_RequestedByWorkspaceId" ON "CancellationRequests" ("RequestedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE INDEX "IX_CompletionDecisions_PartyWorkspaceId" ON "CompletionDecisions" ("PartyWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE INDEX "IX_CompletionDecisions_UserId" ON "CompletionDecisions" ("UserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    ALTER TABLE "Reviews" ADD CONSTRAINT "FK_Reviews_AspNetUsers_ByUserId" FOREIGN KEY ("ByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    CREATE TRIGGER "TR_CompletionDecisions_AppendOnly" BEFORE UPDATE OR DELETE ON "CompletionDecisions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_CancellationRequests_AppendOnly" BEFORE UPDATE OR DELETE ON "CancellationRequests"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_CancellationDecisions_AppendOnly" BEFORE UPDATE OR DELETE ON "CancellationDecisions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_Reviews_AppendOnly" BEFORE UPDATE OR DELETE ON "Reviews"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127163309_CompletionAndCancellation') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261127163309_CompletionAndCancellation', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE TABLE "PaymentDisputes" (
+        "Id" uuid NOT NULL,
+        "ObligationId" uuid NOT NULL,
+        "OpenedByWorkspaceId" uuid NOT NULL,
+        "OpenedByUserId" uuid,
+        "Reason" character varying(1000) NOT NULL,
+        "OpenedFrom" character varying(16) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_PaymentDisputes" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_PaymentDisputes_AspNetUsers_OpenedByUserId" FOREIGN KEY ("OpenedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PaymentDisputes_PaymentObligations_ObligationId" FOREIGN KEY ("ObligationId") REFERENCES "PaymentObligations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_PaymentDisputes_Workspaces_OpenedByWorkspaceId" FOREIGN KEY ("OpenedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE TABLE "PaymentReports" (
+        "Id" uuid NOT NULL,
+        "ObligationId" uuid NOT NULL,
+        "Method" character varying(16) NOT NULL,
+        "Reference" character varying(120) NOT NULL,
+        "TransferredOn" date NOT NULL,
+        "Note" character varying(500),
+        "ProofFileId" uuid,
+        "ReportedByWorkspaceId" uuid NOT NULL,
+        "ReportedByUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_PaymentReports" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_PaymentReports_AspNetUsers_ReportedByUserId" FOREIGN KEY ("ReportedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PaymentReports_Files_ProofFileId" FOREIGN KEY ("ProofFileId") REFERENCES "Files" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PaymentReports_PaymentObligations_ObligationId" FOREIGN KEY ("ObligationId") REFERENCES "PaymentObligations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_PaymentReports_Workspaces_ReportedByWorkspaceId" FOREIGN KEY ("ReportedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE TABLE "PaymentDisputeResolutions" (
+        "DisputeId" uuid NOT NULL,
+        "Outcome" character varying(16) NOT NULL,
+        "Note" character varying(1000),
+        "ResolvedByWorkspaceId" uuid NOT NULL,
+        "ResolvedByUserId" uuid,
+        "ResolvedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_PaymentDisputeResolutions" PRIMARY KEY ("DisputeId"),
+        CONSTRAINT "FK_PaymentDisputeResolutions_AspNetUsers_ResolvedByUserId" FOREIGN KEY ("ResolvedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PaymentDisputeResolutions_PaymentDisputes_DisputeId" FOREIGN KEY ("DisputeId") REFERENCES "PaymentDisputes" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_PaymentDisputeResolutions_Workspaces_ResolvedByWorkspaceId" FOREIGN KEY ("ResolvedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE TABLE "PaymentReportDecisions" (
+        "ReportId" uuid NOT NULL,
+        "Decision" character varying(16) NOT NULL,
+        "Reason" character varying(1000),
+        "DecidedByWorkspaceId" uuid NOT NULL,
+        "DecidedByUserId" uuid,
+        "DecidedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_PaymentReportDecisions" PRIMARY KEY ("ReportId"),
+        CONSTRAINT "CK_PaymentReportDecisions_Reason" CHECK ("Decision" = 'confirmed' OR ("Reason" IS NOT NULL AND length(trim("Reason")) > 0)),
+        CONSTRAINT "FK_PaymentReportDecisions_AspNetUsers_DecidedByUserId" FOREIGN KEY ("DecidedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PaymentReportDecisions_PaymentReports_ReportId" FOREIGN KEY ("ReportId") REFERENCES "PaymentReports" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_PaymentReportDecisions_Workspaces_DecidedByWorkspaceId" FOREIGN KEY ("DecidedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentDisputeResolutions_ResolvedByUserId" ON "PaymentDisputeResolutions" ("ResolvedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentDisputeResolutions_ResolvedByWorkspaceId" ON "PaymentDisputeResolutions" ("ResolvedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentDisputes_ObligationId_CreatedUtc" ON "PaymentDisputes" ("ObligationId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentDisputes_OpenedByUserId" ON "PaymentDisputes" ("OpenedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentDisputes_OpenedByWorkspaceId" ON "PaymentDisputes" ("OpenedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentReportDecisions_DecidedByUserId" ON "PaymentReportDecisions" ("DecidedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentReportDecisions_DecidedByWorkspaceId" ON "PaymentReportDecisions" ("DecidedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentReports_ObligationId_CreatedUtc" ON "PaymentReports" ("ObligationId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentReports_ProofFileId" ON "PaymentReports" ("ProofFileId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentReports_ReportedByUserId" ON "PaymentReports" ("ReportedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE INDEX "IX_PaymentReports_ReportedByWorkspaceId" ON "PaymentReports" ("ReportedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    INSERT INTO "PaymentReports" ("Id","ObligationId","Method","Reference","TransferredOn","Note","ProofFileId","ReportedByWorkspaceId","ReportedByUserId","CreatedUtc")
+    SELECT gen_random_uuid(), o."Id", 'other', 'Recorded before payment reports',
+           COALESCE(o."ReportedUtc", o."PaidUtc", o."CreatedUtc")::date, 'Migrated from the earlier report/confirm step.', NULL,
+           o."PayerId", o."ReportedByUserId", COALESCE(o."ReportedUtc", o."PaidUtc", o."CreatedUtc")
+    FROM "PaymentObligations" o WHERE o."Status" IN ('reported','paid');
+    INSERT INTO "PaymentReportDecisions" ("ReportId","Decision","Reason","DecidedByWorkspaceId","DecidedByUserId","DecidedUtc")
+    SELECT r."Id", 'confirmed', NULL, o."PayeeId", o."ConfirmedByUserId", COALESCE(o."PaidUtc", r."CreatedUtc")
+    FROM "PaymentReports" r JOIN "PaymentObligations" o ON o."Id" = r."ObligationId" WHERE o."Status" = 'paid';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    CREATE TRIGGER "TR_PaymentReports_AppendOnly" BEFORE UPDATE OR DELETE ON "PaymentReports"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_PaymentReportDecisions_AppendOnly" BEFORE UPDATE OR DELETE ON "PaymentReportDecisions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_PaymentDisputes_AppendOnly" BEFORE UPDATE OR DELETE ON "PaymentDisputes"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_PaymentDisputeResolutions_AppendOnly" BEFORE UPDATE OR DELETE ON "PaymentDisputeResolutions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    ALTER TABLE "PaymentObligations" DROP CONSTRAINT "FK_PaymentObligations_AspNetUsers_ConfirmedByUserId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    ALTER TABLE "PaymentObligations" DROP CONSTRAINT "FK_PaymentObligations_AspNetUsers_ReportedByUserId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    DROP INDEX "IX_PaymentObligations_ConfirmedByUserId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    DROP INDEX "IX_PaymentObligations_ReportedByUserId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    ALTER TABLE "PaymentObligations" DROP COLUMN "ConfirmedByUserId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    ALTER TABLE "PaymentObligations" DROP COLUMN "PaidUtc";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    ALTER TABLE "PaymentObligations" DROP COLUMN "ReportedByUserId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    ALTER TABLE "PaymentObligations" DROP COLUMN "ReportedUtc";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261127172838_PaymentReports') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261127172838_PaymentReports', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    ALTER TABLE "Meetings" DROP CONSTRAINT "FK_Meetings_Proposals_ProposalId";
+    ALTER TABLE "Meetings" RENAME CONSTRAINT "PK_Meetings" TO "PK_LegacyMeetings";
+    ALTER INDEX "IX_Meetings_ProposalId" RENAME TO "IX_LegacyMeetings_ProposalId";
+    ALTER TABLE "Meetings" RENAME TO "LegacyMeetings";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE TABLE "Meetings" (
+        "Id" uuid NOT NULL,
+        "CollaborationId" uuid NOT NULL,
+        "OrganizerWorkspaceId" uuid NOT NULL,
+        "OrganizerUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "VersionNo" integer NOT NULL,
+        "Title" character varying(120) NOT NULL,
+        "StartsUtc" timestamp with time zone NOT NULL,
+        "EndsUtc" timestamp with time zone NOT NULL,
+        "TimeZone" character varying(40) NOT NULL,
+        "Status" character varying(16) NOT NULL,
+        "CancelledUtc" timestamp with time zone,
+        "CancelledByWorkspaceId" uuid,
+        "CancelReason" character varying(500),
+        "Revision" integer NOT NULL,
+        CONSTRAINT "PK_Meetings" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Meetings_Times" CHECK ("EndsUtc" > "StartsUtc"),
+        CONSTRAINT "FK_Meetings_AspNetUsers_OrganizerUserId" FOREIGN KEY ("OrganizerUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Meetings_Collaborations_CollaborationId" FOREIGN KEY ("CollaborationId") REFERENCES "Collaborations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_Meetings_Workspaces_CancelledByWorkspaceId" FOREIGN KEY ("CancelledByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Meetings_Workspaces_OrganizerWorkspaceId" FOREIGN KEY ("OrganizerWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE TABLE "MeetingVersions" (
+        "MeetingId" uuid NOT NULL,
+        "VersionNo" integer NOT NULL,
+        "Title" character varying(120) NOT NULL,
+        "StartsUtc" timestamp with time zone NOT NULL,
+        "DurationMinutes" integer NOT NULL,
+        "TimeZone" character varying(40) NOT NULL,
+        "Link" character varying(1800),
+        "Agenda" character varying(2000),
+        "AuthorWorkspaceId" uuid NOT NULL,
+        "AuthorUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_MeetingVersions" PRIMARY KEY ("MeetingId", "VersionNo"),
+        CONSTRAINT "CK_MeetingVersions_Duration" CHECK ("DurationMinutes" > 0),
+        CONSTRAINT "FK_MeetingVersions_AspNetUsers_AuthorUserId" FOREIGN KEY ("AuthorUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_MeetingVersions_Meetings_MeetingId" FOREIGN KEY ("MeetingId") REFERENCES "Meetings" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_MeetingVersions_Workspaces_AuthorWorkspaceId" FOREIGN KEY ("AuthorWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE TABLE "MeetingRsvps" (
+        "MeetingId" uuid NOT NULL,
+        "VersionNo" integer NOT NULL,
+        "WorkspaceId" uuid NOT NULL,
+        "Response" character varying(16) NOT NULL,
+        "UserId" uuid,
+        "RespondedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_MeetingRsvps" PRIMARY KEY ("MeetingId", "VersionNo", "WorkspaceId"),
+        CONSTRAINT "FK_MeetingRsvps_AspNetUsers_UserId" FOREIGN KEY ("UserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_MeetingRsvps_MeetingVersions_MeetingId_VersionNo" FOREIGN KEY ("MeetingId", "VersionNo") REFERENCES "MeetingVersions" ("MeetingId", "VersionNo") ON DELETE CASCADE,
+        CONSTRAINT "FK_MeetingRsvps_Workspaces_WorkspaceId" FOREIGN KEY ("WorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE INDEX "IX_Meetings_CancelledByWorkspaceId" ON "Meetings" ("CancelledByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE INDEX "IX_Meetings_CollaborationId_StartsUtc" ON "Meetings" ("CollaborationId", "StartsUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE INDEX "IX_Meetings_OrganizerUserId" ON "Meetings" ("OrganizerUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE INDEX "IX_MeetingRsvps_UserId" ON "MeetingRsvps" ("UserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE INDEX "IX_MeetingRsvps_WorkspaceId" ON "MeetingRsvps" ("WorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE INDEX "IX_MeetingVersions_AuthorUserId" ON "MeetingVersions" ("AuthorUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE INDEX "IX_MeetingVersions_AuthorWorkspaceId" ON "MeetingVersions" ("AuthorWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE INDEX "IX_Meetings_OrganizerWorkspaceId" ON "Meetings" ("OrganizerWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    CREATE TEMP TABLE meeting_map AS
+    SELECT l."Id" AS legacy, gen_random_uuid() AS id, l."ProposalId" AS collaboration, left(l."Subject", 120) AS title, l."StartsUtc" AS starts, c."OwnerId" AS owner
+    FROM "LegacyMeetings" l JOIN "Collaborations" c ON c."Id" = l."ProposalId";
+    INSERT INTO "Meetings" ("Id","CollaborationId","OrganizerWorkspaceId","OrganizerUserId","CreatedUtc","VersionNo","Title","StartsUtc","EndsUtc","TimeZone","Status","Revision")
+    SELECT id, collaboration, owner, NULL, LEAST(now(), starts), 1, title, starts, starts + interval '30 minutes', 'Africa/Tunis', 'scheduled', 0 FROM meeting_map;
+    INSERT INTO "MeetingVersions" ("MeetingId","VersionNo","Title","StartsUtc","DurationMinutes","TimeZone","Link","Agenda","AuthorWorkspaceId","AuthorUserId","CreatedUtc")
+    SELECT id, 1, title, starts, 30, 'Africa/Tunis', NULL, NULL, owner, NULL, LEAST(now(), starts) FROM meeting_map;
+    DELETE FROM "LegacyMeetings" WHERE "Id" IN (SELECT legacy FROM meeting_map);
+    DROP TABLE meeting_map;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM "LegacyMeetings") THEN DROP TABLE "LegacyMeetings"; END IF;
+    END $$;
+    CREATE TRIGGER "TR_MeetingVersions_AppendOnly" BEFORE UPDATE OR DELETE ON "MeetingVersions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_MeetingRsvps_AppendOnly" BEFORE UPDATE OR DELETE ON "MeetingRsvps"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128104955_VersionedMeetings') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261128104955_VersionedMeetings', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128110420_NotificationKindsAndReads') THEN
+    ALTER TABLE "Notifications" ADD "Kind" character varying(40) NOT NULL DEFAULT 'legacy';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128110420_NotificationKindsAndReads') THEN
+    CREATE TABLE "NotificationReads" (
+        "NotificationId" bigint NOT NULL,
+        "UserId" uuid NOT NULL,
+        "ReadUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_NotificationReads" PRIMARY KEY ("NotificationId", "UserId"),
+        CONSTRAINT "FK_NotificationReads_AspNetUsers_UserId" FOREIGN KEY ("UserId") REFERENCES "AspNetUsers" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_NotificationReads_Notifications_NotificationId" FOREIGN KEY ("NotificationId") REFERENCES "Notifications" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128110420_NotificationKindsAndReads') THEN
+    CREATE INDEX "IX_NotificationReads_UserId" ON "NotificationReads" ("UserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128110420_NotificationKindsAndReads') THEN
+    INSERT INTO "NotificationReads" ("NotificationId","UserId","ReadUtc")
+    SELECT n."Id", m."UserId", now() FROM "Notifications" n
+    JOIN "Memberships" m ON m."WorkspaceId" = n."RecipientId" AND m."Status" = 'active'
+    WHERE n."IsRead" ON CONFLICT DO NOTHING;
+    UPDATE "Notifications" SET "Text" = left("Text", 299) || '…' WHERE length("Text") > 300;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128110420_NotificationKindsAndReads') THEN
+    ALTER TABLE "Notifications" ALTER COLUMN "Text" TYPE character varying(300);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128110420_NotificationKindsAndReads') THEN
+    ALTER TABLE "Notifications" DROP COLUMN "IsRead";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128110420_NotificationKindsAndReads') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261128110420_NotificationKindsAndReads', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    ALTER TABLE "Workspaces" ADD "AvatarFileId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    ALTER TABLE "Workspaces" ADD "ContactEmail" character varying(254);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    ALTER TABLE "Workspaces" ADD "CoverFileId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    ALTER TABLE "Workspaces" ADD "ShowRates" boolean NOT NULL DEFAULT TRUE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE TABLE "PortfolioItems" (
+        "Id" uuid NOT NULL,
+        "WorkspaceId" uuid NOT NULL,
+        "Title" character varying(100) NOT NULL,
+        "Description" character varying(500),
+        "FileId" uuid,
+        "ExternalUrl" character varying(1800),
+        "SortOrder" integer NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_PortfolioItems" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_PortfolioItems_Files_FileId" FOREIGN KEY ("FileId") REFERENCES "Files" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_PortfolioItems_Workspaces_WorkspaceId" FOREIGN KEY ("WorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE TABLE "RateCardItems" (
+        "Id" uuid NOT NULL,
+        "WorkspaceId" uuid NOT NULL,
+        "Service" character varying(80) NOT NULL,
+        "Amount" numeric(12,3) NOT NULL,
+        "Currency" character(3) NOT NULL DEFAULT 'TND',
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_RateCardItems" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_RateCardItems_Amount" CHECK ("Amount" > 0),
+        CONSTRAINT "FK_RateCardItems_Workspaces_WorkspaceId" FOREIGN KEY ("WorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE TABLE "SavedProfiles" (
+        "WorkspaceId" uuid NOT NULL,
+        "SavedWorkspaceId" uuid NOT NULL,
+        "SavedByUserId" uuid NOT NULL,
+        "SavedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_SavedProfiles" PRIMARY KEY ("WorkspaceId", "SavedWorkspaceId"),
+        CONSTRAINT "CK_SavedProfiles_NotSelf" CHECK ("WorkspaceId" <> "SavedWorkspaceId"),
+        CONSTRAINT "FK_SavedProfiles_AspNetUsers_SavedByUserId" FOREIGN KEY ("SavedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_SavedProfiles_Workspaces_SavedWorkspaceId" FOREIGN KEY ("SavedWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_SavedProfiles_Workspaces_WorkspaceId" FOREIGN KEY ("WorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE TABLE "SocialAccounts" (
+        "Id" uuid NOT NULL,
+        "WorkspaceId" uuid NOT NULL,
+        "Platform" character varying(20) NOT NULL,
+        "Handle" character varying(60) NOT NULL,
+        "Url" character varying(1800) NOT NULL,
+        "Followers" bigint,
+        "MeasuredOn" date,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_SocialAccounts" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_SocialAccounts_Followers" CHECK ("Followers" IS NULL OR "Followers" >= 0),
+        CONSTRAINT "FK_SocialAccounts_Workspaces_WorkspaceId" FOREIGN KEY ("WorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE TABLE "UserPreferences" (
+        "UserId" uuid NOT NULL,
+        "EmailProposals" boolean NOT NULL,
+        "EmailContent" boolean NOT NULL,
+        "EmailPayments" boolean NOT NULL,
+        "EmailMeetings" boolean NOT NULL,
+        "EmailMessages" boolean NOT NULL,
+        "UpdatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_UserPreferences" PRIMARY KEY ("UserId"),
+        CONSTRAINT "FK_UserPreferences_AspNetUsers_UserId" FOREIGN KEY ("UserId") REFERENCES "AspNetUsers" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE TABLE "WorkspaceCategories" (
+        "WorkspaceId" uuid NOT NULL,
+        "Category" character varying(40) NOT NULL,
+        CONSTRAINT "PK_WorkspaceCategories" PRIMARY KEY ("WorkspaceId", "Category"),
+        CONSTRAINT "FK_WorkspaceCategories_Workspaces_WorkspaceId" FOREIGN KEY ("WorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE TABLE "WorkspaceLanguages" (
+        "WorkspaceId" uuid NOT NULL,
+        "Code" character varying(8) NOT NULL,
+        CONSTRAINT "PK_WorkspaceLanguages" PRIMARY KEY ("WorkspaceId", "Code"),
+        CONSTRAINT "FK_WorkspaceLanguages_Workspaces_WorkspaceId" FOREIGN KEY ("WorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE INDEX "IX_Workspaces_AvatarFileId" ON "Workspaces" ("AvatarFileId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE INDEX "IX_Workspaces_CoverFileId" ON "Workspaces" ("CoverFileId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE INDEX "IX_PortfolioItems_FileId" ON "PortfolioItems" ("FileId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE INDEX "IX_PortfolioItems_WorkspaceId_SortOrder" ON "PortfolioItems" ("WorkspaceId", "SortOrder");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE INDEX "IX_RateCardItems_WorkspaceId" ON "RateCardItems" ("WorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE INDEX "IX_SavedProfiles_SavedByUserId" ON "SavedProfiles" ("SavedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE INDEX "IX_SavedProfiles_SavedWorkspaceId" ON "SavedProfiles" ("SavedWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE UNIQUE INDEX "IX_SocialAccounts_WorkspaceId_Platform_Handle" ON "SocialAccounts" ("WorkspaceId", "Platform", "Handle");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    CREATE INDEX "IX_WorkspaceCategories_Category" ON "WorkspaceCategories" ("Category");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    ALTER TABLE "Workspaces" ADD CONSTRAINT "FK_Workspaces_Files_AvatarFileId" FOREIGN KEY ("AvatarFileId") REFERENCES "Files" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    ALTER TABLE "Workspaces" ADD CONSTRAINT "FK_Workspaces_Files_CoverFileId" FOREIGN KEY ("CoverFileId") REFERENCES "Files" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261128112104_ProfilesAndRelationships') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261128112104_ProfilesAndRelationships', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE TABLE "ClientAssignments" (
+        "MembershipId" uuid NOT NULL,
+        "MandateId" uuid NOT NULL,
+        "AgencyId" uuid NOT NULL,
+        "AssignedByUserId" uuid,
+        "Active" boolean NOT NULL,
+        "AssignedUtc" timestamp with time zone NOT NULL,
+        "RemovedUtc" timestamp with time zone,
+        CONSTRAINT "PK_ClientAssignments" PRIMARY KEY ("MembershipId", "MandateId"),
+        CONSTRAINT "FK_ClientAssignments_AspNetUsers_AssignedByUserId" FOREIGN KEY ("AssignedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ClientAssignments_Memberships_MembershipId" FOREIGN KEY ("MembershipId") REFERENCES "Memberships" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_ClientAssignments_Workspaces_AgencyId" FOREIGN KEY ("AgencyId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE TABLE "MandateDecisions" (
+        "VersionId" uuid NOT NULL,
+        "Answer" character varying(16) NOT NULL,
+        "DecidedByWorkspaceId" uuid NOT NULL,
+        "DecidedByUserId" uuid,
+        "DecidedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_MandateDecisions" PRIMARY KEY ("VersionId"),
+        CONSTRAINT "FK_MandateDecisions_AspNetUsers_DecidedByUserId" FOREIGN KEY ("DecidedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_MandateDecisions_Workspaces_DecidedByWorkspaceId" FOREIGN KEY ("DecidedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE TABLE "MandatePermissions" (
+        "VersionId" uuid NOT NULL,
+        "PermissionCode" character varying(64) NOT NULL,
+        CONSTRAINT "PK_MandatePermissions" PRIMARY KEY ("VersionId", "PermissionCode"),
+        CONSTRAINT "FK_MandatePermissions_Permissions_PermissionCode" FOREIGN KEY ("PermissionCode") REFERENCES "Permissions" ("Code") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE TABLE "Mandates" (
+        "Id" uuid NOT NULL,
+        "AgencyId" uuid NOT NULL,
+        "ClientId" uuid NOT NULL,
+        "ClientType" character varying(16) NOT NULL,
+        "Status" character varying(16) NOT NULL,
+        "ActiveVersionId" uuid,
+        "CreatedByUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "RevokedUtc" timestamp with time zone,
+        "RevokedByUserId" uuid,
+        "Revision" integer NOT NULL,
+        CONSTRAINT "PK_Mandates" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Mandates_NotSelf" CHECK ("AgencyId" <> "ClientId"),
+        CONSTRAINT "FK_Mandates_AspNetUsers_CreatedByUserId" FOREIGN KEY ("CreatedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Mandates_AspNetUsers_RevokedByUserId" FOREIGN KEY ("RevokedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Mandates_Workspaces_AgencyId" FOREIGN KEY ("AgencyId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Mandates_Workspaces_ClientId" FOREIGN KEY ("ClientId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE TABLE "MandateVersions" (
+        "Id" uuid NOT NULL,
+        "MandateId" uuid NOT NULL,
+        "VersionNo" integer NOT NULL,
+        "RequiresApproval" boolean NOT NULL,
+        "CommissionPct" numeric(5,2),
+        "ServiceFee" numeric(12,3),
+        "Currency" character(3) NOT NULL DEFAULT 'TND',
+        "StartsUtc" timestamp with time zone NOT NULL,
+        "EndsUtc" timestamp with time zone,
+        "Note" character varying(500),
+        "ProposedByUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_MandateVersions" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_MandateVersions_Commission" CHECK ("CommissionPct" IS NULL OR ("CommissionPct" >= 0 AND "CommissionPct" <= 100)),
+        CONSTRAINT "CK_MandateVersions_Dates" CHECK ("EndsUtc" IS NULL OR "EndsUtc" > "StartsUtc"),
+        CONSTRAINT "CK_MandateVersions_Fee" CHECK ("ServiceFee" IS NULL OR "ServiceFee" >= 0),
+        CONSTRAINT "FK_MandateVersions_AspNetUsers_ProposedByUserId" FOREIGN KEY ("ProposedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_MandateVersions_Mandates_MandateId" FOREIGN KEY ("MandateId") REFERENCES "Mandates" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_ClientAssignments_AgencyId" ON "ClientAssignments" ("AgencyId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_ClientAssignments_AssignedByUserId" ON "ClientAssignments" ("AssignedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_ClientAssignments_MandateId_Active" ON "ClientAssignments" ("MandateId", "Active");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_MandateDecisions_DecidedByUserId" ON "MandateDecisions" ("DecidedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_MandateDecisions_DecidedByWorkspaceId" ON "MandateDecisions" ("DecidedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_MandatePermissions_PermissionCode" ON "MandatePermissions" ("PermissionCode");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_Mandates_ActiveVersionId" ON "Mandates" ("ActiveVersionId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_Mandates_CreatedByUserId" ON "Mandates" ("CreatedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_Mandates_RevokedByUserId" ON "Mandates" ("RevokedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE UNIQUE INDEX "UX_Mandates_ActiveClient" ON "Mandates" ("ClientId") WHERE "Status" = 'active';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE UNIQUE INDEX "UX_Mandates_OpenPair" ON "Mandates" ("AgencyId", "ClientId") WHERE "Status" IN ('pending','active');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE UNIQUE INDEX "IX_MandateVersions_MandateId_VersionNo" ON "MandateVersions" ("MandateId", "VersionNo");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE INDEX "IX_MandateVersions_ProposedByUserId" ON "MandateVersions" ("ProposedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    ALTER TABLE "ClientAssignments" ADD CONSTRAINT "FK_ClientAssignments_Mandates_MandateId" FOREIGN KEY ("MandateId") REFERENCES "Mandates" ("Id") ON DELETE CASCADE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    ALTER TABLE "MandateDecisions" ADD CONSTRAINT "FK_MandateDecisions_MandateVersions_VersionId" FOREIGN KEY ("VersionId") REFERENCES "MandateVersions" ("Id") ON DELETE CASCADE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    ALTER TABLE "MandatePermissions" ADD CONSTRAINT "FK_MandatePermissions_MandateVersions_VersionId" FOREIGN KEY ("VersionId") REFERENCES "MandateVersions" ("Id") ON DELETE CASCADE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    ALTER TABLE "Mandates" ADD CONSTRAINT "FK_Mandates_MandateVersions_ActiveVersionId" FOREIGN KEY ("ActiveVersionId") REFERENCES "MandateVersions" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE TEMP TABLE grant_map AS
+    SELECT g."Id" AS grant_id, gen_random_uuid() AS mandate_id, gen_random_uuid() AS version_id,
+           g."DelegateId" AS agency, g."OwnerId" AS client, o."Type" AS client_type,
+           g."Accepted" AND row_number() OVER (PARTITION BY g."OwnerId", g."Accepted" ORDER BY g."DelegateId") = 1 AS active
+    FROM "Grants" g
+    JOIN "Workspaces" o ON o."Id" = g."OwnerId"
+    JOIN "Workspaces" a ON a."Id" = g."DelegateId"
+    WHERE g."Kind" = 'Agency' AND a."Type" = 'agency' AND o."Type" IN ('brand','creator') AND g."OwnerId" <> g."DelegateId";
+    INSERT INTO "Mandates" ("Id","AgencyId","ClientId","ClientType","Status","ActiveVersionId","CreatedByUserId","CreatedUtc","RevokedUtc","RevokedByUserId","Revision")
+    SELECT mandate_id, agency, client, client_type, CASE WHEN active THEN 'active' ELSE 'pending' END, NULL, NULL, now(), NULL, NULL, 0 FROM grant_map;
+    INSERT INTO "MandateVersions" ("Id","MandateId","VersionNo","RequiresApproval","CommissionPct","ServiceFee","Currency","StartsUtc","EndsUtc","Note","ProposedByUserId","CreatedUtc")
+    SELECT version_id, mandate_id, 1, true, NULL, NULL, 'TND', date_trunc('day', now()), NULL, 'Migrated from a publishing grant.', NULL, now() FROM grant_map;
+    INSERT INTO "MandatePermissions" ("VersionId","PermissionCode")
+    SELECT version_id, code FROM grant_map
+    CROSS JOIN (VALUES ('application.send'),('campaign.create'),('campaign.read'),('campaign.update'),('directory.read')) AS c(code);
+    INSERT INTO "MandateDecisions" ("VersionId","Answer","DecidedByWorkspaceId","DecidedByUserId","DecidedUtc")
+    SELECT version_id, 'accepted', client, NULL, now() FROM grant_map WHERE active;
+    UPDATE "Mandates" m SET "ActiveVersionId" = g.version_id FROM grant_map g WHERE m."Id" = g.mandate_id AND g.active;
+    DELETE FROM "Grants" WHERE "Kind" = 'Agency';
+    DROP TABLE grant_map;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    CREATE TRIGGER "TR_MandateVersions_AppendOnly" BEFORE UPDATE OR DELETE ON "MandateVersions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_MandatePermissions_AppendOnly" BEFORE UPDATE OR DELETE ON "MandatePermissions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_MandateDecisions_AppendOnly" BEFORE UPDATE OR DELETE ON "MandateDecisions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE OR REPLACE FUNCTION partnerly_mandate_permissions_frozen() RETURNS trigger LANGUAGE plpgsql AS $fn$
+    BEGIN
+        IF EXISTS (SELECT 1 FROM "MandateDecisions" WHERE "VersionId" = NEW."VersionId") THEN
+            RAISE EXCEPTION 'MandatePermissions is append-only: version % was already answered', NEW."VersionId";
+        END IF;
+        RETURN NEW;
+    END
+    $fn$;
+    CREATE TRIGGER "TR_MandatePermissions_Frozen" BEFORE INSERT ON "MandatePermissions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_mandate_permissions_frozen();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130094225_MandatesFromGrants') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261130094225_MandatesFromGrants', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    ALTER TABLE "Proposals" ADD "ReleasedFee" numeric NOT NULL DEFAULT 0.0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    ALTER TABLE "OfferVersions" ADD "NeedsClientApproval" boolean NOT NULL DEFAULT FALSE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    ALTER TABLE "OfferVersions" ADD "PreparedByAgencyId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    ALTER TABLE "AuditEntries" ADD "ActingWorkspaceId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    ALTER TABLE "AuditEntries" ADD "MandateVersionId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    ALTER TABLE "AuditEntries" ADD "MembershipId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    CREATE TABLE "OfferApprovals" (
+        "VersionId" bigint NOT NULL,
+        "Approved" boolean NOT NULL,
+        "DecidedByWorkspaceId" uuid NOT NULL,
+        "DecidedByUserId" uuid,
+        "DecidedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_OfferApprovals" PRIMARY KEY ("VersionId"),
+        CONSTRAINT "FK_OfferApprovals_AspNetUsers_DecidedByUserId" FOREIGN KEY ("DecidedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_OfferApprovals_OfferVersions_VersionId" FOREIGN KEY ("VersionId") REFERENCES "OfferVersions" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_OfferApprovals_Workspaces_DecidedByWorkspaceId" FOREIGN KEY ("DecidedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    CREATE INDEX "IX_OfferApprovals_DecidedByUserId" ON "OfferApprovals" ("DecidedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    CREATE INDEX "IX_OfferApprovals_DecidedByWorkspaceId" ON "OfferApprovals" ("DecidedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    UPDATE "Proposals" SET "ReleasedFee" = "Fee";
+    CREATE TRIGGER "TR_OfferApprovals_AppendOnly" BEFORE UPDATE OR DELETE ON "OfferApprovals"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130095310_ActingForClients') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261130095310_ActingForClients', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130100444_ClientDetailsAndNetwork') THEN
+    CREATE TABLE "ClientDetails" (
+        "AgencyId" uuid NOT NULL,
+        "ClientId" uuid NOT NULL,
+        "ContactEmail" character varying(254),
+        "AccountManagerMembershipId" uuid,
+        "Budget" numeric(12,3),
+        "AgencyFee" numeric(12,3),
+        "Currency" character(3) NOT NULL DEFAULT 'TND',
+        "UpdatedByUserId" uuid,
+        "UpdatedUtc" timestamp with time zone NOT NULL,
+        "Revision" integer NOT NULL,
+        CONSTRAINT "PK_ClientDetails" PRIMARY KEY ("AgencyId", "ClientId"),
+        CONSTRAINT "CK_ClientDetails_Budget" CHECK ("Budget" IS NULL OR "Budget" >= 0),
+        CONSTRAINT "CK_ClientDetails_Fee" CHECK ("AgencyFee" IS NULL OR "AgencyFee" >= 0),
+        CONSTRAINT "FK_ClientDetails_AspNetUsers_UpdatedByUserId" FOREIGN KEY ("UpdatedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ClientDetails_Memberships_AccountManagerMembershipId" FOREIGN KEY ("AccountManagerMembershipId") REFERENCES "Memberships" ("Id") ON DELETE SET NULL,
+        CONSTRAINT "FK_ClientDetails_Workspaces_AgencyId" FOREIGN KEY ("AgencyId") REFERENCES "Workspaces" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_ClientDetails_Workspaces_ClientId" FOREIGN KEY ("ClientId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130100444_ClientDetailsAndNetwork') THEN
+    CREATE TABLE "CreatorNetwork" (
+        "AgencyId" uuid NOT NULL,
+        "CreatorId" uuid NOT NULL,
+        "AddedByUserId" uuid,
+        "AddedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_CreatorNetwork" PRIMARY KEY ("AgencyId", "CreatorId"),
+        CONSTRAINT "FK_CreatorNetwork_AspNetUsers_AddedByUserId" FOREIGN KEY ("AddedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_CreatorNetwork_Workspaces_AgencyId" FOREIGN KEY ("AgencyId") REFERENCES "Workspaces" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_CreatorNetwork_Workspaces_CreatorId" FOREIGN KEY ("CreatorId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130100444_ClientDetailsAndNetwork') THEN
+    CREATE INDEX "IX_ClientDetails_AccountManagerMembershipId" ON "ClientDetails" ("AccountManagerMembershipId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130100444_ClientDetailsAndNetwork') THEN
+    CREATE INDEX "IX_ClientDetails_ClientId" ON "ClientDetails" ("ClientId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130100444_ClientDetailsAndNetwork') THEN
+    CREATE INDEX "IX_ClientDetails_UpdatedByUserId" ON "ClientDetails" ("UpdatedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130100444_ClientDetailsAndNetwork') THEN
+    CREATE INDEX "IX_CreatorNetwork_AddedByUserId" ON "CreatorNetwork" ("AddedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130100444_ClientDetailsAndNetwork') THEN
+    CREATE INDEX "IX_CreatorNetwork_CreatorId" ON "CreatorNetwork" ("CreatorId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130100444_ClientDetailsAndNetwork') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261130100444_ClientDetailsAndNetwork', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130101600_InvitationMandates') THEN
+    CREATE TABLE "InvitationMandates" (
+        "InvitationId" uuid NOT NULL,
+        "MandateId" uuid NOT NULL,
+        CONSTRAINT "PK_InvitationMandates" PRIMARY KEY ("InvitationId", "MandateId"),
+        CONSTRAINT "FK_InvitationMandates_Invitations_InvitationId" FOREIGN KEY ("InvitationId") REFERENCES "Invitations" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_InvitationMandates_Mandates_MandateId" FOREIGN KEY ("MandateId") REFERENCES "Mandates" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130101600_InvitationMandates') THEN
+    CREATE INDEX "IX_InvitationMandates_MandateId" ON "InvitationMandates" ("MandateId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130101600_InvitationMandates') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261130101600_InvitationMandates', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE TABLE "AgencyFees" (
+        "Id" uuid NOT NULL,
+        "AgencyId" uuid NOT NULL,
+        "ClientId" uuid NOT NULL,
+        "MandateId" uuid NOT NULL,
+        "MandateVersionId" uuid NOT NULL,
+        "Kind" character varying(16) NOT NULL,
+        "Title" character varying(120) NOT NULL,
+        "Amount" numeric(12,3) NOT NULL,
+        "Currency" character(3) NOT NULL DEFAULT 'TND',
+        "DueOn" date NOT NULL,
+        "Status" character varying(16) NOT NULL,
+        "CreatedByUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "CancelledUtc" timestamp with time zone,
+        "Revision" integer NOT NULL,
+        CONSTRAINT "PK_AgencyFees" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_AgencyFees_Amount" CHECK ("Amount" > 0),
+        CONSTRAINT "CK_AgencyFees_Parties" CHECK ("AgencyId" <> "ClientId"),
+        CONSTRAINT "FK_AgencyFees_AspNetUsers_CreatedByUserId" FOREIGN KEY ("CreatedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFees_MandateVersions_MandateVersionId" FOREIGN KEY ("MandateVersionId") REFERENCES "MandateVersions" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFees_Mandates_MandateId" FOREIGN KEY ("MandateId") REFERENCES "Mandates" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFees_Workspaces_AgencyId" FOREIGN KEY ("AgencyId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFees_Workspaces_ClientId" FOREIGN KEY ("ClientId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE TABLE "AgencyFeeReports" (
+        "Id" uuid NOT NULL,
+        "FeeId" uuid NOT NULL,
+        "Method" character varying(16) NOT NULL,
+        "Reference" character varying(120) NOT NULL,
+        "TransferredOn" date NOT NULL,
+        "Note" character varying(500),
+        "ReportedByWorkspaceId" uuid NOT NULL,
+        "ReportedByUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_AgencyFeeReports" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_AgencyFeeReports_AgencyFees_FeeId" FOREIGN KEY ("FeeId") REFERENCES "AgencyFees" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeReports_AspNetUsers_ReportedByUserId" FOREIGN KEY ("ReportedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeReports_Workspaces_ReportedByWorkspaceId" FOREIGN KEY ("ReportedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE TABLE "AgencyFeeDecisions" (
+        "ReportId" uuid NOT NULL,
+        "Decision" character varying(16) NOT NULL,
+        "Reason" character varying(1000),
+        "DecidedByWorkspaceId" uuid NOT NULL,
+        "DecidedByUserId" uuid,
+        "DecidedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_AgencyFeeDecisions" PRIMARY KEY ("ReportId"),
+        CONSTRAINT "CK_AgencyFeeDecisions_Reason" CHECK ("Decision" = 'confirmed' OR ("Reason" IS NOT NULL AND length(trim("Reason")) > 0)),
+        CONSTRAINT "FK_AgencyFeeDecisions_AgencyFeeReports_ReportId" FOREIGN KEY ("ReportId") REFERENCES "AgencyFeeReports" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeDecisions_AspNetUsers_DecidedByUserId" FOREIGN KEY ("DecidedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeDecisions_Workspaces_DecidedByWorkspaceId" FOREIGN KEY ("DecidedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFeeDecisions_DecidedByUserId" ON "AgencyFeeDecisions" ("DecidedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFeeDecisions_DecidedByWorkspaceId" ON "AgencyFeeDecisions" ("DecidedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFeeReports_FeeId_CreatedUtc" ON "AgencyFeeReports" ("FeeId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFeeReports_ReportedByUserId" ON "AgencyFeeReports" ("ReportedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFeeReports_ReportedByWorkspaceId" ON "AgencyFeeReports" ("ReportedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFees_AgencyId_MandateId" ON "AgencyFees" ("AgencyId", "MandateId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFees_ClientId_DueOn" ON "AgencyFees" ("ClientId", "DueOn");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFees_CreatedByUserId" ON "AgencyFees" ("CreatedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFees_MandateId" ON "AgencyFees" ("MandateId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE INDEX "IX_AgencyFees_MandateVersionId" ON "AgencyFees" ("MandateVersionId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    CREATE TRIGGER "TR_AgencyFeeReports_AppendOnly" BEFORE UPDATE OR DELETE ON "AgencyFeeReports"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_AgencyFeeDecisions_AppendOnly" BEFORE UPDATE OR DELETE ON "AgencyFeeDecisions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE OR REPLACE FUNCTION partnerly_agency_fee_fixed() RETURNS trigger LANGUAGE plpgsql AS $fn$
+    BEGIN
+        IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'AgencyFees rows are never deleted';
+        END IF;
+        IF NEW."Amount" IS DISTINCT FROM OLD."Amount" OR NEW."Currency" IS DISTINCT FROM OLD."Currency"
+            OR NEW."AgencyId" IS DISTINCT FROM OLD."AgencyId" OR NEW."ClientId" IS DISTINCT FROM OLD."ClientId"
+            OR NEW."MandateId" IS DISTINCT FROM OLD."MandateId" OR NEW."MandateVersionId" IS DISTINCT FROM OLD."MandateVersionId"
+            OR NEW."Kind" IS DISTINCT FROM OLD."Kind" OR NEW."Title" IS DISTINCT FROM OLD."Title"
+            OR NEW."DueOn" IS DISTINCT FROM OLD."DueOn" OR NEW."CreatedUtc" IS DISTINCT FROM OLD."CreatedUtc"
+            OR NEW."CreatedByUserId" IS DISTINCT FROM OLD."CreatedByUserId" THEN
+            RAISE EXCEPTION 'An agency fee''s amount and terms are immutable';
+        END IF;
+        RETURN NEW;
+    END
+    $fn$;
+    CREATE TRIGGER "TR_AgencyFees_Fixed" BEFORE UPDATE OR DELETE ON "AgencyFees"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_agency_fee_fixed();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130102518_AgencyFees') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261130102518_AgencyFees', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    ALTER TABLE "Notifications" DROP CONSTRAINT "FK_Notifications_Proposals_ProposalId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    ALTER TABLE "Notifications" ALTER COLUMN "ProposalId" DROP NOT NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    ALTER TABLE "Notifications" ADD "RecipientUserId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    ALTER TABLE "Notifications" ADD "ResourceId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE TABLE "ModerationCases" (
+        "Id" uuid NOT NULL,
+        "Kind" character varying(32) NOT NULL,
+        "Category" character varying(32),
+        "Detail" character varying(2000) NOT NULL,
+        "SubjectWorkspaceId" uuid,
+        "SubjectType" character varying(40),
+        "SubjectId" character varying(64),
+        "SubjectLabel" character varying(160) NOT NULL,
+        "ReporterUserId" uuid NOT NULL,
+        "ReporterWorkspaceId" uuid,
+        "Status" character varying(16) NOT NULL,
+        "AssigneeUserId" uuid,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "UpdatedUtc" timestamp with time zone NOT NULL,
+        "Revision" integer NOT NULL,
+        CONSTRAINT "PK_ModerationCases" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_ModerationCases_Subject" CHECK ("SubjectWorkspaceId" IS NOT NULL OR "SubjectId" IS NOT NULL),
+        CONSTRAINT "FK_ModerationCases_AspNetUsers_AssigneeUserId" FOREIGN KEY ("AssigneeUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ModerationCases_AspNetUsers_ReporterUserId" FOREIGN KEY ("ReporterUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ModerationCases_Workspaces_ReporterWorkspaceId" FOREIGN KEY ("ReporterWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ModerationCases_Workspaces_SubjectWorkspaceId" FOREIGN KEY ("SubjectWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE TABLE "ModerationDecisions" (
+        "Id" uuid NOT NULL,
+        "CaseId" uuid NOT NULL,
+        "StaffUserId" uuid NOT NULL,
+        "Outcome" character varying(24) NOT NULL,
+        "Reason" character varying(1000) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_ModerationDecisions" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_ModerationDecisions_AspNetUsers_StaffUserId" FOREIGN KEY ("StaffUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ModerationDecisions_ModerationCases_CaseId" FOREIGN KEY ("CaseId") REFERENCES "ModerationCases" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE TABLE "ModerationEvidence" (
+        "CaseId" uuid NOT NULL,
+        "FileId" uuid NOT NULL,
+        "AddedByUserId" uuid NOT NULL,
+        "AddedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_ModerationEvidence" PRIMARY KEY ("CaseId", "FileId"),
+        CONSTRAINT "FK_ModerationEvidence_AspNetUsers_AddedByUserId" FOREIGN KEY ("AddedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ModerationEvidence_Files_FileId" FOREIGN KEY ("FileId") REFERENCES "Files" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ModerationEvidence_ModerationCases_CaseId" FOREIGN KEY ("CaseId") REFERENCES "ModerationCases" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE TABLE "ModerationNotes" (
+        "Id" uuid NOT NULL,
+        "CaseId" uuid NOT NULL,
+        "AuthorUserId" uuid NOT NULL,
+        "Text" character varying(2000) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_ModerationNotes" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_ModerationNotes_AspNetUsers_AuthorUserId" FOREIGN KEY ("AuthorUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_ModerationNotes_ModerationCases_CaseId" FOREIGN KEY ("CaseId") REFERENCES "ModerationCases" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_Notifications_RecipientUserId" ON "Notifications" ("RecipientUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationCases_AssigneeUserId" ON "ModerationCases" ("AssigneeUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationCases_ReporterUserId_CreatedUtc" ON "ModerationCases" ("ReporterUserId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationCases_ReporterWorkspaceId" ON "ModerationCases" ("ReporterWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationCases_Status_Kind_CreatedUtc" ON "ModerationCases" ("Status", "Kind", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationCases_SubjectWorkspaceId" ON "ModerationCases" ("SubjectWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE UNIQUE INDEX "UX_ModerationCases_Dispute" ON "ModerationCases" ("Kind", "SubjectType", "SubjectId") WHERE "Kind" IN ('payment_dispute','agency_fee_dispute');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationDecisions_CaseId_CreatedUtc" ON "ModerationDecisions" ("CaseId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationDecisions_StaffUserId" ON "ModerationDecisions" ("StaffUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationEvidence_AddedByUserId" ON "ModerationEvidence" ("AddedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationEvidence_FileId" ON "ModerationEvidence" ("FileId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationNotes_AuthorUserId" ON "ModerationNotes" ("AuthorUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE INDEX "IX_ModerationNotes_CaseId_CreatedUtc" ON "ModerationNotes" ("CaseId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    ALTER TABLE "Notifications" ADD CONSTRAINT "FK_Notifications_AspNetUsers_RecipientUserId" FOREIGN KEY ("RecipientUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    ALTER TABLE "Notifications" ADD CONSTRAINT "FK_Notifications_Proposals_ProposalId" FOREIGN KEY ("ProposalId") REFERENCES "Proposals" ("Id");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    CREATE TRIGGER "TR_ModerationNotes_AppendOnly" BEFORE UPDATE OR DELETE ON "ModerationNotes"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_ModerationDecisions_AppendOnly" BEFORE UPDATE OR DELETE ON "ModerationDecisions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_ModerationEvidence_AppendOnly" BEFORE UPDATE OR DELETE ON "ModerationEvidence"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE OR REPLACE FUNCTION partnerly_moderation_case_fixed() RETURNS trigger LANGUAGE plpgsql AS $fn$
+    BEGIN
+        IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'ModerationCases rows are never deleted';
+        END IF;
+        IF NEW."Kind" IS DISTINCT FROM OLD."Kind" OR NEW."Category" IS DISTINCT FROM OLD."Category"
+            OR NEW."Detail" IS DISTINCT FROM OLD."Detail" OR NEW."SubjectWorkspaceId" IS DISTINCT FROM OLD."SubjectWorkspaceId"
+            OR NEW."SubjectType" IS DISTINCT FROM OLD."SubjectType" OR NEW."SubjectId" IS DISTINCT FROM OLD."SubjectId"
+            OR NEW."SubjectLabel" IS DISTINCT FROM OLD."SubjectLabel" OR NEW."ReporterUserId" IS DISTINCT FROM OLD."ReporterUserId"
+            OR NEW."ReporterWorkspaceId" IS DISTINCT FROM OLD."ReporterWorkspaceId" OR NEW."CreatedUtc" IS DISTINCT FROM OLD."CreatedUtc" THEN
+            RAISE EXCEPTION 'A moderation case keeps its reporter, subject and description';
+        END IF;
+        RETURN NEW;
+    END $fn$;
+    CREATE TRIGGER "TR_ModerationCases_Fixed" BEFORE UPDATE OR DELETE ON "ModerationCases"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_moderation_case_fixed();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130115251_ModerationCases') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261130115251_ModerationCases', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    ALTER TABLE "PaymentDisputeResolutions" ALTER COLUMN "ResolvedByWorkspaceId" DROP NOT NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    ALTER TABLE "PaymentDisputeResolutions" ALTER COLUMN "Outcome" TYPE character varying(24);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    ALTER TABLE "PaymentDisputeResolutions" ADD "AcceptedReportId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    ALTER TABLE "PaymentDisputeResolutions" ADD "CaseId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE TABLE "AgencyFeeDisputes" (
+        "Id" uuid NOT NULL,
+        "FeeId" uuid NOT NULL,
+        "OpenedByWorkspaceId" uuid NOT NULL,
+        "OpenedByUserId" uuid,
+        "Reason" character varying(1000) NOT NULL,
+        "OpenedFrom" character varying(16) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_AgencyFeeDisputes" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_AgencyFeeDisputes_AgencyFees_FeeId" FOREIGN KEY ("FeeId") REFERENCES "AgencyFees" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeDisputes_AspNetUsers_OpenedByUserId" FOREIGN KEY ("OpenedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeDisputes_Workspaces_OpenedByWorkspaceId" FOREIGN KEY ("OpenedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE TABLE "AgencyFeeDisputeResolutions" (
+        "DisputeId" uuid NOT NULL,
+        "Outcome" character varying(24) NOT NULL,
+        "Note" character varying(1000),
+        "ResolvedByWorkspaceId" uuid,
+        "ResolvedByUserId" uuid,
+        "ResolvedUtc" timestamp with time zone NOT NULL,
+        "CaseId" uuid,
+        "AcceptedReportId" uuid,
+        CONSTRAINT "PK_AgencyFeeDisputeResolutions" PRIMARY KEY ("DisputeId"),
+        CONSTRAINT "CK_AgencyFeeDisputeResolutions_Moderated" CHECK (("Outcome" IN ('received','withdrawn') AND "ResolvedByWorkspaceId" IS NOT NULL AND "CaseId" IS NULL) OR ("Outcome" IN ('moderated_paid','moderated_pending') AND "ResolvedByWorkspaceId" IS NULL AND "CaseId" IS NOT NULL AND "Note" IS NOT NULL AND length(trim("Note")) >= 10 AND ("Outcome" = 'moderated_pending' OR "AcceptedReportId" IS NOT NULL))),
+        CONSTRAINT "FK_AgencyFeeDisputeResolutions_AgencyFeeDisputes_DisputeId" FOREIGN KEY ("DisputeId") REFERENCES "AgencyFeeDisputes" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeDisputeResolutions_AgencyFeeReports_AcceptedReport~" FOREIGN KEY ("AcceptedReportId") REFERENCES "AgencyFeeReports" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeDisputeResolutions_AspNetUsers_ResolvedByUserId" FOREIGN KEY ("ResolvedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeDisputeResolutions_ModerationCases_CaseId" FOREIGN KEY ("CaseId") REFERENCES "ModerationCases" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_AgencyFeeDisputeResolutions_Workspaces_ResolvedByWorkspaceId" FOREIGN KEY ("ResolvedByWorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE INDEX "IX_PaymentDisputeResolutions_AcceptedReportId" ON "PaymentDisputeResolutions" ("AcceptedReportId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE INDEX "IX_PaymentDisputeResolutions_CaseId" ON "PaymentDisputeResolutions" ("CaseId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    ALTER TABLE "PaymentDisputeResolutions" ADD CONSTRAINT "CK_PaymentDisputeResolutions_Moderated" CHECK (("Outcome" IN ('received','withdrawn') AND "ResolvedByWorkspaceId" IS NOT NULL AND "CaseId" IS NULL) OR ("Outcome" IN ('moderated_paid','moderated_pending') AND "ResolvedByWorkspaceId" IS NULL AND "CaseId" IS NOT NULL AND "Note" IS NOT NULL AND length(trim("Note")) >= 10 AND ("Outcome" = 'moderated_pending' OR "AcceptedReportId" IS NOT NULL)));
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE INDEX "IX_AgencyFeeDisputeResolutions_AcceptedReportId" ON "AgencyFeeDisputeResolutions" ("AcceptedReportId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE INDEX "IX_AgencyFeeDisputeResolutions_CaseId" ON "AgencyFeeDisputeResolutions" ("CaseId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE INDEX "IX_AgencyFeeDisputeResolutions_ResolvedByUserId" ON "AgencyFeeDisputeResolutions" ("ResolvedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE INDEX "IX_AgencyFeeDisputeResolutions_ResolvedByWorkspaceId" ON "AgencyFeeDisputeResolutions" ("ResolvedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE INDEX "IX_AgencyFeeDisputes_FeeId_CreatedUtc" ON "AgencyFeeDisputes" ("FeeId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE INDEX "IX_AgencyFeeDisputes_OpenedByUserId" ON "AgencyFeeDisputes" ("OpenedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE INDEX "IX_AgencyFeeDisputes_OpenedByWorkspaceId" ON "AgencyFeeDisputes" ("OpenedByWorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    ALTER TABLE "PaymentDisputeResolutions" ADD CONSTRAINT "FK_PaymentDisputeResolutions_ModerationCases_CaseId" FOREIGN KEY ("CaseId") REFERENCES "ModerationCases" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    ALTER TABLE "PaymentDisputeResolutions" ADD CONSTRAINT "FK_PaymentDisputeResolutions_PaymentReports_AcceptedReportId" FOREIGN KEY ("AcceptedReportId") REFERENCES "PaymentReports" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    CREATE TRIGGER "TR_AgencyFeeDisputes_AppendOnly" BEFORE UPDATE OR DELETE ON "AgencyFeeDisputes"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    CREATE TRIGGER "TR_AgencyFeeDisputeResolutions_AppendOnly" BEFORE UPDATE OR DELETE ON "AgencyFeeDisputeResolutions"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130121001_DisputeResolution') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261130121001_DisputeResolution', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130122053_GovernanceControls') THEN
+    ALTER TABLE "Workspaces" ADD "GovernanceRevision" integer NOT NULL DEFAULT 0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130122053_GovernanceControls') THEN
+    ALTER TABLE "Workspaces" ADD "Verification" character varying(24) NOT NULL DEFAULT 'unverified';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130122053_GovernanceControls') THEN
+    CREATE TABLE "GovernanceDecisions" (
+        "Id" uuid NOT NULL,
+        "StaffUserId" uuid NOT NULL,
+        "WorkspaceId" uuid,
+        "SubjectUserId" uuid,
+        "Action" character varying(64) NOT NULL,
+        "Reason" character varying(1000) NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_GovernanceDecisions" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_GovernanceDecisions_AspNetUsers_StaffUserId" FOREIGN KEY ("StaffUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_GovernanceDecisions_AspNetUsers_SubjectUserId" FOREIGN KEY ("SubjectUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_GovernanceDecisions_Workspaces_WorkspaceId" FOREIGN KEY ("WorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130122053_GovernanceControls') THEN
+    CREATE TABLE "UserAccessStates" (
+        "UserId" uuid NOT NULL,
+        "Suspended" boolean NOT NULL,
+        "Revision" integer NOT NULL,
+        CONSTRAINT "PK_UserAccessStates" PRIMARY KEY ("UserId"),
+        CONSTRAINT "FK_UserAccessStates_AspNetUsers_UserId" FOREIGN KEY ("UserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130122053_GovernanceControls') THEN
+    CREATE INDEX "IX_GovernanceDecisions_StaffUserId" ON "GovernanceDecisions" ("StaffUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130122053_GovernanceControls') THEN
+    CREATE INDEX "IX_GovernanceDecisions_SubjectUserId" ON "GovernanceDecisions" ("SubjectUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130122053_GovernanceControls') THEN
+    CREATE INDEX "IX_GovernanceDecisions_WorkspaceId" ON "GovernanceDecisions" ("WorkspaceId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130122053_GovernanceControls') THEN
+    CREATE TRIGGER "TR_GovernanceDecisions_AppendOnly" BEFORE UPDATE OR DELETE ON "GovernanceDecisions"
+    FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130122053_GovernanceControls') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261130122053_GovernanceControls', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+

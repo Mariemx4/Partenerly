@@ -5,7 +5,7 @@ namespace Partnerly.Application;
 
 /// <summary>A public directory card. Followers are self-reported; FromRate only when the creator shows its rates.</summary>
 public sealed record DirectoryProfile(Guid Id, string Name, WorkspaceType Type, string City, string Specialty, string? Photo, string Bio = "",
-    long? Followers = null, decimal? FromRate = null, bool HasAvatar = false, bool HasCover = false);
+    long? Followers = null, decimal? FromRate = null, bool HasAvatar = false, bool HasCover = false, bool Verified = false);
 public sealed record PublicReview(int Stars, string Comment, string AuthorName);
 public sealed record DirectoryProfileDetails(DirectoryProfile Profile, string Bio, IReadOnlyList<PublicReview> Reviews, int Partnerships = 0,
     IReadOnlyList<string>? Categories = null, IReadOnlyList<string>? Languages = null, IReadOnlyList<SocialDto>? Socials = null,
@@ -62,7 +62,7 @@ public sealed class DirectoryService
     });
 
     private static IQueryable<DirectoryProfile> Cards(IQueryable<Row> rows) => rows.Select(r => new DirectoryProfile(r.W.Id, r.W.Name, r.W.Type, r.W.City,
-        r.W.Specialty, r.W.Photo, r.W.Bio, r.Followers, r.FromRate, r.W.AvatarFileId != null, r.W.CoverFileId != null));
+        r.W.Specialty, r.W.Photo, r.W.Bio, r.Followers, r.FromRate, r.W.AvatarFileId != null, r.W.CoverFileId != null, r.W.Verification == VerificationStatus.Verified));
 
     private IQueryable<DirectoryProfile> Cards(IQueryable<Workspace> rows) => Cards(Rows(rows));
 

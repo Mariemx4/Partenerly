@@ -100,6 +100,7 @@ public sealed class MandateService
         var version = MandateRules.Version(mandate.Id, 1, terms, actor.UserId, Today, Now);
         data.Mandates.Add(mandate);
         data.MandateVersions.Add(version);
+        NotificationService.Workspace(data, client.Id, NotificationKinds.MandateProposed, "An agency proposed a representation mandate. Review the terms before authorizing it.", mandate.Id, Now);
         audit.Record(actor, AuditActions.MandateProposed, nameof(Mandate), mandate.Id, $"client={client.Id};version=1;{Describe(version)}");
         try { await data.SaveChangesAsync(); }
         catch (DbUpdateException) { return false; /* a simultaneous invitation for the same pair */ }
@@ -121,6 +122,7 @@ public sealed class MandateService
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.MandateVersions.Add(version);
         m.Touch();
+        NotificationService.Workspace(data, m.ClientId, NotificationKinds.MandateProposed, "Your agency proposed new mandate terms for review.", m.Id, Now);
         audit.Record(actor, AuditActions.MandateProposed, nameof(Mandate), m.Id, $"client={m.ClientId};version={version.VersionNo};{Describe(version)}");
         return await SaveAsync("Changes requested. The client reviews them on its Agency access page.");
     }
@@ -223,6 +225,8 @@ public sealed class MandateService
         catch (StaleVersionException) { return Result.Conflict("These terms were already answered or replaced. Review the current version."); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.MandateDecisions.Add(decision);
+        NotificationService.Workspace(data, m.AgencyId, answer == MandateAnswer.Accepted ? NotificationKinds.MandateAuthorized : NotificationKinds.MandateDeclined,
+            answer == MandateAnswer.Accepted ? "A client authorized your mandate terms." : "A client declined your mandate terms.", m.Id, Now);
         audit.Record(actor, answer == MandateAnswer.Accepted ? AuditActions.MandateAuthorized : AuditActions.MandateDeclined, nameof(Mandate), m.Id,
             $"agency={m.AgencyId};version={latest.VersionNo}");
         return await SaveAsync(answer == MandateAnswer.Accepted ? $"{m.Agency.Name} is authorized under version {latest.VersionNo}." : "Terms declined.",
@@ -240,6 +244,7 @@ public sealed class MandateService
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         audit.Record(actor, AuditActions.MandateRevoked, nameof(Mandate), m.Id, $"agency={m.AgencyId};version={m.ActiveVersionId}");
+        NotificationService.Workspace(data, m.AgencyId, NotificationKinds.MandateRevoked, "A client revoked your mandate. Existing obligations remain in force.", m.Id, Now);
         return await SaveAsync($"{m.Agency.Name} no longer acts for this workspace. Existing commercial obligations remain in force.");
     }
 

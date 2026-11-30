@@ -1,0 +1,14 @@
+@model Partnerly.Web.Controllers.ReportFormPage
+<page-head title="Report a problem." lead="Tell the Partnerly team what is wrong. The workspace concerned never learns who reported it." />
+<form class="panel narrow" method="post" asp-action="Report" enctype="multipart/form-data">
+    <input type="hidden" name="kind" value="@Model.Target.Kind" />
+    <input type="hidden" name="id" value="@Model.Target.SubjectId" />
+    <kv label="@Fmt.Kind(Model.Target.Kind)" value="@Model.Target.Label" />
+    <label>Reason<select name="category" required>
+        @foreach (var c in Enum.GetValues<ReportCategory>()) { <option value="@c" selected="@(Model.Category == c)">@Fmt.Category(c)</option> }
+    </select></label>
+    <label>What happened<textarea name="detail" rows="5" minlength="10" maxlength="2000" required>@Model.Detail</textarea></label>
+    <label>Evidence (optional: @FileRules.AllowedText, up to 5 files)<input type="file" name="files" multiple accept="@FileRules.Accept" /></label>
+    <p><small>Files are private: only the Partnerly team can open them, and every download is recorded.</small></p>
+    <button class="btn" type="submit">Send report</button>
+</form>

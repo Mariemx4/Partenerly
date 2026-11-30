@@ -37,6 +37,12 @@ public sealed class PaymentsController(PaymentService payments) : PartnerlyContr
     public async Task<IActionResult> Resolve(Guid id, Guid disputeId, int revision, DisputeOutcome outcome, string? note, Guid? back) =>
         After(await payments.ResolveDisputeAsync(Actor, id, disputeId, revision, outcome, note), () => Back(back));
 
+    /// <summary>Asks the Partnerly team to review the open dispute (the service requires this side's payment permission).</summary>
+    [HttpPost, RequirePermission(Permissions.FinanceRead), EnableRateLimiting(RateLimits.Uploads)]
+    [RequestSizeLimit(UploadLimits.MaxRequestBytes), RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.MaxRequestBytes)]
+    public async Task<IActionResult> Escalate(Guid id, Guid disputeId, string? detail, List<IFormFile>? files, Guid? back) =>
+        After(await payments.EscalateAsync(Actor, id, disputeId, detail, UploadLimits.Inputs(files)), _ => Back(back), () => Back(back));
+
     /// <summary>Illustrative invoice preview, clearly marked "not a tax invoice".</summary>
     [HttpGet, RequirePermission(Permissions.FinanceRead)]
     public async Task<IActionResult> Invoice(Guid id) => Show(await payments.InvoiceAsync(Actor, id), invoice =>

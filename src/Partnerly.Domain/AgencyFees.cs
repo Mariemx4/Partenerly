@@ -2,7 +2,7 @@ namespace Partnerly.Domain;
 
 public enum AgencyFeeKind { ServiceFee, Commission, Other }
 
-public enum AgencyFeeStatus { Pending, Reported, Paid, Cancelled }
+public enum AgencyFeeStatus { Pending, Reported, Paid, Cancelled, Disputed }
 
 /// <summary>
 /// What a client owes its agency under one mandate (payer = client, payee = agency). It is separate from creator fees and
@@ -64,6 +64,33 @@ public sealed class AgencyFeeDecision
     public DateTime DecidedUtc { get; init; }
 }
 
+/// <summary>An immutable dispute about an agency fee, opened by the client (payer) or the agency (payee). V4a D3.</summary>
+public sealed class AgencyFeeDispute
+{
+    public Guid Id { get; init; }
+    public Guid FeeId { get; init; }
+    public Guid OpenedByWorkspaceId { get; init; }
+    public Guid? OpenedByUserId { get; init; }
+    public string Reason { get; init; } = "";
+    public AgencyFeeStatus OpenedFrom { get; init; }
+    public DateTime CreatedUtc { get; init; }
+}
+
+/// <summary>How an agency-fee dispute ended (same outcomes as payment disputes). Append-only, key = dispute id.</summary>
+public sealed class AgencyFeeDisputeResolution
+{
+    public Guid DisputeId { get; init; }
+    public DisputeOutcome Outcome { get; init; }
+    public string? Note { get; init; }
+    public Guid? ResolvedByWorkspaceId { get; init; }
+    public Guid? ResolvedByUserId { get; init; }
+    public DateTime ResolvedUtc { get; init; }
+    public Guid? CaseId { get; init; }
+    public Guid? AcceptedReportId { get; init; }
+
+    public bool Moderated => Outcome is DisputeOutcome.ModeratedPaid or DisputeOutcome.ModeratedPending;
+}
+
 /// <summary>What the agency enters in "Record agency fee".</summary>
 public sealed record AgencyFeeInput(AgencyFeeKind Kind, string? Title, decimal Amount, DateOnly DueOn);
 
@@ -98,6 +125,7 @@ public static class AgencyFeeRules
             {
                 AgencyFeeStatus.Reported => "A transfer report is already waiting for the agency.",
                 AgencyFeeStatus.Paid => "This fee is already confirmed.",
+                AgencyFeeStatus.Disputed => "This fee is disputed. Resolve the dispute first.",
                 _ => "This fee was cancelled."
             });
         var normalized = details.Normalized(today, DateOnly.FromDateTime(fee.CreatedUtc).AddYears(-1), out var error) ?? throw new WorkflowException(error!);
@@ -124,6 +152,65 @@ public static class AgencyFeeRules
         return new AgencyFeeDecision
         {
             ReportId = report.Id, Decision = decision, Reason = text, DecidedByWorkspaceId = actor, DecidedByUserId = userId, DecidedUtc = nowUtc
+        };
+    }
+
+    /// <summary>Either party (client = payer, agency = payee) disputes a pending or reported fee, as for creator payments.</summary>
+    public static AgencyFeeDispute OpenDispute(AgencyFee fee, Guid actor, Guid? userId, string? reason, DateTime nowUtc)
+    {
+        if (actor != fee.ClientId && actor != fee.AgencyId) throw new SideException("Only the client or the agency can dispute this fee.");
+        if (fee.Status is not (AgencyFeeStatus.Pending or AgencyFeeStatus.Reported))
+            throw new WorkflowException(fee.Status == AgencyFeeStatus.Disputed ? "This fee is already disputed." : "Only open fees can be disputed.");
+        var text = reason?.Trim() ?? "";
+        if (text.Length is 0 or > PaymentDispute.ReasonMax) throw new WorkflowException("Describe the problem (up to 1,000 characters).");
+        var from = fee.Status;
+        fee.MoveTo(AgencyFeeStatus.Disputed, nowUtc);
+        return new AgencyFeeDispute { Id = Guid.NewGuid(), FeeId = fee.Id, OpenedByWorkspaceId = actor, OpenedByUserId = userId, Reason = text, OpenedFrom = from, CreatedUtc = nowUtc };
+    }
+
+    /// <summary>Received: only the agency (payee) attests receipt. Withdrawn: only the party that opened it; the fee returns to where it was.</summary>
+    public static AgencyFeeDisputeResolution Resolve(AgencyFee fee, AgencyFeeDispute dispute, bool alreadyResolved, Guid actor, Guid? userId,
+        DisputeOutcome outcome, string? note, DateTime nowUtc)
+    {
+        if (dispute.FeeId != fee.Id) throw new WorkflowException("This dispute belongs to another fee.");
+        if (alreadyResolved || fee.Status != AgencyFeeStatus.Disputed) throw new StaleVersionException();
+        var text = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (text is { Length: > PaymentDispute.ReasonMax }) throw new WorkflowException("The note can be up to 1,000 characters.");
+        switch (outcome)
+        {
+            case DisputeOutcome.Received when actor == fee.AgencyId:
+                fee.MoveTo(AgencyFeeStatus.Paid, nowUtc);
+                break;
+            case DisputeOutcome.Withdrawn when actor == dispute.OpenedByWorkspaceId:
+                fee.MoveTo(dispute.OpenedFrom, nowUtc);
+                break;
+            case DisputeOutcome.Received or DisputeOutcome.Withdrawn:
+                throw new SideException(outcome == DisputeOutcome.Received
+                    ? "Only the agency can confirm that the money was received."
+                    : "Only the party that opened the dispute can withdraw it.");
+            default:
+                throw new WorkflowException("Choose how the dispute ends.");
+        }
+        return new AgencyFeeDisputeResolution { DisputeId = dispute.Id, Outcome = outcome, Note = text, ResolvedByWorkspaceId = actor, ResolvedByUserId = userId, ResolvedUtc = nowUtc };
+    }
+
+    /// <summary>A moderator ends an escalated fee dispute: paid (accepted report + proof + reason) or back to pending. Amounts never change.</summary>
+    public static AgencyFeeDisputeResolution Moderate(AgencyFee fee, AgencyFeeDispute dispute, bool alreadyResolved, Guid staffUserId, Guid caseId,
+        bool paid, string? reason, AgencyFeeReport? acceptedReport, bool caseHasEvidence, DateTime nowUtc)
+    {
+        if (dispute.FeeId != fee.Id) throw new WorkflowException("This dispute belongs to another fee.");
+        if (alreadyResolved || fee.Status != AgencyFeeStatus.Disputed) throw new StaleVersionException();
+        var text = ModeratedResolution.CheckReason(reason);
+        if (paid)
+        {
+            ModeratedResolution.CheckPaid(acceptedReport?.Id, acceptedReport?.FeeId == fee.Id, caseHasEvidence);
+            fee.MoveTo(AgencyFeeStatus.Paid, nowUtc);
+        }
+        else fee.MoveTo(AgencyFeeStatus.Pending, nowUtc);
+        return new AgencyFeeDisputeResolution
+        {
+            DisputeId = dispute.Id, Outcome = paid ? DisputeOutcome.ModeratedPaid : DisputeOutcome.ModeratedPending, Note = text,
+            ResolvedByUserId = staffUserId, ResolvedUtc = nowUtc, CaseId = caseId, AcceptedReportId = paid ? acceptedReport!.Id : null
         };
     }
 

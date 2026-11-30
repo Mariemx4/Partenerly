@@ -1,15 +1,30 @@
-@model IReadOnlyList<ModerationRow>
-@{ ViewData["Title"] = "Moderation"; ViewData["Nav"] = "moderation"; }
-<page-head title="Moderation." lead="Directory visibility of every workspace. Each change is audited." />
+@model Partnerly.Web.Controllers.ModerationHome
+@{
+    var q = Model.Queue;
+    var pending = q.Rows.Where(r => r.Status is CaseStatus.Open or CaseStatus.InReview && r.Kind is not (CaseKind.PaymentDispute or CaseKind.AgencyFeeDispute)).Take(8).ToList();
+}
+<page-head title="Platform oversight." lead="Verification, moderation and disputes. Every action is audited." />
 <div class="metrics">
-    <stat-tile label="Workspaces" value="@Model.Count.ToString("00")" />
-    <stat-tile label="Listed" value="@Model.Count(p => p.Listed && !p.HiddenByModerator).ToString("00")" />
-    <stat-tile label="Hidden by moderation" value="@Model.Count(p => p.HiddenByModerator).ToString("00")" />
+    <stat-tile label="Workspaces" value="@Fmt.Count(Model.Directory.Count)" />
+    <stat-tile label="Pending reports" value="@Fmt.Count(q.Open)" />
+    <stat-tile label="Disputes" value="@Fmt.Count(q.Disputes)" />
 </div>
+<h2>Needs attention</h2>
+@if (pending.Count == 0) { <empty-state text="No open reports or verification requests." /> }
+@foreach (var r in pending)
+{
+    <line-row name="@r.Label" detail="@($"{Fmt.Kind(r.Kind)} · {Fmt.Date(r.CreatedUtc)}{(r.Assignee is { } a ? " · " + a : "")}")">
+        <status-chip value="@Fmt.CaseState(r.Status)" />
+        <a class="btn secondary" asp-action="Case" asp-route-id="@r.Id">Review</a>
+    </line-row>
+}
+<p><a class="btn text" asp-action="Disputes">Open the full queue →</a></p>
+<div class="gap"></div>
+<h2>Directory visibility</h2>
 <div class="table"><table>
     <thead><tr><th>Workspace</th><th>Type</th><th>Visibility</th><th><span class="visually-hidden">Action</span></th></tr></thead>
     <tbody>
-    @foreach (var profile in Model)
+    @foreach (var profile in Model.Directory)
     {
         <tr>
             <td data-label="Workspace"><b>@profile.Name</b></td>

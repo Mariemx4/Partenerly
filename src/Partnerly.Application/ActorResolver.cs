@@ -8,6 +8,13 @@ public sealed record WorkspaceChoice(Guid WorkspaceId, string Name, WorkspaceTyp
 /// <summary>A client workspace an agency member may act for right now (the scope selector's options).</summary>
 public sealed record ScopeChoice(Guid ClientId, string Name, WorkspaceType Type, Guid MandateId);
 
+/// <summary>
+/// How the current session signed in, as far as platform staff powers are concerned. Only <see cref="Mfa"/> (password plus
+/// authenticator or recovery code, the "amr=mfa" claim) unlocks a PlatformAdmins grant, and only while the account still
+/// has two-factor enabled. <see cref="DemoBypass"/> is computed by the web layer only when Demo:Enabled in Development.
+/// </summary>
+public enum StaffSignIn { Password, Mfa, DemoBypass }
+
 /// <summary>Builds the <see cref="ActorContext"/> for a request by re-reading membership, role and platform grants.</summary>
 public sealed class ActorResolver
 {
@@ -29,8 +36,22 @@ public sealed class ActorResolver
     /// re-read every time: active, accepted version covering today, client workspace active, and for non-owners an active
     /// assignment. Anything else drops the scope (the agency's own workspace), so client records then answer 404.
     /// </summary>
-    public async Task<ActorContext> ResolveAsync(Guid userId, Guid? workspaceId, Guid? clientId, string? ip)
+    public async Task<ActorContext> ResolveAsync(Guid userId, Guid? workspaceId, Guid? clientId, string? ip,
+        StaffSignIn staff = StaffSignIn.Password, bool reauthenticated = false)
     {
+        var actor = await ResolveCoreAsync(userId, workspaceId, clientId, ip);
+        actor = actor with { Reauthenticated = reauthenticated };
+        if (actor.PlatformRole == null) return actor;
+        // Staff powers come only from PlatformAdmins AND a sign-in that used the authenticator (checked on every request).
+        var mfa = staff == StaffSignIn.DemoBypass
+            || (staff == StaffSignIn.Mfa && await data.Accounts.AnyAsync(a => a.Id == userId && a.TwoFactorEnabled));
+        return mfa ? actor : actor with { PlatformRole = null, StaffMfaRequired = true };
+    }
+
+    private async Task<ActorContext> ResolveCoreAsync(Guid userId, Guid? workspaceId, Guid? clientId, string? ip)
+    {
+        if (await data.UserAccessStates.AnyAsync(u => u.UserId == userId && u.Suspended))
+            return ActorContext.WithoutWorkspace(userId, null, ip);
         var platform = await data.PlatformAdmins.AsNoTracking().Where(a => a.UserId == userId && a.Active)
             .Select(a => (PlatformRole?)a.Role).FirstOrDefaultAsync();
         if (workspaceId == null) return ActorContext.WithoutWorkspace(userId, platform, ip);
@@ -111,5 +132,6 @@ public sealed class ActorResolver
     }
 
     private IQueryable<Membership> ActiveMemberships(Guid userId) => data.Memberships.AsNoTracking()
-        .Where(m => m.UserId == userId && m.Status == MembershipStatus.Active && m.Workspace.Status == WorkspaceStatus.Active);
+        .Where(m => m.UserId == userId && m.Status == MembershipStatus.Active && m.Workspace.Status == WorkspaceStatus.Active
+            && !data.UserAccessStates.Any(u => u.UserId == userId && u.Suspended));
 }

@@ -7,7 +7,7 @@
 | Accounts | Credential stuffing, brute force, enumeration, session theft | Identity hashing, lockout 5/15 min, per-IP + per-email rate limits, identical messages, HttpOnly/Secure/Lax cookie, 8 h sliding expiry, 5 min security-stamp validation |
 | Workspace data (briefs, proposals, messages, fees) | Cross-workspace access (IDOR), privilege escalation inside a workspace, stale membership | Server-resolved `ActorContext`, per-request membership check, permission in attribute **and** service, 404 for invisible records, no client-supplied ids/roles trusted |
 | Team and roles | Granting more than you hold, removing the last owner, invitation replay | Grant ⊆ own permissions, owner never invitable, last-owner rule under row lock, hashed single-use 7-day tokens bound to the invited email |
-| Platform moderation | Self-promotion to moderator | `PlatformAdmins` only via server command or seed; never through registration; audited |
+| Platform moderation | Self-promotion to moderator, stolen staff password | `PlatformAdmins` only via server command or seed; never through registration; audited; staff powers only with a two-factor sign-in (V4a) |
 | Browser | XSS, clickjacking, CSRF, mixed content | Razor encoding only, strict CSP without inline code, `frame-ancestors 'none'`, global antiforgery + POST-only changes, HSTS + HTTPS redirect |
 | Operations | Leaked secrets, debug output in Production, forged proxy headers | No secrets in committed Production config, Docker secrets, fail-fast startup checks, generic error page, forwarded headers only from configured proxies |
 | Accountability | Repudiation, tampering with history | Append-only `AuditEntries` (no update/delete path; DB trigger rejects UPDATE/DELETE/TRUNCATE) |
@@ -140,6 +140,56 @@
   `= + - @`, tab or CR prefixed with `'` (formula injection), audited (`reports.exported` with row ids), rate limited
   (`RateLimiting:ExportsPerUser`, 5/min). Results are labelled self-reported.
 
+**Platform staff MFA and re-authentication (V4a D1)**
+- Any account can turn on two-factor sign-in (TOTP authenticator through ASP.NET Identity). The QR code is a PNG rendered
+  on the server into an `img` data URI (no script); the key is also shown for manual entry. Recovery codes (10) are shown
+  once, with `Cache-Control: no-store`, and Identity stores only hashes; each works once.
+- Sign-in with two-factor: the password step goes through Identity (`PasswordSignInAsync`, lockout on) and parks the user in
+  Identity's short-lived two-factor cookie; the code step (`TwoFactorAuthenticatorSignInAsync` / recovery code) issues the
+  real cookie with `amr=mfa`. Wrong authenticator codes, wrong recovery codes and wrong passwords all count towards the same
+  5-failure / 15-minute lockout. The code step is rate limited per IP (auth policy) and per account (`AuthPerEmail`).
+- **Staff powers:** `ActorResolver` reads the PlatformAdmins grant and applies it only if the request's cookie carries
+  `amr=mfa` **and** the account still has two-factor enabled (re-read on every request). Otherwise `PlatformRole` is null
+  and `StaffMfaRequired` is set (the layout links to Security). A password-only session stays blocked even after the account
+  enrols elsewhere; turning two-factor off (or an admin reset) removes staff powers on the next request.
+- The `amr` claim is carried through every cookie re-issue (workspace/scope switch, password/email change, the 5-minute
+  security-stamp refresh), so nothing silently upgrades or downgrades a session.
+- **Demo:** the Development demo button for the admin account adds a `partnerly:demo` marker that stands in for MFA only
+  while the app runs in Development with `Demo:Enabled` (read per request; startup refuses Demo elsewhere). Tested: the same
+  cookie is refused as soon as Demo is switched off.
+- **Re-authentication:** `/Security/Confirm` checks the password (with lockout and a per-account limit) and sets
+  `Partnerly.Reauth`, a Data Protection-encrypted HttpOnly, SameSite=Strict cookie with the user id and time, valid 5
+  minutes (clock from `TimeProvider`). `[RequireRecentPassword]` guards actions (GET returns after confirming; a POST
+  without it is not executed); `ActorContext.Reauthenticated` lets services repeat the check. Enrolling, new recovery codes
+  and turning two-factor off all need it. Sign-out clears the cookie. Audited: `account.mfa_enabled`, `account.mfa_disabled`,
+  `account.recovery_codes_generated`, `account.recovery_code_used`, `account.reauthenticated`, `account.reauthentication_failed`.
+
+**Reports and moderation cases (V4a D2)**
+- Members with `case.report` (never delegated to agencies) report a profile, agency, campaign, message or collaboration
+  **they can see**: public profiles or partners, campaigns open to them or in a proposal of theirs, messages of their own
+  partnerships sent by the other side, collaborations they are a party to. Anything else, and their own workspace, is 404.
+- Reports are capped per member: `RateLimiting:ReportsPerUser` per minute (web) and `CaseRules.ReportsPerDay` (10 per 24 h,
+  counted in the database). The same open report twice is refused.
+- Evidence uses the V2a upload rules and is stored as private files linked only through `ModerationEvidence`: never
+  reachable through collaboration downloads; `/Moderation/Evidence` is platform staff only and audited (`file.downloaded`
+  with the case id).
+- Reporters list and open only their own reports (`ReporterUserId`, not the workspace: colleagues do not see them) and see
+  status and the decision's reason, never staff notes or staff names. The reported workspace learns only that a decision
+  was taken (policy text, `case.decision`, readable with `workspace.manage`) and only when action was taken — never who
+  reported. The reporter gets a personal `case.outcome` notification.
+- Staff: queue, case page, notes, assignment and decisions need `IsModerator` (PlatformAdmins + MFA) in the attribute
+  and the service. A staff member with an active membership in a workspace involved in the case can read it but cannot
+  take or decide it. Stale case revisions answer 409.
+- `ModerationNotes`, `ModerationDecisions` and `ModerationEvidence` are append-only (trigger); `ModerationCases` refuses
+  DELETE and any change to reporter, subject, kind, category, description and creation time (trigger) — only status,
+  assignee and revision move. Audited: `case.reported`, `case.assigned`, `case.note_added` (never the text), `case.decided`.
+
+**Verification and suspension (V4a D4)**
+- Direct workspace managers request verification with private evidence. Staff decisions are append-only; verified badges come only from a recorded review, never a plan. More-information requests accept further private documents.
+- User suspension is stored separately from workspace status. Actor resolution checks user state on every request, and HTTP middleware blocks suspended users, including workspace selection. Workspace suspension removes only that workspace; other parties retain shared collaboration history marked suspended.
+- Suspension/restoration and staff MFA reset require a five-minute password confirmation in the attribute and service, record immutable GovernanceDecisions and audit entries, and use locks/revisions. Self-suspension, deciding about your own workspace and suspending the last active administrator are refused.
+- MFA reset invalidates the authenticator, hashed recovery codes and security stamp. Existing staff cookies lose powers on their next request because TwoFactorEnabled is re-read. The audit reader never emits raw Details or IP addresses.
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
@@ -171,20 +221,23 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 ## Pre-launch checklist (not finished in V0)
 
 - [ ] Choose and configure a production SMTP relay with authentication/TLS (the mail client is plain `SmtpClient` without credentials today).
-- [ ] MFA for platform admins (the planned model requires it). Re-authentication for high-risk actions.
+- [x] MFA for platform admins (the planned model requires it). Re-authentication for high-risk actions. — V4a D1: TOTP via
+  Identity; a PlatformAdmins grant counts only for a sign-in with `amr=mfa` while two-factor is still enabled (checked per
+  request); "confirm your password" cookie valid 5 minutes (`[RequireRecentPassword]` + `ActorContext.Reauthenticated`).
 - [ ] Run the database with a least-privilege runtime role, separate from the migration owner. Startup migrations currently run as the app user.
 - [ ] Backups, restore drill, retention and privacy policy. Encryption at rest for the database volume.
 - [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries.
 - [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today).
-- [ ] Audit-log reader for admins and an export/retention policy (the log can be written but not yet browsed).
+- [x] Audit-log reader — V4a D4: MFA staff can filter by actor, workspace, action and UTC dates; viewing is audited; raw details and IPs are omitted.
+- [ ] Audit export/retention policy — requires the V4b account-export and hosting/retention decisions.
 - [x] Agency publishing grants were replaced by mandates and client assignments (V3 C1). Team grants between brands remain (V1).
-- [ ] Mandate and agency-fee events send no notifications yet (notifications are tied to partnerships). Add workspace-level notifications.
-- [ ] Agency fees have no dispute flow (rejection with a reason only); dispute resolution is V4.
+- [x] Workspace-level notifications — V4a D5: mandates, expiry, agency fees, assignments and governance events commit with the business change; display rechecks role, resource access and personal recipient.
+- [x] Agency-fee dispute flow — V4a D3: either party disputes/escalates; immutable staff resolutions require a reason and accepted proof for paid.
 - [x] Notifications are filtered per reader by role (V2b B3); narrow roles see only the kinds they may read.
 - [ ] Email delivery of notifications (preferences are stored, nothing is sent yet).
 - [ ] Other sessions are signed out within the 5-minute stamp interval after a password/email change, not instantly. Lower
   the interval or add server-side session revocation if that is too long.
-- [ ] Payment disputes can only be ended by the payee (received) or withdrawn by the opener; admin resolution is V4.
+- [x] Payment dispute administration — V4a D3: MFA staff can resolve an escalated case with accepted proof and a reason, or return it to pending; both parties notified.
 - [ ] Public profile images are served without per-request audit (by design: anyone may view them). Add caching headers/CDN
   only after a malware scanner exists.
 - [x] Membership revocation no longer rotates the security stamp (V2a A0); it blocks only that workspace.
@@ -194,3 +247,5 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
   Add an antivirus/CDR step (e.g. ClamAV sidecar) that quarantines files before they can be downloaded.
 - [ ] Back up the `files` volume together with the database (file records point at blobs by key).
 - [ ] External penetration test before public launch.
+
+V4a scope: open launch checklist items remain deferred to V4b (accounts, SMTP/email delivery, malware scanning, runtime DB permissions, CI and backup drills), or require hosting/privacy decisions (retention, centralized alerts, distributed rate limits, encryption at rest and an external penetration test). Public-image download auditing remains intentionally open pending the scanner and hosting/cache policy.

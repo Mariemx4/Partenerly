@@ -26,13 +26,10 @@ public sealed class SoonController : PartnerlyController
     ]));
 
     [HttpGet, RequirePlatformModerator]
-    public IActionResult Users() => Page("users", new("User accounts.", "Account review, verification and suspension.", "V4"));
+    public IActionResult Users() => RedirectToAction("Users", "Governance");
 
     [HttpGet, RequirePlatformModerator]
-    public IActionResult Disputes() => Page("disputes", new("Disputes.", "Partnership disputes and their resolution.", "V4"));
-
-    [HttpGet, RequirePlatformModerator]
-    public IActionResult Agencies() => Page("agencies", new("Agency oversight.", "Agency verification and organization membership.", "V4"));
+    public IActionResult Agencies() => RedirectToAction("Agencies", "Governance");
 
     private ViewResult Page(string nav, ComingSoon model)
     {

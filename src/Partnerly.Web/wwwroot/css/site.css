@@ -482,3 +482,17 @@ a.day:focus-visible { outline: 2px solid var(--ink, #1c1c1a); outline-offset: -2
 fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; min-width: 0; }
 fieldset legend { font-size: .9em; padding: 0 4px; }
 fieldset .row { gap: 6px 14px; }
+
+/* V4a D1: two-factor setup, recovery codes, password confirmation, staff notice. */
+.qr { display: block; width: min(246px, 100%); height: auto; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 8px; background: white; }
+code.key { font-size: 14px; letter-spacing: 1px; word-break: break-all; }
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 0; list-style: none; }
+.codes code { display: block; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 6px; font-size: 14px; text-align: center; }
+.panel.narrow { max-width: 460px; }
+
+/* V4a D2: moderation cases and reports. */
+.prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-link { color: inherit; text-decoration: underline; }
+
+/* Staff review tables and audit identifiers must fit narrow screens. */
+.governance-table td,.governance-table dialog h3{overflow-wrap:anywhere}

@@ -4,19 +4,20 @@ using Partnerly.Domain;
 namespace Partnerly.Application;
 
 public sealed record PaymentReportDto(Guid Id, PaymentMethod Method, string Reference, DateOnly TransferredOn, string? Note, string ReportedBy,
-    DateTime CreatedUtc, FileDto? Proof, PaymentDecision? Decision, string? Reason, string? DecidedBy, DateTime? DecidedUtc);
+    DateTime CreatedUtc, FileDto? Proof, PaymentDecision? Decision, string? Reason, string? DecidedBy, DateTime? DecidedUtc, bool SetAside = false);
+/// <summary><see cref="SetAside"/>: an unanswered report that a moderator's "back to pending" closed (V4a D3); it can no longer be answered.</summary>
 public sealed record PaymentDisputeDto(Guid Id, string OpenedBy, bool ByYou, string Reason, DateTime CreatedUtc, DisputeOutcome? Outcome, string? Note,
-    string? ResolvedBy, DateTime? ResolvedUtc);
+    string? ResolvedBy, DateTime? ResolvedUtc, bool Escalated = false);
 
 /// <summary>One payment obligation with its full, immutable report and dispute history, as the viewer may act on it.</summary>
 public sealed record ObligationDto(Guid Id, Guid CollaborationId, Guid CampaignId, string CampaignTitle, ObligationKind Kind, string Label, decimal Amount, string Currency,
     DateOnly DueOn, ObligationStatus Status, string PayerName, string PayeeName, bool YouPay, int Revision, DateOnly AgreedOn, bool Late,
     IReadOnlyList<PaymentReportDto> Reports, IReadOnlyList<PaymentDisputeDto> Disputes,
-    bool CanReport, bool CanDecide, bool CanDispute, bool CanMarkReceived, bool CanWithdrawDispute)
+    bool CanReport, bool CanDecide, bool CanDispute, bool CanMarkReceived, bool CanWithdrawDispute, bool CanEscalate = false)
 {
-    public PaymentReportDto? OpenReport => Reports.FirstOrDefault(r => r.Decision == null);
+    public PaymentReportDto? OpenReport => Reports.FirstOrDefault(r => r.Decision == null && !r.SetAside);
     public PaymentDisputeDto? OpenDispute => Disputes.FirstOrDefault(d => d.Outcome == null);
-    public bool HasActions => CanReport || CanDecide || CanDispute || CanMarkReceived || CanWithdrawDispute;
+    public bool HasActions => CanReport || CanDecide || CanDispute || CanMarkReceived || CanWithdrawDispute || CanEscalate;
 }
 
 public enum PaymentFilter { All, Pending, Reported, Paid, Disputed }
@@ -132,6 +133,9 @@ public sealed class PaymentService
         var disputes = await data.PaymentDisputes.AsNoTracking().Where(d => ids.Contains(d.ObligationId)).OrderBy(d => d.CreatedUtc).ToListAsync();
         var disputeIds = disputes.Select(d => d.Id).ToList();
         var resolutions = await data.DisputeResolutions.AsNoTracking().Where(r => disputeIds.Contains(r.DisputeId)).ToDictionaryAsync(r => r.DisputeId);
+        var disputeKeys = disputeIds.Select(d => d.ToString()).ToList();
+        var escalated = (await data.ModerationCases.AsNoTracking().Where(c => c.Kind == CaseKind.PaymentDispute && c.SubjectType == nameof(PaymentDispute)
+            && disputeKeys.Contains(c.SubjectId!)).Select(c => c.SubjectId!).ToListAsync()).ToHashSet();
         var canReport = actor.Has(Permissions.PaymentReport);
         var canConfirm = actor.Has(Permissions.PaymentConfirm);
         var today = Today;
@@ -139,18 +143,19 @@ public sealed class PaymentService
         {
             var o = r.Obligation;
             string Name(Guid id) => id == r.OwnerId ? r.OwnerName : r.CreatorName;
+            var setAsideUntil = SetAsideUntil(disputes.Where(x => x.ObligationId == o.Id).Select(x => resolutions.GetValueOrDefault(x.Id)));
             var history = reports.Where(x => x.ObligationId == o.Id).Select(x =>
             {
                 decisions.TryGetValue(x.Id, out var d);
                 var proof = x.ProofFile is { } f ? new FileDto(f.Id, f.FileName, f.Kind, f.SizeBytes, Name(x.ReportedByWorkspaceId), f.CreatedUtc) : null;
                 return new PaymentReportDto(x.Id, x.Method, x.Reference, x.TransferredOn, x.Note, Name(x.ReportedByWorkspaceId), x.CreatedUtc, proof,
-                    d?.Decision, d?.Reason, d == null ? null : Name(d.DecidedByWorkspaceId), d?.DecidedUtc);
+                    d?.Decision, d?.Reason, d == null ? null : Name(d.DecidedByWorkspaceId), d?.DecidedUtc, d == null && x.CreatedUtc <= setAsideUntil);
             }).ToList();
             var disputeHistory = disputes.Where(x => x.ObligationId == o.Id).Select(x =>
             {
                 resolutions.TryGetValue(x.Id, out var res);
                 return new PaymentDisputeDto(x.Id, Name(x.OpenedByWorkspaceId), x.OpenedByWorkspaceId == ws, x.Reason, x.CreatedUtc, res?.Outcome, res?.Note,
-                    res == null ? null : Name(res.ResolvedByWorkspaceId), res?.ResolvedUtc);
+                    res == null ? null : res.ResolvedByWorkspaceId is { } by ? Name(by) : "Partnerly moderation", res?.ResolvedUtc, escalated.Contains(x.Id.ToString()));
             }).ToList();
             var payer = o.PayerId == ws;
             var sidePermission = payer ? canReport : canConfirm;
@@ -162,8 +167,56 @@ public sealed class PaymentService
                 CanDecide: !payer && canConfirm && o.Status == ObligationStatus.Reported,
                 CanDispute: sidePermission && o.Status is ObligationStatus.Pending or ObligationStatus.Reported,
                 CanMarkReceived: !payer && canConfirm && o.Status == ObligationStatus.Disputed,
-                CanWithdrawDispute: sidePermission && open is { ByYou: true } && o.Status == ObligationStatus.Disputed);
+                CanWithdrawDispute: sidePermission && open is { ByYou: true } && o.Status == ObligationStatus.Disputed,
+                CanEscalate: sidePermission && open is { Escalated: false } && o.Status == ObligationStatus.Disputed);
         }).ToList();
+    }
+
+    /// <summary>
+    /// Unanswered transfer reports created up to this time were set aside by a moderator's "back to pending": they stay in
+    /// the history but can no longer be confirmed or rejected (the payer reports again).
+    /// </summary>
+    internal static DateTime SetAsideUntil(IEnumerable<PaymentDisputeResolution?> resolutions) =>
+        resolutions.Where(r => r is { Outcome: DisputeOutcome.ModeratedPending }).Select(r => r!.ResolvedUtc).DefaultIfEmpty(DateTime.MinValue).Max();
+
+    /// <summary>
+    /// A party asks Partnerly to review the open dispute (same side permission as disputing). One case per dispute; the
+    /// other party is notified. Staff then decide on the moderation case; nothing about the payment changes here.
+    /// </summary>
+    public async Task<Result<Guid>> EscalateAsync(ActorContext actor, Guid obligationId, Guid disputeId, string? detail, IReadOnlyList<UploadInput>? evidence = null)
+    {
+        if (!actor.Has(Permissions.FinanceRead)) return Result.Forbidden();
+        var o = await LoadAsync(actor, obligationId);
+        if (o == null) return Result.NotFound();
+        if (!actor.Has(o.PayerId == actor.Workspace ? Permissions.PaymentReport : Permissions.PaymentConfirm)) return Result.Forbidden();
+        var dispute = await data.PaymentDisputes.AsNoTracking().SingleOrDefaultAsync(d => d.Id == disputeId && d.ObligationId == o.Id);
+        if (dispute == null) return Result.NotFound();
+        if (await data.DisputeResolutions.AnyAsync(r => r.DisputeId == disputeId) || o.Status != ObligationStatus.Disputed)
+            return Result.Conflict("This dispute is already resolved.");
+        var key = disputeId.ToString();
+        if (await data.ModerationCases.AnyAsync(c => c.Kind == CaseKind.PaymentDispute && c.SubjectType == nameof(PaymentDispute) && c.SubjectId == key))
+            return Result.Conflict("This dispute is already with the Partnerly team.");
+        var other = o.PayerId == actor.Workspace ? o.PayeeId : o.PayerId;
+        ModerationCase c;
+        try
+        {
+            c = CaseRules.Open(CaseKind.PaymentDispute, ReportCategory.PaymentIssue, detail, other, nameof(PaymentDispute), key,
+                $"{o.Collaboration.Proposal.Campaign.Title} · {(o.Kind == ObligationKind.Deposit ? "deposit" : "balance")} payment", actor.UserId, actor.Workspace, Now);
+        }
+        catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
+        var (stored, fileError) = await files.StoreAllAsync(actor, evidence ?? []);
+        if (fileError != null) return Result.Invalid(fileError);
+        data.ModerationCases.Add(c);
+        foreach (var file in stored)
+        {
+            data.Files.Add(file);
+            data.ModerationEvidence.Add(new ModerationEvidence { CaseId = c.Id, FileId = file.Id, AddedByUserId = actor.UserId, AddedUtc = Now });
+            audit.Record(actor, AuditActions.FileUploaded, nameof(StoredFile), file.Id, $"case={c.Id};kind={file.Kind};bytes={file.SizeBytes};sha256={file.Sha256[..16]}");
+        }
+        Notify(o, other, NotificationKinds.PaymentEscalated, "a payment dispute was sent to the Partnerly team");
+        audit.Record(actor, AuditActions.PaymentDisputeEscalated, nameof(PaymentObligation), o.Id, $"dispute={disputeId};case={c.Id};evidence={stored.Count}");
+        if (!await SaveOrDiscardAsync(stored)) return Result.Conflict("This dispute is already with the Partnerly team.");
+        return Result<Guid>.Ok(c.Id, "The Partnerly team will review this dispute. Completion stays blocked until it is resolved.");
     }
 
     /// <summary>The payer (payment.report) records an off-platform transfer, optionally with one proof file (image or PDF).</summary>
@@ -180,10 +233,14 @@ public sealed class PaymentService
             return Result.Invalid("Attach the proof as an image (JPG, PNG, WEBP) or a PDF.");
         var agreed = await data.Agreements.Where(a => a.Id == o.AgreementId).Select(a => a.AcceptedUtc).SingleAsync();
         PaymentReport report;
+        var reportUtc = Now;
+        var setAside = await SetAsideUntilAsync(o.Id);
+        // PostgreSQL stores microseconds. A new report must sort after the resolution even with a frozen/coarse clock.
+        if (reportUtc <= setAside) reportUtc = setAside.AddTicks(10);
         try
         {
             report = PaymentRules.Report(o, actor.Workspace, actor.UserId, new TransferDetails(request.Method, request.Reference, request.TransferredOn, request.Note),
-                null, Today, DateOnly.FromDateTime(agreed), Now);
+                null, Today, DateOnly.FromDateTime(agreed), reportUtc);
         }
         catch (SideException ex) { return Result.Forbidden(ex.Message); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
@@ -229,6 +286,7 @@ public sealed class PaymentService
         if (!actor.Has(Permissions.PaymentConfirm)) return Result.Forbidden();
         var report = await data.PaymentReports.SingleOrDefaultAsync(r => r.Id == reportId && r.ObligationId == o.Id);
         if (report == null) return Result.NotFound();
+        if (report.CreatedUtc <= await SetAsideUntilAsync(o.Id)) return Result.Conflict("This report was set aside by Partnerly moderation. The payer reports the transfer again.");
         var existing = await data.PaymentDecisions.AsNoTracking().SingleOrDefaultAsync(d => d.ReportId == reportId);
         // A second click on "Confirm receipt" changes nothing and reports success.
         if (existing is { Decision: PaymentDecision.Confirmed } && decision == PaymentDecision.Confirmed) return Result.Ok("This transfer is already confirmed.");
@@ -288,9 +346,11 @@ public sealed class PaymentService
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         data.DisputeResolutions.Add(resolution);
         // A payee confirming receipt also answers the report that was waiting, so the history stays consistent.
+        if (outcome is not (DisputeOutcome.Received or DisputeOutcome.Withdrawn)) return Result.Invalid("Choose how the dispute ends.");
         if (outcome == DisputeOutcome.Received)
         {
-            var open = await data.PaymentReports.Where(r => r.ObligationId == o.Id && !data.PaymentDecisions.Any(d => d.ReportId == r.Id)).ToListAsync();
+            var setAside = await SetAsideUntilAsync(o.Id);
+            var open = await data.PaymentReports.Where(r => r.ObligationId == o.Id && r.CreatedUtc > setAside && !data.PaymentDecisions.Any(d => d.ReportId == r.Id)).ToListAsync();
             foreach (var r in open)
                 data.PaymentDecisions.Add(new PaymentReportDecision
                 {
@@ -339,6 +399,10 @@ public sealed class PaymentService
     /// </summary>
     private void Notify(PaymentObligation o, Guid recipient, string kind, string text) =>
         PartnershipQueries.Notify(data, recipient, o.CollaborationId, kind, $"{o.Collaboration.Proposal.Campaign.Title}: {text}.");
+
+    private async Task<DateTime> SetAsideUntilAsync(Guid obligationId) =>
+        await data.DisputeResolutions.Where(r => r.Outcome == DisputeOutcome.ModeratedPending && data.PaymentDisputes.Any(d => d.Id == r.DisputeId && d.ObligationId == obligationId))
+            .Select(r => (DateTime?)r.ResolvedUtc).MaxAsync() ?? DateTime.MinValue;
 
     private async Task<bool> SaveAsync()
     {

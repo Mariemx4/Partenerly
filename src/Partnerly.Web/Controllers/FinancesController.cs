@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Partnerly.Application;
 using Partnerly.Domain;
+using Microsoft.AspNetCore.RateLimiting;
 using Partnerly.Web.Security;
 
 namespace Partnerly.Web.Controllers;
@@ -42,6 +43,20 @@ public sealed class FinancesController(AgencyService agency, AgencyFeeService fe
     public async Task<IActionResult> Report(Guid id, int revision, PaymentMethod method, string? reference, DateOnly transferredOn, string? note) =>
         After(await fees.ReportAsync(Actor, id, revision, new ReportTransferRequest(method, reference, transferredOn, note)), ToClientFees);
 
+    /// <summary>Either side disputes a fee (client: payment.report; agency: its own payment.confirm). The service decides the side.</summary>
+    [HttpPost, RequireWorkspace]
+    public async Task<IActionResult> Dispute(Guid id, int revision, string? reason) =>
+        After(await fees.DisputeAsync(Actor, id, revision, reason), Return);
+
+    [HttpPost, RequireWorkspace]
+    public async Task<IActionResult> Resolve(Guid id, Guid disputeId, int revision, DisputeOutcome outcome, string? note) =>
+        After(await fees.ResolveDisputeAsync(Actor, id, disputeId, revision, outcome, note), Return);
+
+    [HttpPost, RequireWorkspace, EnableRateLimiting(RateLimits.Uploads)]
+    [RequestSizeLimit(UploadLimits.MaxRequestBytes), RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.MaxRequestBytes)]
+    public async Task<IActionResult> Escalate(Guid id, Guid disputeId, string? detail, List<IFormFile>? files) =>
+        After(await fees.EscalateAsync(Actor, id, disputeId, detail, UploadLimits.Inputs(files)), _ => Return(), Return);
+
     /// <summary>Illustrative invoice preview of an agency fee (agency or client side), marked "not a tax invoice".</summary>
     [HttpGet, RequireWorkspace]
     public async Task<IActionResult> Invoice(Guid id) => Show(await fees.InvoiceAsync(Actor, id), invoice =>
@@ -52,4 +67,5 @@ public sealed class FinancesController(AgencyService agency, AgencyFeeService fe
 
     private IActionResult ToFees() => RedirectToAction(nameof(Index), new { tab = "fees" });
     private IActionResult ToClientFees() => RedirectToAction("Finance", "Records", new { tab = "agency" });
+    private IActionResult Return() => Actor.HomeWorkspaceType == WorkspaceType.Agency ? ToFees() : ToClientFees();
 }

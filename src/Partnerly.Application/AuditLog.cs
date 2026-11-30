@@ -38,6 +38,10 @@ public static class AuditActions
     public const string PaymentRejected = "payment.rejected";
     public const string PaymentDisputed = "payment.disputed";
     public const string PaymentDisputeResolved = "payment.dispute_resolved";
+    public const string PaymentDisputeEscalated = "payment.dispute_escalated";
+    public const string AgencyFeeDisputed = "agency_fee.disputed";
+    public const string AgencyFeeDisputeResolved = "agency_fee.dispute_resolved";
+    public const string AgencyFeeDisputeEscalated = "agency_fee.dispute_escalated";
     public const string MeetingScheduled = "meeting.scheduled";
     public const string MeetingRescheduled = "meeting.rescheduled";
     public const string MeetingAnswered = "meeting.answered";
@@ -60,6 +64,16 @@ public static class AuditActions
     public const string ModerationVisibility = "moderation.visibility_changed";
     public const string PlatformAdminGranted = "platform_admin.granted";
     public const string DemoSignIn = "demo.sign_in";
+    public const string MfaEnabled = "account.mfa_enabled";
+    public const string MfaDisabled = "account.mfa_disabled";
+    public const string RecoveryCodesGenerated = "account.recovery_codes_generated";
+    public const string RecoveryCodeUsed = "account.recovery_code_used";
+    public const string Reauthenticated = "account.reauthenticated";
+    public const string ReauthenticationFailed = "account.reauthentication_failed";
+    public const string CaseReported = "case.reported";
+    public const string CaseAssigned = "case.assigned";
+    public const string CaseNoteAdded = "case.note_added";
+    public const string CaseDecided = "case.decided";
 }
 
 /// <summary>

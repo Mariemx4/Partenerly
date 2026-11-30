@@ -73,7 +73,8 @@ Services: `DirectoryService`, `WorkspaceService`, `CampaignService`, `Partnershi
 `FileService` (uploads/downloads), `CompletionService` (completion, cancellation, reviews), `PaymentService` (payment reports,
 decisions, disputes, Finances/Earnings, invoice preview, proof download), `CalendarService` (calendar, versioned meetings and RSVP),
 `NotificationService` (bell, list, per-user read state), `ProfileService` (my profile, images, socials, portfolio, rate card),
-`RelationshipService` (saved profiles, past partners, reviews, preferences, workspace settings), `AccessService`, `TeamService`, `ModerationService`, `OnboardingService`, `PlatformAdminService`, `ActorResolver`.
+`RelationshipService` (saved profiles, past partners, reviews, preferences, workspace settings), `AccessService`, `TeamService`, `ModerationService`, `OnboardingService`, `PlatformAdminService`, `ActorResolver`,
+`CaseService` (V4a: reports, the moderation queue, notes, assignment, decisions, evidence).
 They take request records, return DTO records and never expose EF entities. `IPartnerlyData` (the DbSets) is
 `internal` to Application/Infrastructure, so the web layer cannot query tables. A test also checks that no controller takes a `DbContext`.
 
@@ -213,4 +214,30 @@ V3 adds mandates with versions, permissions and decisions, client assignments, i
 creator network and agency fees with reports and decisions. Differences from the draft: a mandate's terms are immutable
 versions (no editable terms row); agency fees are their own tables (not payment obligations of a collaboration) and have no
 dispute flow; report totals are computed (no `report_snapshots`). Moderation cases and subscriptions are V4.
+V4a adds `ModerationCases` (reports, verification requests, escalated disputes) ──< `ModerationEvidence`, `ModerationNotes`
+and `ModerationDecisions`, and workspace-level notifications (`Notifications.ProposalId` nullable, plus `RecipientUserId`
+for personal kinds and `ResourceId`). Differences from the draft: case status values are open / in_review / resolved /
+dismissed (the brief's vocabulary); decisions carry an outcome enum and the reason shown to the parties; internal notes are
+their own append-only table (the draft had one `note` column on decisions); cases record the reported record as
+(`SubjectType`, `SubjectId`) plus a captured label instead of `reported_actor_id`.
 `docs/design/Partnerly-Responsive.html` is the approved visual design.
+
+## V4a D3: dispute resolution
+
+Payment and agency-fee disputes can be escalated to a moderation case. Staff never act as payer/payee: a moderated resolution has no acting workspace and creates no payee receipt decision. Paid requires an accepted transfer report, private proof and a recorded reason. Returning to pending sets old unanswered reports aside without deleting them. Both parties receive permission-filtered notifications. Staff belonging to either party cannot decide. EF migration: `20261130121001_DisputeResolution`; allowed/denied, evidence, append-only, concurrency and HTTP flows are tested.
+
+## V4a D4: verification and independent suspension
+
+`GovernanceService` supplies staff account search, agency oversight with active client mandates, a filtered read-only audit reader, verification and suspension. `UserAccessStates` is separate from `Workspaces.Status`; `GovernanceDecisions` is append-only. `Workspaces.Verification` and `GovernanceRevision` support reviewed badges and optimistic concurrency. Identity operations stay behind `IStaffAccountSecurity` in Infrastructure. The runtime checks user access on every request; counterparties retain collaboration history. Migration `20261130122053_GovernanceControls` is tested Up → Down → Up with existing memberships and agreements preserved.
+
+Rollback safety: the V4a migrations refuse a downgrade that would erase newly written dispute resolutions, agency-fee disputes, verification state or account-access decisions. Pre-V4 memberships, agreements, payments and notifications are exercised through Up → Down → Up in isolated databases. For an installation already using governance, restore a pre-upgrade backup into a separate database rather than deleting its history. EF applies each migration in its own transaction; do not use a multi-version downgrade as a substitute for restoring a backup.
+
+The `V4aPreview` launch profile uses `partnerly_v4a_preview`, port 5085 and separate file storage. Create that database on the local compose PostgreSQL before `dotnet run --project src/Partnerly.Web --launch-profile V4aPreview`. It never points at the Docker web app's `partnerly` database.
+
+Cancellation conflicts can be reported from a collaboration with a pending or declined cancellation. They use the existing private report/evidence/decision controls and appear under the dedicated queue kind. Staff decisions record policy guidance only; they never create a party's cancellation acceptance or change the collaboration's commercial state.
+
+## V4a D5: workspace notifications
+
+Mandate proposals, authorization, decline and revocation, agency-fee records/reports/decisions/disputes, and client assignments now write workspace notifications in the business transaction. Verification, moderation outcomes and suspension/restoration use the same path. Readers recheck their current permissions, direct membership, mandate/fee relationship and agency assignment; personal assignment/case notices never reach colleagues. Removed-assignment notices use generic text with no client content. Notifications contain no amounts.
+
+`MandateExpiryWorker` checks accepted-version end dates each minute. `MandateExpiryService` locks the agency workspace, rechecks expiry and records at most one notice per accepted version and recipient; permissions expire immediately in ActorResolver independently of this worker. D5 uses the notification columns added by D2 and needs no additional migration. Notification writes become visible only after a successful commit; failed business transactions publish nothing. Email remains V4b.

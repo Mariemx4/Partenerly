@@ -1,5 +1,6 @@
 @model CampaignDetails
 @inject TimeProvider Clock
+@inject CurrentActor Current
 @{
     OfferTermsForm blankTerms = OfferTermsForm.Blank<OfferTermsForm>(DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime));
     var c = Model.Campaign;
@@ -9,7 +10,9 @@
 }
 <a class="btn text" asp-action="Index">← Campaigns</a>
 <div class="gap"></div>
-<page-head title="@($"{c.Title}.")" lead="@($"{c.OwnerName} · Deadline {Fmt.Date(c.Deadline)}")"><status-chip value="@c.Status.ToString()" /></page-head>
+<page-head title="@($"{c.Title}.")" lead="@($"{c.OwnerName} · Deadline {Fmt.Date(c.Deadline)}")"><status-chip value="@c.Status.ToString()" />
+    @if (!Model.IsOwner && Current.Actor?.Has(Permissions.CaseReport) == true) { <a class="btn text" asp-controller="Cases" asp-action="Report" asp-route-kind="CampaignReport" asp-route-id="@c.Id">Report</a> }
+</page-head>
 @if (Model.IsOwner)
 {
     <nav class="tabs" aria-label="Campaign sections">

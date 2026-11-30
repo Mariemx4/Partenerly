@@ -59,18 +59,24 @@ public sealed class SeedAndFlowTests(SeededApp app) : IClassFixture<SeededApp>
     }
 
     [Fact]
-    public async Task Admin_is_an_active_platform_admin_without_a_workspace()
+    public async Task Admin_is_a_platform_admin_without_a_workspace_whose_powers_need_mfa()
     {
+        // V4a D1: a password-only sign-in of the seeded admin lands on Security and gets no platform powers.
         var client = app.Browser();
         var login = await WebApp.PostForm(client, "/Account/Login", "/Account/Login",
             new Dictionary<string, string> { ["Email"] = "admin@partnerly.example", ["Password"] = SeededApp.SeedPassword });
-        Assert.Equal("/Moderation", login.Headers.Location!.ToString());
-        var moderation = await client.GetStringAsync("/Moderation");
-        Assert.Contains("Maison Bloom", moderation);
+        Assert.Equal("/Security", login.Headers.Location!.ToString());
+        Assert.Contains("/Account/AccessDenied", (await client.GetAsync("/Moderation")).Headers.Location!.ToString());
         var me = await client.GetFromJsonAsync<MyWorkspacesDto>("/api/v1/workspaces/me", Json);
         Assert.Null(me!.Current);
-        Assert.True(me.IsPlatformModerator);
+        Assert.False(me.IsPlatformModerator);
         Assert.Contains("/Account/AccessDenied", (await client.GetAsync("/Campaigns")).Headers.Location!.ToString());
+
+        // The Development demo button (Demo:Enabled) stands in for MFA, and still grants no workspace.
+        var demo = await Pages.DemoAsync(app, "Admin");
+        Assert.Contains("Maison Bloom", await demo.GetStringAsync("/Moderation"));
+        Assert.True((await demo.GetFromJsonAsync<MyWorkspacesDto>("/api/v1/workspaces/me", Json))!.IsPlatformModerator);
+        Assert.Contains("/Account/AccessDenied", (await demo.GetAsync("/Campaigns")).Headers.Location!.ToString());
     }
 
     [Fact]

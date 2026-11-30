@@ -10,7 +10,7 @@ public sealed record ProposalSummary(Guid Id, Guid CampaignId, string CampaignTi
 {
     public string PartnerName => IsOwner ? CreatorName : OwnerName;
 }
-public sealed record MessageDto(string SenderName, string Body, DateTime SentUtc, bool Mine = false);
+public sealed record MessageDto(string SenderName, string Body, DateTime SentUtc, bool Mine = false, long Id = 0);
 public sealed record DeliverableSpecDto(string Type, string Platform, int Quantity, DateOnly DueOn, string? Description)
 {
     public string Title => $"{Quantity} × {Type} · {Platform}";
@@ -147,7 +147,7 @@ public sealed class PartnershipService
         var canReadMessages = actor.Has(Permissions.MessageRead);
         var messages = canReadMessages
             ? await data.Messages.AsNoTracking().Where(m => m.ProposalId == id).OrderBy(m => m.SentUtc).ThenBy(m => m.Id)
-                .Select(m => new MessageDto(m.Sender.Name, m.Body, m.SentUtc, m.SenderId == ws)).ToListAsync()
+                .Select(m => new MessageDto(m.Sender.Name, m.Body, m.SentUtc, m.SenderId == ws, m.Id)).ToListAsync()
             : [];
         var hidden = deal.HiddenFrom(ws);
         var rows = await data.OfferVersions.AsNoTracking().Include(v => v.Deliverables).Where(v => v.ProposalId == id)
@@ -385,7 +385,7 @@ public sealed class PartnershipService
             .SingleOrDefaultAsync(p => p.Id == id);
         if (deal == null) return Result.NotFound();
         var messages = await data.Messages.AsNoTracking().Where(m => m.ProposalId == id).OrderBy(m => m.SentUtc).ThenBy(m => m.Id)
-            .Select(m => new MessageDto(m.Sender.Name, m.Body, m.SentUtc, m.SenderId == ws)).ToListAsync();
+            .Select(m => new MessageDto(m.Sender.Name, m.Body, m.SentUtc, m.SenderId == ws, m.Id)).ToListAsync();
         return new ConversationDto(deal.Id, deal.Title, deal.Partner, deal.Stage, messages, actor.Has(Permissions.MessageSend),
             actor.Has(Permissions.ProposalRead) || (deal.Stage == DealStage.Accepted && actor.Has(Permissions.CollaborationRead)));
     }

@@ -1,0 +1,25 @@
+@model MyCaseDetails
+<page-head title="@Model.Label" lead="@($"{Fmt.Kind(Model.Kind)} · sent {Fmt.DateTime(Model.CreatedUtc)}")" eyebrow="YOUR REPORT">
+    <status-chip value="@Fmt.CaseState(Model.Status)" />
+</page-head>
+<div class="split">
+    <section class="panel">
+        <h2>What you reported</h2>
+        <kv label="Reason" value="@Fmt.Category(Model.Category)" />
+        <p class="prewrap">@Model.Detail</p>
+        @if (Model.EvidenceNames.Count > 0)
+        {
+            <p><small>Evidence (private, seen only by the Partnerly team): @string.Join(", ", Model.EvidenceNames)</small></p>
+        }
+    </section>
+    <section class="panel">
+        <h2>Outcome</h2>
+        @if (Model.Decisions.Count == 0) { <p>The Partnerly team has not decided yet. You will get a notification.</p> }
+        @foreach (var d in Model.Decisions)
+        {
+            <line-row name="@Fmt.Outcome(d.Outcome)" detail="@Fmt.DateTime(d.CreatedUtc)" avatar="false" />
+            <p class="prewrap">@d.Reason</p>
+        }
+    </section>
+</div>
+<p><a class="btn text" asp-action="Index">← All my reports</a></p>

@@ -1,0 +1,39 @@
+@model QueuePage
+<page-head title="Disputes." lead="The moderation queue: reports, verification requests, payment and agency-fee disputes, cancellation conflicts and agency issues." />
+<div class="metrics">
+    <stat-tile label="Pending" value="@Fmt.Count(Model.Open)" />
+    <stat-tile label="In review" value="@Fmt.Count(Model.InReview)" />
+    <stat-tile label="Open disputes" value="@Fmt.Count(Model.Disputes)" />
+</div>
+<form method="get" asp-action="Disputes" class="row filters">
+    <label>Kind<select name="kind">
+        <option value="">All kinds</option>
+        @foreach (var k in Enum.GetValues<CaseKind>()) { <option value="@k" selected="@(Model.Kind == k)">@Fmt.Kind(k)</option> }
+    </select></label>
+    <label>Status<select name="status">
+        <option value="">All statuses</option>
+        @foreach (var s in Enum.GetValues<CaseStatus>()) { <option value="@s" selected="@(Model.Status == s)">@Fmt.CaseState(s)</option> }
+    </select></label>
+    <button class="btn secondary" type="submit">Filter</button>
+</form>
+<div class="gap"></div>
+@if (Model.Rows.Count == 0) { <empty-state text="Nothing matches these filters." /> }
+else
+{
+    <div class="table"><table>
+        <thead><tr><th>Subject</th><th>Kind</th><th>Status</th><th>Assigned</th><th>Opened</th><th><span class="visually-hidden">Action</span></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td data-label="Subject"><b>@r.Label</b>@if (r.SubjectName is { } n && n != r.Label) {<br /><small>@n</small>}</td>
+                <td data-label="Kind">@Fmt.Kind(r.Kind)</td>
+                <td data-label="Status"><status-chip value="@Fmt.CaseState(r.Status)" /></td>
+                <td data-label="Assigned">@(r.Assignee ?? "—")</td>
+                <td data-label="Opened">@Fmt.Date(r.CreatedUtc)</td>
+                <td data-label=""><a class="btn secondary" asp-action="Case" asp-route-id="@r.Id">Review</a></td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+}

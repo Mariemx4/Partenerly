@@ -1,5 +1,6 @@
 @* Completion, cancellation and reviews (the prototype's collabV3 bottom row and review dialog). *@
 @model CollaborationDetails
+@inject CurrentActor Current
 @{
     var d = Model;
     var c = d.Completion;
@@ -38,6 +39,10 @@
             </div>
         }
         <div class="row between">
+            @if (Current.Actor?.Has(Permissions.CaseReport) == true && d.Cancellations.Any(r => r.Answer == null || r.Answer == CancellationAnswer.Declined))
+            {
+                <a class="btn text" asp-controller="Cases" asp-action="Report" asp-route-kind="CancellationConflict" asp-route-id="@d.Id">Report a cancellation conflict</a>
+            }
             @if (d.CanRequestCancellation)
             {
                 <ui-dialog label="Request cancellation" title="Request cancellation" button="danger">

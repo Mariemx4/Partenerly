@@ -16,6 +16,9 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     : IdentityDbContext<IdentityUser<Guid>, IdentityRole<Guid>, Guid>(options), IPartnerlyData
 {
     DbSet<Workspace> IPartnerlyData.Workspaces => Set<Workspace>();
+    DbSet<UserAccessState> IPartnerlyData.UserAccessStates => Set<UserAccessState>();
+    DbSet<GovernanceDecision> IPartnerlyData.GovernanceDecisions => Set<GovernanceDecision>();
+    Task IPartnerlyData.LockPlatformAsync() => Database.ExecuteSqlRawAsync("SELECT 1 FROM \"PlatformAdmins\" ORDER BY \"UserId\" FOR UPDATE");
     DbSet<Membership> IPartnerlyData.Memberships => Set<Membership>();
     DbSet<WorkspaceRole> IPartnerlyData.Roles => Set<WorkspaceRole>();
     DbSet<Permission> IPartnerlyData.Permissions => Set<Permission>();
@@ -31,6 +34,8 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<AgencyFee> IPartnerlyData.AgencyFees => Set<AgencyFee>();
     DbSet<AgencyFeeReport> IPartnerlyData.AgencyFeeReports => Set<AgencyFeeReport>();
     DbSet<AgencyFeeDecision> IPartnerlyData.AgencyFeeDecisions => Set<AgencyFeeDecision>();
+    DbSet<AgencyFeeDispute> IPartnerlyData.AgencyFeeDisputes => Set<AgencyFeeDispute>();
+    DbSet<AgencyFeeDisputeResolution> IPartnerlyData.AgencyFeeDisputeResolutions => Set<AgencyFeeDisputeResolution>();
     DbSet<ClientDetails> IPartnerlyData.ClientDetails => Set<ClientDetails>();
     DbSet<CreatorNetworkEntry> IPartnerlyData.CreatorNetwork => Set<CreatorNetworkEntry>();
     DbSet<OfferVersion> IPartnerlyData.OfferVersions => Set<OfferVersion>();
@@ -71,8 +76,12 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<UserPreference> IPartnerlyData.UserPreferences => Set<UserPreference>();
     DbSet<WorkspaceMessage> IPartnerlyData.Messages => Set<WorkspaceMessage>();
     DbSet<AuditEntry> IPartnerlyData.AuditEntries => Set<AuditEntry>();
+    DbSet<ModerationCase> IPartnerlyData.ModerationCases => Set<ModerationCase>();
+    DbSet<ModerationEvidence> IPartnerlyData.ModerationEvidence => Set<ModerationEvidence>();
+    DbSet<ModerationNote> IPartnerlyData.ModerationNotes => Set<ModerationNote>();
+    DbSet<ModerationDecision> IPartnerlyData.ModerationDecisions => Set<ModerationDecision>();
     IQueryable<AccountRecord> IPartnerlyData.Accounts => Users.AsNoTracking()
-        .Select(u => new AccountRecord { Id = u.Id, Email = u.Email, EmailConfirmed = u.EmailConfirmed });
+        .Select(u => new AccountRecord { Id = u.Id, Email = u.Email, EmailConfirmed = u.EmailConfirmed, TwoFactorEnabled = u.TwoFactorEnabled });
 
     async Task<IPartnerlyTransaction> IPartnerlyData.BeginTransactionAsync() =>
         Database.CurrentTransaction != null ? new JoinedTransaction() : new OwnedTransaction(await Database.BeginTransactionAsync());
@@ -83,6 +92,24 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);
+        model.Entity<UserAccessState>(u =>
+        {
+            u.ToTable("UserAccessStates");
+            u.HasKey(x => x.UserId);
+            u.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            u.Property(x => x.Revision).IsConcurrencyToken();
+        });
+        model.Entity<GovernanceDecision>(d =>
+        {
+            d.ToTable("GovernanceDecisions");
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.StaffUserId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.SubjectUserId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Action).HasMaxLength(64);
+            d.Property(x => x.Reason).HasMaxLength(1000);
+        });
+        model.Entity<Workspace>().Property(w => w.Verification).HasConversion(Snake<VerificationStatus>()).HasMaxLength(24);
+        model.Entity<Workspace>().Property(w => w.GovernanceRevision).IsConcurrencyToken();
         ConfigureAccess(model);
         // Table names predate the explicit IPartnerlyData sets; keep them stable.
         model.Entity<CampaignGrant>().ToTable("Grants");
@@ -218,6 +245,29 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
             d.Property(x => x.Decision).HasConversion(Snake<PaymentDecision>()).HasMaxLength(16);
             d.Property(x => x.Reason).HasMaxLength(PaymentDispute.ReasonMax);
+        });
+        model.Entity<AgencyFeeDispute>(d =>
+        {
+            d.ToTable("AgencyFeeDisputes");
+            d.HasOne<AgencyFee>().WithMany().HasForeignKey(x => x.FeeId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<Workspace>().WithMany().HasForeignKey(x => x.OpenedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.OpenedByUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Reason).HasMaxLength(PaymentDispute.ReasonMax);
+            d.Property(x => x.OpenedFrom).HasConversion(Snake<AgencyFeeStatus>()).HasMaxLength(16);
+            d.HasIndex(x => new { x.FeeId, x.CreatedUtc });
+        });
+        model.Entity<AgencyFeeDisputeResolution>(r =>
+        {
+            r.ToTable("AgencyFeeDisputeResolutions", t => t.HasCheckConstraint("CK_AgencyFeeDisputeResolutions_Moderated", ModeratedCheck));
+            r.HasKey(x => x.DisputeId);
+            r.HasOne<AgencyFeeDispute>().WithOne().HasForeignKey<AgencyFeeDisputeResolution>(x => x.DisputeId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ResolvedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ResolvedByUserId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<AgencyFeeReport>().WithMany().HasForeignKey(x => x.AcceptedReportId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Outcome).HasConversion(Snake<DisputeOutcome>()).HasMaxLength(24);
+            r.Property(x => x.Note).HasMaxLength(PaymentDispute.ReasonMax);
+            r.Ignore(x => x.Moderated);
         });
         model.Entity<InvitationMandate>(i =>
         {
@@ -443,13 +493,17 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
         });
         model.Entity<PaymentDisputeResolution>(r =>
         {
-            r.ToTable("PaymentDisputeResolutions");
+            // A party resolution names the workspace; a moderated one names the case and a recorded reason, never a workspace.
+            r.ToTable("PaymentDisputeResolutions", t => t.HasCheckConstraint("CK_PaymentDisputeResolutions_Moderated", ModeratedCheck));
             r.HasKey(x => x.DisputeId);
             r.HasOne<PaymentDispute>().WithOne().HasForeignKey<PaymentDisputeResolution>(x => x.DisputeId);
             r.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ResolvedByWorkspaceId).OnDelete(DeleteBehavior.Restrict);
             r.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ResolvedByUserId).OnDelete(DeleteBehavior.Restrict);
-            r.Property(x => x.Outcome).HasConversion(Snake<DisputeOutcome>()).HasMaxLength(16);
+            r.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            r.HasOne<PaymentReport>().WithMany().HasForeignKey(x => x.AcceptedReportId).OnDelete(DeleteBehavior.Restrict);
+            r.Property(x => x.Outcome).HasConversion(Snake<DisputeOutcome>()).HasMaxLength(24);
             r.Property(x => x.Note).HasMaxLength(PaymentDispute.ReasonMax);
+            r.Ignore(x => x.Moderated);
         });
         model.Entity<PartnershipReview>(r =>
         {
@@ -548,10 +602,12 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
         {
             n.HasOne<Proposal>().WithMany().HasForeignKey(x => x.ProposalId);
             n.HasOne<Workspace>().WithMany().HasForeignKey(x => x.RecipientId);
+            n.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.RecipientUserId).OnDelete(DeleteBehavior.Restrict);
             n.HasIndex(x => new { x.RecipientId, x.CreatedUtc });
             n.Property(x => x.Kind).HasMaxLength(40);
             n.Property(x => x.Text).HasMaxLength(Notification.TextMax);
         });
+        ConfigureModeration(model);
         model.Entity<NotificationRead>(r =>
         {
             r.ToTable("NotificationReads");
@@ -712,6 +768,64 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             a.Property(x => x.Role).HasConversion(Lower<PlatformRole>()).HasMaxLength(16);
             a.HasOne<IdentityUser<Guid>>().WithOne().HasForeignKey<PlatformAdmin>(x => x.UserId);
             a.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.GrantedBy).OnDelete(DeleteBehavior.SetNull);
+        });
+    }
+
+    /// <summary>Party resolutions name a workspace; moderated ones name a case and carry a reason; "paid" names the accepted report.</summary>
+    private const string ModeratedCheck =
+        "(\"Outcome\" IN ('received','withdrawn') AND \"ResolvedByWorkspaceId\" IS NOT NULL AND \"CaseId\" IS NULL) OR " +
+        "(\"Outcome\" IN ('moderated_paid','moderated_pending') AND \"ResolvedByWorkspaceId\" IS NULL AND \"CaseId\" IS NOT NULL " +
+        "AND \"Note\" IS NOT NULL AND length(trim(\"Note\")) >= 10 AND (\"Outcome\" = 'moderated_pending' OR \"AcceptedReportId\" IS NOT NULL))";
+
+    /// <summary>V4a: moderation cases with private evidence, staff notes and decisions (append-only except the case's status).</summary>
+    private static void ConfigureModeration(ModelBuilder model)
+    {
+        model.Entity<ModerationCase>(c =>
+        {
+            c.ToTable("ModerationCases", t => t.HasCheckConstraint("CK_ModerationCases_Subject",
+                "\"SubjectWorkspaceId\" IS NOT NULL OR \"SubjectId\" IS NOT NULL"));
+            c.HasOne<Workspace>().WithMany().HasForeignKey(x => x.SubjectWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne<Workspace>().WithMany().HasForeignKey(x => x.ReporterWorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.ReporterUserId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AssigneeUserId).OnDelete(DeleteBehavior.Restrict);
+            c.Property(x => x.Kind).HasConversion(Snake<CaseKind>()).HasMaxLength(32);
+            c.Property(x => x.Category).HasConversion(Snake<ReportCategory>()).HasMaxLength(32);
+            c.Property(x => x.Status).HasConversion(Snake<CaseStatus>()).HasMaxLength(16);
+            c.Property(x => x.Detail).HasMaxLength(ModerationCase.DetailMax);
+            c.Property(x => x.SubjectType).HasMaxLength(40);
+            c.Property(x => x.SubjectId).HasMaxLength(64);
+            c.Property(x => x.SubjectLabel).HasMaxLength(ModerationCase.SubjectLabelMax);
+            c.Property(x => x.Revision).IsConcurrencyToken();
+            c.HasIndex(x => new { x.Status, x.Kind, x.CreatedUtc });
+            c.HasIndex(x => new { x.ReporterUserId, x.CreatedUtc });
+            // A dispute is escalated once: one case per (kind, record).
+            c.HasIndex(x => new { x.Kind, x.SubjectType, x.SubjectId }).IsUnique()
+                .HasFilter("\"Kind\" IN ('payment_dispute','agency_fee_dispute')").HasDatabaseName("UX_ModerationCases_Dispute");
+        });
+        model.Entity<ModerationEvidence>(e =>
+        {
+            e.ToTable("ModerationEvidence");
+            e.HasKey(x => new { x.CaseId, x.FileId });
+            e.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.File).WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AddedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<ModerationNote>(n =>
+        {
+            n.ToTable("ModerationNotes");
+            n.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            n.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+            n.Property(x => x.Text).HasMaxLength(ModerationCase.NoteMax);
+            n.HasIndex(x => new { x.CaseId, x.CreatedUtc });
+        });
+        model.Entity<ModerationDecision>(d =>
+        {
+            d.ToTable("ModerationDecisions");
+            d.HasOne<ModerationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.StaffUserId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Outcome).HasConversion(Snake<CaseOutcome>()).HasMaxLength(24);
+            d.Property(x => x.Reason).HasMaxLength(ModerationCase.ReasonMax);
+            d.HasIndex(x => new { x.CaseId, x.CreatedUtc });
         });
     }
 

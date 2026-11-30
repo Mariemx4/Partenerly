@@ -9,6 +9,7 @@ internal sealed class AccountRecord
     public Guid Id { get; init; }
     public string? Email { get; init; }
     public bool EmailConfirmed { get; init; }
+    public bool TwoFactorEnabled { get; init; }
 }
 
 internal interface IPartnerlyTransaction : IAsyncDisposable
@@ -20,6 +21,9 @@ internal interface IPartnerlyTransaction : IAsyncDisposable
 internal interface IPartnerlyData
 {
     DbSet<Workspace> Workspaces { get; }
+    DbSet<UserAccessState> UserAccessStates { get; }
+    DbSet<GovernanceDecision> GovernanceDecisions { get; }
+    Task LockPlatformAsync();
     DbSet<Membership> Memberships { get; }
     DbSet<WorkspaceRole> Roles { get; }
     DbSet<Permission> Permissions { get; }
@@ -35,6 +39,8 @@ internal interface IPartnerlyData
     DbSet<AgencyFee> AgencyFees { get; }
     DbSet<AgencyFeeReport> AgencyFeeReports { get; }
     DbSet<AgencyFeeDecision> AgencyFeeDecisions { get; }
+    DbSet<AgencyFeeDispute> AgencyFeeDisputes { get; }
+    DbSet<AgencyFeeDisputeResolution> AgencyFeeDisputeResolutions { get; }
     DbSet<ClientDetails> ClientDetails { get; }
     DbSet<CreatorNetworkEntry> CreatorNetwork { get; }
     DbSet<OfferVersion> OfferVersions { get; }
@@ -75,6 +81,10 @@ internal interface IPartnerlyData
     DbSet<UserPreference> UserPreferences { get; }
     DbSet<NotificationRead> NotificationReads { get; }
     DbSet<AuditEntry> AuditEntries { get; }
+    DbSet<ModerationCase> ModerationCases { get; }
+    DbSet<ModerationEvidence> ModerationEvidence { get; }
+    DbSet<ModerationNote> ModerationNotes { get; }
+    DbSet<ModerationDecision> ModerationDecisions { get; }
     IQueryable<AccountRecord> Accounts { get; }
 
     /// <summary>Starts a transaction, or joins the one already open on this unit of work.</summary>

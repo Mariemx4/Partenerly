@@ -1,0 +1,51 @@
+@model Partnerly.Web.Controllers.StaffAccountsPage
+<page-head title="User accounts." lead="Trust, verification and account management." />
+<form method="get" class="row">
+    <label class="grow">Search accounts<input name="query" value="@Model.Query" maxlength="100" placeholder="Email address" /></label>
+    <label>Status<select name="suspended"><option value="">All accounts</option><option value="true" selected="@(Model.Suspended == true)">Suspended</option><option value="false" selected="@(Model.Suspended == false)">Active</option></select></label>
+    <button class="btn secondary" type="submit">Search</button>
+</form>
+<div class="gap"></div>
+<p><a class="btn secondary" asp-action="Audit">Read audit log</a> <a class="btn text" asp-controller="Security" asp-action="Confirm" asp-route-returnUrl="/Governance/Users">Confirm password for sensitive actions</a></p>
+<div class="gap"></div>
+<div class="table governance-table"><table>
+    <thead><tr><th>Account</th><th>Workspace / type</th><th>Status / verification</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+@foreach (var u in Model.Accounts)
+{
+    <tr>
+        <td data-label="Account"><b>@u.Email</b><br /><small>@(u.Confirmed ? "Email confirmed" : "Email unconfirmed") · MFA @(u.Mfa ? "enabled" : "not enabled")</small></td>
+        <td data-label="Workspace / type">@foreach (var w in u.Workspaces) { <div><b>@w.Name</b><br /><small>@w.Type</small></div> }</td>
+        <td data-label="Status / verification"><status-chip value="@(u.Suspended ? "Suspended" : "Active")" />
+            @foreach (var w in u.Workspaces) { <div><small>@w.Name · @w.Verification · @w.Status</small></div> }
+        </td>
+        <td data-label="Actions">
+            <ui-dialog label="Manage" title="Account review" button="secondary">
+                <h3>@u.Email</h3><p><small>Sensitive actions require password confirmation within five minutes.</small></p>
+                <form method="post" asp-action="SuspendUser" asp-route-id="@u.Id">
+                    <h3>@(u.Suspended ? "Restore account" : "Suspend account")</h3>
+                    <input type="hidden" name="suspended" value="@((!u.Suspended).ToString().ToLowerInvariant())" /><input type="hidden" name="revision" value="@u.Revision" /><input type="hidden" name="back" value="/Governance/Users" />
+                    <label>Reason<textarea name="reason" required minlength="10" maxlength="1000"></textarea></label>
+                    <p><small>This affects every membership of this user.</small></p><button class="btn" type="submit">@(u.Suspended ? "Restore account" : "Suspend account")</button>
+                </form>
+                <div class="gap"></div>
+                <form method="post" asp-action="ResetMfa" asp-route-id="@u.Id"><input type="hidden" name="back" value="/Governance/Users" />
+                    <h3>Reset MFA</h3><p><small>The authenticator and recovery codes will be invalidated. Staff must enrol and sign in with MFA again.</small></p>
+                    <label>Reason<textarea name="reason" required minlength="10" maxlength="1000"></textarea></label><button class="btn secondary" type="submit">Reset MFA</button>
+                </form>
+                @foreach (var w in u.Workspaces)
+                {
+                    <div class="gap"></div>
+                    <form method="post" asp-action="SuspendWorkspace" asp-route-id="@w.Id">
+                        <h3>@w.Name</h3><p><small>@w.Type · @w.Verification · @w.Status</small></p>
+                        <input type="hidden" name="suspended" value="@((w.Status != WorkspaceStatus.Suspended).ToString().ToLowerInvariant())" /><input type="hidden" name="revision" value="@w.Revision" /><input type="hidden" name="back" value="/Governance/Users" />
+                        <label>Reason<textarea name="reason" required minlength="10" maxlength="1000"></textarea></label><button class="btn secondary" type="submit">@(w.Status == WorkspaceStatus.Suspended ? "Restore workspace" : "Suspend workspace")</button>
+                    </form>
+                }
+            </ui-dialog>
+        </td>
+    </tr>
+}
+    </tbody>
+</table></div>
+@if (Model.Accounts.Count == 0) { <empty-state text="No matching accounts. Try another email or status." /> }

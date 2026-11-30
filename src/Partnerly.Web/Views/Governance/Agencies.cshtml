@@ -1,0 +1,13 @@
+@model IReadOnlyList<StaffWorkspace>
+<page-head title="Agency oversight." lead="Agency verification and active mandates. Read-only oversight." />
+@foreach (var w in Model)
+{
+    <section class="panel payment-record"><div class="row between"><h2>@w.Name</h2><status-chip value="@w.Verification.ToString()" /></div>
+        <kv label="Workspace status" value="@w.Status.ToString()" /><kv label="Active mandates" value="@w.ActiveMandates.ToString()" />
+        @foreach (var m in w.Mandates)
+        {
+            <line-row name="@m.ClientName" detail="@($"{m.Type} · from {Fmt.DateTime(m.StartsUtc)} · {(m.EndsUtc is { } end ? Fmt.DateTime(end) : "No end date")}")" avatar="false" />
+        }
+        <a class="btn secondary" asp-controller="Moderation" asp-action="Disputes" asp-route-kind="Verification">Review verification requests</a>
+    </section>
+}

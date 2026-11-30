@@ -3,7 +3,7 @@
 <article class="profilecard">
     <partial name="_ProfileImages" model="new ProfileImagesView(p.Id, p.Name, p.HasAvatar, p.HasCover, Model.Index, false)" />
     <div class="profilebody">@if (p.HasAvatar) { <img class="avatar avatar-img" src="@Url.Action("Image", "Discover", new { id = p.Id, kind = "avatar" })" alt="" /> } else { <avatar name="@p.Name" /> }
-        <div class="row between"><h3>@p.Name</h3>
+        <div class="row between"><h3>@p.Name @if (p.Verified) { <span aria-label="Verified">✓</span> }</h3>
             @if (Model.Saved is { } saved)
             {
                 <form method="post" asp-controller="Relationships" asp-action="@(saved ? "Unsave" : "Save")" asp-route-id="@p.Id">

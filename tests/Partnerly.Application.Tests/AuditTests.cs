@@ -71,7 +71,10 @@ public sealed class AuditTests(World w) : IClassFixture<World>
         var granted = await w.Call<PlatformAdminService, Result>(s => s.GrantAsync(w.Creator.UserId, PlatformRole.Moderator, w.Outsider.UserId));
         Assert.True(granted.Succeeded);
         Assert.Contains(await Entries(AuditActions.PlatformAdminGranted), a => a.EntityId == w.Creator.UserId.ToString() && a.UserId == w.Outsider.UserId);
-        Assert.True((await w.Db.ActorAsync(w.Creator.UserId, w.Creator.Workspace)).IsModerator);
+        // V4a D1: the grant alone gives no staff powers; the sign-in must use an authenticator.
+        var actor = await w.Db.ActorAsync(w.Creator.UserId, w.Creator.Workspace);
+        Assert.False(actor.IsModerator);
+        Assert.True(actor.StaffMfaRequired);
     }
 
     [Fact]

@@ -15,6 +15,7 @@
 <div class="@(Model.InWorkspace ? "discover" : "publicbody")">
 <a class="btn text" asp-action="Index" asp-route-kind="@p.Type">← Back</a>
 <div class="gap"></div>
+@if (p.Verified) { <status-chip value="Verified" /> }
 <partial name="_ProfileImages" model="new ProfileImagesView(p.Id, p.Name, p.HasAvatar, p.HasCover, 0, true)" />
 <page-head title="@p.Name" lead="@($"{p.Specialty} · {p.City}")">
     @if (Model.CanPropose)
@@ -47,6 +48,10 @@
             <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
             <button class="btn secondary" type="submit">+ Add to network</button>
         </form>
+    }
+    @if (Model.InWorkspace && Current.Actor is { } reporter && reporter.Has(Permissions.CaseReport) && reporter.WorkspaceId != p.Id)
+    {
+        <a class="btn text" asp-controller="Cases" asp-action="Report" asp-route-kind="@(p.Type == WorkspaceType.Agency ? "AgencyReport" : "ProfileReport")" asp-route-id="@p.Id">Report</a>
     }
     @if (Model.Saved is { } saved)
     {

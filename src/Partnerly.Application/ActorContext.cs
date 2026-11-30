@@ -32,6 +32,15 @@ public sealed record ActorContext(
 {
     public Delegation? Delegation { get; init; }
 
+    /// <summary>
+    /// The user holds a PlatformAdmins grant but this request does not carry staff powers: the account has no authenticator
+    /// set up or the current sign-in did not use it (<see cref="StaffSignIn"/>). <see cref="PlatformRole"/> is null then.
+    /// </summary>
+    public bool StaffMfaRequired { get; init; }
+
+    /// <summary>The user confirmed their password within the last 5 minutes (re-authentication for high-risk actions).</summary>
+    public bool Reauthenticated { get; init; }
+
     public bool HasWorkspace => WorkspaceId.HasValue;
     public Guid Workspace => WorkspaceId ?? throw new InvalidOperationException("No current workspace.");
     public bool Has(string permission) => WorkspaceId.HasValue && Permissions.Contains(permission);
