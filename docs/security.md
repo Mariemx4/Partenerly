@@ -78,6 +78,9 @@
 - `Files:Scanner:Mode = development-allow` (everything clean) exists only for local runs without ClamAV; startup refuses
   it outside Development and requires `Files:Scanner:Host`. Tests use an EICAR test scanner; the clamd protocol client is
   tested against a local fake clamd.
+- clamd accepts INSTREAM data up to `StreamMaxLength` (100 MB by default in ClamAV 1.4; verified: 49 MB → OK, >100 MB →
+  connection closed). A bigger upload could never be scanned and would stay pending, so startup refuses upload caps above
+  `Files:Scanner:MaxStreamBytes` (default 100 MB). Raise that setting only together with clamd's `StreamMaxLength`.
 
 **Least-privilege database (V4b E4)**
 - Two roles: the **owner** (`partnerly`, used only by the one-off `migrate` step: `dotnet Partnerly.Web.dll migrate`)

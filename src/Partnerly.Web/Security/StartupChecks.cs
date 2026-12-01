@@ -13,6 +13,8 @@ public sealed class DemoOptions
 public static class StartupChecks
 {
     public const string DevelopmentDatabasePassword = "local-partnerly";
+    /// <summary>clamd's default StreamMaxLength (ClamAV 1.4): 100 MB. Raise both together if videos must be larger.</summary>
+    public const long DefaultScannerMaxStreamBytes = 100L * 1024 * 1024;
 
     public static IReadOnlyList<string> Problems(IConfiguration configuration, IHostEnvironment environment)
     {
@@ -51,6 +53,11 @@ public static class StartupChecks
         if (configuration.GetValue<bool>("Demo:Enabled")) problems.Add("Demo:Enabled must be false outside Development.");
         if ((configuration["Files:Scanner:Mode"] ?? "clamav") != "clamav") problems.Add("Files:Scanner:Mode must be clamav outside Development.");
         Require("Files:Scanner:Host");
+        // clamd closes INSTREAM connections above StreamMaxLength (100M by default in ClamAV 1.4): a larger upload would
+        // never be scanned and would stay "pending" forever. Keep every upload cap within what the scanner accepts.
+        var scanLimit = configuration.GetValue("Files:Scanner:MaxStreamBytes", DefaultScannerMaxStreamBytes);
+        if (Math.Max(limits.MaxOtherBytes, limits.MaxVideoBytes) > scanLimit)
+            problems.Add($"Files size limits must not exceed Files:Scanner:MaxStreamBytes ({scanLimit} bytes, clamd StreamMaxLength).");
         if (configuration.GetValue<bool>("Plans:AllowUnpublished")) problems.Add("Plans:AllowUnpublished must be false outside Development (draft pricing is not approved).");
         if (configuration["AllowedHosts"] is null or "*") problems.Add("AllowedHosts must list the public host name(s).");
         return problems;

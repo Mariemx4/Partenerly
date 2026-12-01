@@ -19,6 +19,7 @@ services:
       retries: 20
   # V4b E4: antivirus for uploads (clamd on 3310). The first start downloads signatures and takes a few minutes;
   # until it answers, uploads stay "pending" and cannot be downloaded.
+  # clamd accepts streams up to 100 MB (StreamMaxLength default); upload caps must stay below it (startup check).
   clamav:
     image: clamav/clamav:1.4.7
     ports:
