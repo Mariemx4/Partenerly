@@ -8,6 +8,8 @@
 # Environment: PARTNERLY_DB (default partnerly), PARTNERLY_DB_OWNER (default partnerly),
 #              PARTNERLY_FILES_VOLUME (default <compose project name>_files).
 # Copy the output off the host (and encrypt it there); retention is a hosting decision (see docs/security.md).
+# Stop ALL web instances and other database/file writers before capture; restart after completion.
+# These copies are sequential, not an atomic snapshot. See docs/security.md.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows: keep container paths as written
 

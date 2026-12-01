@@ -11,11 +11,11 @@ The running application uses **PostgreSQL 16**, Npgsql, EF Core and ASP.NET Core
 | [SampleCatalog.cs](../src/Partnerly.Infrastructure/SampleCatalog.cs) | Idempotent Development seed loader, with Identity account creation and agency fixtures |
 | [Migrations](../src/Partnerly.Infrastructure/Migrations) | Ordered schema changes, constraints, append-only triggers and EF model snapshot |
 
-Startup currently applies pending migrations before loading fixtures. Seeding requires Development and `Seed:Enabled=true`, and uses a transaction-scoped advisory lock. Existing accounts and workspace data are preserved; business fixtures load once. Demo credentials are listed in the [root README](../README.md#demo-and-staff-access).
+Compose runs a one-off `migrate` service as the database owner, then runs web as the restricted `partnerly_app` role with startup migrations disabled. Host Development profiles migrate before loading fixtures. Seeding requires Development and `Seed:Enabled=true`, and uses a transaction-scoped advisory lock. Existing accounts and workspace data are preserved; business fixtures load once. Demo credentials are listed in the [root README](../README.md#demo-and-staff-access).
 
 For a local installation without fixtures, set `PARTNERLY_SEED_ENABLED=false` in an untracked `.env` before starting Compose. Existing records remain. The Development demo buttons will not create missing demo accounts.
 
-## Implemented schema through V4a
+## Implemented schema through V4b
 
 | Area | Representative tables |
 | --- | --- |
@@ -27,7 +27,7 @@ For a local installation without fixtures, set `PARTNERLY_SEED_ENABLED=false` in
 | Governance | `ModerationCases`, private evidence, internal notes, immutable decisions, `GovernanceDecisions`, `UserAccessStates`, workspace verification/status |
 | Supporting data | Private file metadata and sharing links, versioned meetings/RSVPs, typed workspace notifications and per-user reads, profiles and preferences, append-only `AuditEntries` |
 
-Legacy `Grants` are brand-to-brand publishing permissions; agency representation uses mandates. Amounts use `numeric(12,3)` and TND currency. Instants are UTC; deadlines and transfer dates use calendar dates. Plans/subscriptions, account data export/deletion and email outbox delivery remain V4b work.
+Legacy `Grants` are brand-to-brand publishing permissions; agency representation uses mandates. Amounts use `numeric(12,3)` and TND currency. Instants are UTC; deadlines and transfer dates use calendar dates. V4b adds terms acceptance, account export/deletion records, plans and subscriptions, notification email outbox delivery and file scan state.
 
 ## Migration workflow
 
@@ -41,9 +41,9 @@ dotnet ef migrations script --idempotent --project src/Partnerly.Infrastructure 
 
 Review generated migrations, including constraints and history triggers; run the full tests with PostgreSQL available. Exercise Up → Down → Up with representative pre-upgrade data in a disposable database. Never edit `schema.sql` manually or run the planned-model SQL against an application database.
 
-V4a adds `ModerationCases`, `DisputeResolution` and `GovernanceControls`. Downgrade guards refuse to erase new dispute resolutions, agency-fee disputes, verification state or account-access decisions. EF commits migrations individually, so a multi-version downgrade is not an atomic restore operation. Keep verified database **and private-file** backups before deploying an upgrade; automated backup/restore drills remain open launch work.
+V4a adds `ModerationCases`, `DisputeResolution` and `GovernanceControls`. Downgrade guards refuse to erase new dispute resolutions, agency-fee disputes, verification state or account-access decisions. EF commits migrations individually, so a multi-version downgrade is not an atomic restore operation. Keep verified database **and private-file** backups before deploying an upgrade; backup/restore scripts and a completed local drill are documented in the [security guide](../docs/security.md#backups-and-restore-v4b-e4). Pause all writers during capture; schedule encrypted off-host copies for production.
 
-Production currently uses startup migrations and the same database identity for migration/runtime access. Splitting those roles is an explicit pre-launch requirement, not an implemented deployment guarantee.
+V4b production uses separate migration-owner and runtime roles in `compose.prod.yaml`. Run the one-off `migrate` step before starting or upgrading web to update schema and runtime grants. The runtime role has row access, no schema DDL, and cannot rewrite audit or migration history.
 
 ## Isolated preview and tests
 

@@ -77,10 +77,10 @@
   Files uploaded before V4b (`not_scanned`) are scanned by the worker before they can be downloaded again.
 - `Files:Scanner:Mode = development-allow` (everything clean) exists only for local runs without ClamAV; startup refuses
   it outside Development and requires `Files:Scanner:Host`. Tests use an EICAR test scanner; the clamd protocol client is
-  tested against a local fake clamd.
-- clamd accepts INSTREAM data up to `StreamMaxLength` (100 MB by default in ClamAV 1.4; verified: 49 MB → OK, >100 MB →
+  tested against a local fake clamd and, when `PARTNERLY_REQUIRE_CLAMAV=1`, the real daemon.
+- clamd accepts INSTREAM data up to `StreamMaxLength` (100 MiB by default in ClamAV 1.4.7; verified: 49 MiB → OK, 110 MiB →
   connection closed). A bigger upload could never be scanned and would stay pending, so startup refuses upload caps above
-  `Files:Scanner:MaxStreamBytes` (default 100 MB). Raise that setting only together with clamd's `StreamMaxLength`.
+  `Files:Scanner:MaxStreamBytes` (default 100 MiB). Raise that setting only together with clamd's `StreamMaxLength`.
 
 **Least-privilege database (V4b E4)**
 - Two roles: the **owner** (`partnerly`, used only by the one-off `migrate` step: `dotnet Partnerly.Web.dll migrate`)
@@ -324,6 +324,8 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 
 ### Backups and restore (V4b E4)
 
+Before `backup.sh` or `restore-check.sh`, stop every web instance and any other database/file writer. For a single Compose deployment, use `docker compose -f compose.prod.yaml stop web`; restart with `docker compose -f compose.prod.yaml start web` only after capture completes. The scripts copy database and files sequentially and do not stop writers themselves. A shared timestamp and checksums do not provide an atomic snapshot of a live deployment.
+
 ```bash
 scripts/backup.sh compose.prod.yaml /srv/partnerly-backups        # db-<stamp>.dump + files-<stamp>.tgz + SHA256SUMS-<stamp>
 scripts/restore-check.sh compose.prod.yaml /srv/partnerly-backups # drill: backup, restore into a scratch DB, compare, drop
@@ -390,4 +392,4 @@ any finding), then `docker build` and a Trivy 0.35 image scan that fails on fixa
 - [x] Back up the `files` volume together with the database. — V4b E4: one stamp, both halves, checksums, tested restore.
 - [ ] External penetration test before public launch. — Open: to be commissioned against the hosted staging setup.
 
-V4a scope: open launch checklist items remain deferred to V4b (accounts, SMTP/email delivery, malware scanning, runtime DB permissions, CI and backup drills), or require hosting/privacy decisions (retention, centralized alerts, distributed rate limits, encryption at rest and an external penetration test). Public-image download auditing remains intentionally open pending the scanner and hosting/cache policy.
+V4b implements accounts, SMTP notification delivery, malware scanning, restricted runtime database access, CI and backup/restore tooling. Remaining launch work requires hosting and legal decisions: provider configuration, consistent backup scheduling/off-host copies, privacy and retention policies, centralized alerts, distributed rate limits when needed, encryption at rest and an external penetration test. Public-image caching remains a hosting decision; images are served only after a clean scan.

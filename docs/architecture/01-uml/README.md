@@ -1,6 +1,6 @@
 # Domain model — read first
 
-> These are planning diagrams, including entities deferred beyond V4a. They are not a one-to-one map of current C# classes or EF tables. See the [implemented architecture](../../architecture.md), [migration guide](../../../database/README.md) and [launch checklist](../../security.md) for the running application and its readiness. No database setup is required to read these diagrams.
+> These are planning diagrams, including entities deferred beyond V4b. They are not a one-to-one map of current C# classes or EF tables. See the [implemented architecture](../../architecture.md), [migration guide](../../../database/README.md) and [launch checklist](../../security.md) for the running application and its readiness. No database setup is required to read these diagrams.
 
 These eight diagrams describe domain entities, behavior and conceptual cardinalities, not UI screens or ORM classes. Associations labelled 1..* or 0..2 express business invariants; the physical SQL may permit temporary intermediate rows within a transaction and the service must enforce the invariant at commit. Workspace is conceptually abstract; the database uses a typed parent plus a single matching subtype table. Membership is an association entity, not Employee inheritance. Agency representation is an association with versioned authority, never ownership of client data. Money is a value object (amount + TND currency); date/time and status are value types. Operations indicate responsibilities; they are not executable methods.
 
