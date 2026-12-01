@@ -109,11 +109,14 @@ public sealed class PartnershipService
     private readonly TimeProvider clock;
     private readonly IAuditLog audit;
 
-    internal PartnershipService(IPartnerlyData data, TimeProvider clock, IAuditLog audit)
+    private readonly Entitlements plans;
+
+    internal PartnershipService(IPartnerlyData data, TimeProvider clock, IAuditLog audit, Entitlements plans)
     {
         this.data = data;
         this.clock = clock;
         this.audit = audit;
+        this.plans = plans;
     }
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -191,6 +194,9 @@ public sealed class PartnershipService
             return Result.Conflict("You already submitted a proposal for this brief.");
         if (await PartnershipQueries.DualRepresentationAsync(data, actor, campaign.OwnerId)) return Result.Forbidden(PartnershipQueries.DualMessage);
         var name = await data.Workspaces.Where(w => w.Id == ws).Select(w => w.Name).SingleAsync();
+        await using var tx = await data.BeginTransactionAsync();
+        await data.LockWorkspaceAsync(ws);
+        if (await plans.CheckAsync(ws, PlanFeatures.ProposalsPerMonth) is { } full) return full;
         var (agency, needsApproval) = PartnershipQueries.Preparation(actor);
         var (proposal, version) = Proposal.ApplicationFromCreator(Guid.NewGuid(), campaign, ws, valid, actor.UserId, Now, agency, needsApproval);
         data.Proposals.Add(proposal);
@@ -202,6 +208,7 @@ public sealed class PartnershipService
         audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), proposal.Id, $"to={proposal.Stage};version=1;fee={valid.Fee:0.###}");
         try { await data.SaveChangesAsync(); }
         catch (DbUpdateException) { return Result.Conflict("A proposal already exists for this brief."); }
+        await tx.CommitAsync();
         return Result<Guid>.Ok(proposal.Id, needsApproval ? "Application prepared. The client approves it before it is sent." : "Your application was sent.");
     }
 
@@ -225,6 +232,9 @@ public sealed class PartnershipService
         if (await data.Proposals.AnyAsync(p => p.CreatorId == creator.Id && p.CampaignId == campaign.Id))
             return Result.Conflict($"{creator.Name} already has a proposal for this campaign.");
         if (await PartnershipQueries.DualRepresentationAsync(data, actor, creator.Id)) return Result.Forbidden(PartnershipQueries.DualMessage);
+        await using var tx = await data.BeginTransactionAsync();
+        await data.LockWorkspaceAsync(ws);
+        if (await plans.CheckAsync(ws, PlanFeatures.ProposalsPerMonth) is { } full) return full;
         var (agency, needsApproval) = PartnershipQueries.Preparation(actor);
         Proposal proposal;
         OfferVersion version;
@@ -240,6 +250,7 @@ public sealed class PartnershipService
         audit.Record(actor, AuditActions.ProposalStageChanged, nameof(Proposal), proposal.Id, $"to={proposal.Stage};by=owner;version=1;fee={valid.Fee:0.###}");
         try { await data.SaveChangesAsync(); }
         catch (DbUpdateException) { return Result.Conflict($"{creator.Name} already has a proposal for this campaign."); }
+        await tx.CommitAsync();
         return Result<Guid>.Ok(proposal.Id, needsApproval ? $"Proposal prepared. {name} approves it before it is sent to {creator.Name}." : $"Proposal sent to {creator.Name}.");
     }
 
@@ -316,6 +327,12 @@ public sealed class PartnershipService
         if (!actor.Has(Permissions.ProposalAccept)) return Result.Forbidden();
         if (deal.Revision != revision) return Result.Conflict("The offer changed. Review the latest version before accepting.");
         if (await PartnershipQueries.DualRepresentationAsync(data, actor, deal.OtherParty(actor.Workspace))) return Result.Forbidden(PartnershipQueries.DualMessage);
+        // V4b E2: a new collaboration must fit both parties' plans. Both workspaces are locked in a fixed order.
+        await using var planTx = await data.BeginTransactionAsync();
+        foreach (var party in new[] { deal.CreatorId, deal.Campaign.OwnerId }.Order()) await data.LockWorkspaceAsync(party);
+        foreach (var party in new[] { deal.CreatorId, deal.Campaign.OwnerId })
+            if (await plans.CheckAsync(party, PlanFeatures.ActiveCollaborations) is { } full)
+                return party == actor.Workspace ? full : Result.Conflict("The other party's plan has no room for a new collaboration right now.");
         var now = Now;
         try { deal.Accept(actor.Workspace, version, now); }
         catch (StaleVersionException ex) { return Result.Conflict(ex.Message); }
@@ -333,6 +350,7 @@ public sealed class PartnershipService
             string.Join(";", created.Obligations.Select(o => $"{o.Kind.ToString().ToLowerInvariant()}={o.Amount:0.###}")));
         try { await data.SaveChangesAsync(); }
         catch (DbUpdateException) { return Result.Conflict("Someone else decided on this offer first. Review its current stage."); }
+        await planTx.CommitAsync();
         return Result.Ok("Agreement accepted. The collaboration is open for both of you.");
     }
 

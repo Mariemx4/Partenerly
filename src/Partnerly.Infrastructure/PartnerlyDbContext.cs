@@ -77,6 +77,9 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<WorkspaceMessage> IPartnerlyData.Messages => Set<WorkspaceMessage>();
     DbSet<AuditEntry> IPartnerlyData.AuditEntries => Set<AuditEntry>();
     DbSet<TermsAcceptance> IPartnerlyData.TermsAcceptances => Set<TermsAcceptance>();
+    DbSet<Plan> IPartnerlyData.Plans => Set<Plan>();
+    DbSet<PlanEntitlement> IPartnerlyData.PlanEntitlements => Set<PlanEntitlement>();
+    DbSet<Subscription> IPartnerlyData.Subscriptions => Set<Subscription>();
     DbSet<DataExport> IPartnerlyData.DataExports => Set<DataExport>();
     DbSet<ModerationCase> IPartnerlyData.ModerationCases => Set<ModerationCase>();
     DbSet<ModerationEvidence> IPartnerlyData.ModerationEvidence => Set<ModerationEvidence>();
@@ -433,6 +436,44 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             t.Property(x => x.DocumentType).HasMaxLength(16);
             t.Property(x => x.Version).HasMaxLength(LegalDocuments.VersionMax);
             t.Property(x => x.IpAddress).HasMaxLength(64);
+        });
+        model.Entity<Plan>(p =>
+        {
+            p.ToTable("Plans", t =>
+            {
+                t.HasCheckConstraint("CK_Plans_Prices", "\"MonthlyPrice\" >= 0 AND \"AnnualPrice\" >= 0");
+                t.HasCheckConstraint("CK_Plans_Version", "\"VersionNo\" > 0");
+                t.HasCheckConstraint("CK_Plans_InternalNeverPublished", "NOT (\"IsInternal\" AND \"IsPublished\")");
+            });
+            p.Property(x => x.WorkspaceType).HasConversion(Lower<WorkspaceType>()).HasMaxLength(16);
+            p.Property(x => x.Code).HasMaxLength(40);
+            p.Property(x => x.Name).HasMaxLength(80);
+            p.Property(x => x.MonthlyPrice).HasPrecision(14, 3);
+            p.Property(x => x.AnnualPrice).HasPrecision(14, 3);
+            Currency(p.Property(x => x.Currency));
+            p.HasIndex(x => new { x.Code, x.VersionNo }).IsUnique();
+            p.HasMany(x => x.Entitlements).WithOne().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Restrict);
+            // The internal Launch plans: every workspace's plan until pricing is approved. No entitlements = no limits.
+            p.HasData(
+                new Plan { Id = PlanFeatures.LaunchBrand, WorkspaceType = WorkspaceType.Brand, Code = "launch-brand", Name = "Launch", IsInternal = true },
+                new Plan { Id = PlanFeatures.LaunchCreator, WorkspaceType = WorkspaceType.Creator, Code = "launch-creator", Name = "Launch", IsInternal = true },
+                new Plan { Id = PlanFeatures.LaunchAgency, WorkspaceType = WorkspaceType.Agency, Code = "launch-agency", Name = "Launch", IsInternal = true });
+        });
+        model.Entity<PlanEntitlement>(e =>
+        {
+            e.ToTable("PlanEntitlements", t => t.HasCheckConstraint("CK_PlanEntitlements_Limit", "\"LimitValue\" IS NULL OR \"LimitValue\" >= 0"));
+            e.HasKey(x => new { x.PlanId, x.FeatureCode });
+            e.Property(x => x.FeatureCode).HasMaxLength(40);
+        });
+        model.Entity<Subscription>(s =>
+        {
+            s.ToTable("Subscriptions", t => t.HasCheckConstraint("CK_Subscriptions_Dates", "\"EndsUtc\" IS NULL OR \"EndsUtc\" > \"StartsUtc\""));
+            s.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            s.HasOne<Plan>().WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Restrict);
+            s.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            s.Property(x => x.Status).HasConversion(Snake<SubscriptionStatus>()).HasMaxLength(16);
+            s.Property(x => x.BillingCycle).HasConversion(Lower<BillingCycle>()).HasMaxLength(16);
+            s.HasIndex(x => new { x.WorkspaceId, x.StartsUtc });
         });
         model.Entity<DataExport>(e =>
         {

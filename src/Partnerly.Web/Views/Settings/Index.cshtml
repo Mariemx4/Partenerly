@@ -2,6 +2,7 @@
 @{
     var tabs = new List<(string, string)> { ("account", "Account & security"), ("notifications", "Notifications") };
     if (Model.Workspace != null) tabs.Add(("workspace", "Workspace"));
+    if (Model.Plan != null) tabs.Add(("plan", "Plan"));
     var p = Model.Preferences;
 }
 <page-head title="Settings." lead="Manage your sign-in, privacy and preferences." />
@@ -23,6 +24,39 @@
         <label class="check"><input type="checkbox" name="messages" value="true" checked="@p.Messages" /> Messages</label>
         <button class="btn" type="submit">Save preferences</button>
     </form>
+}
+else if (Model.Tab == "plan" && Model.Plan is { } plan)
+{
+    <div class="split">
+        <section class="panel">
+            <h2>Current plan: @plan.PlanName</h2>
+            @if (plan.Internal) { <p><small>Launch plan: no limits while pricing is being finalised. No payment is taken.</small></p> }
+            <div class="table"><table>
+                <thead><tr><th>Usage</th><th>Used</th><th>Limit</th></tr></thead>
+                <tbody>
+                @foreach (var u in plan.Usage)
+                {
+                    <tr><td data-label="Usage">@u.Label</td><td data-label="Used">@u.Used</td>
+                        <td data-label="Limit">@(u.Limit is { } l ? l.ToString() : "Not limited")@if (u.Limit is { } max && u.Used >= max) {<text> </text><status-chip value="Full" tone="bad" />}</td></tr>
+                }
+                </tbody>
+            </table></div>
+            <p><small>When a limit is reached you can still view, answer and finish existing work; only new capacity (members, campaigns, collaborations, proposals, clients) is blocked.</small></p>
+        </section>
+        <section class="panel">
+            <h2>Plan catalog</h2>
+            <div class="notice" role="note">Pricing not final. Plans are shown for information only; there is no checkout.</div>
+            @if (plan.Catalog.Count == 0) { <p><small>No other plans are available yet.</small></p> }
+            @foreach (var c in plan.Catalog)
+            {
+                <div class="soft payment-record">
+                    <div class="row between"><b>@c.Name</b><status-chip value="@(c.Published ? "Published" : "Draft")" tone="@(c.Published ? null : "pending")" /></div>
+                    <small>@Fmt.Money(c.MonthlyPrice, c.Currency) / month · @Fmt.Money(c.AnnualPrice, c.Currency) / year</small>
+                    <small>@string.Join(" · ", c.Limits.Select(l => $"{PlanFeatures.Label(l.Key)}: {(l.Value is { } v ? v.ToString() : "not limited")}"))</small>
+                </div>
+            }
+        </section>
+    </div>
 }
 else if (Model.Tab == "workspace" && Model.Workspace is { } w)
 {

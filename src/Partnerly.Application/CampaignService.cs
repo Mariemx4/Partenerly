@@ -22,10 +22,13 @@ public sealed class CampaignService
     private readonly IPartnerlyData data;
     private readonly TimeProvider clock;
 
-    internal CampaignService(IPartnerlyData data, TimeProvider clock)
+    private readonly Entitlements plans;
+
+    internal CampaignService(IPartnerlyData data, TimeProvider clock, Entitlements plans)
     {
         this.data = data;
         this.clock = clock;
+        this.plans = plans;
     }
 
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
@@ -144,8 +147,15 @@ public sealed class CampaignService
             Id = Guid.NewGuid(), OwnerId = request.Client ?? actor.Workspace, Title = title, Brief = brief, Budget = request.Budget,
             Currency = Money.DefaultCurrency, Deadline = request.Deadline, IsDraft = !request.Publish
         };
+        await using var tx = await data.BeginTransactionAsync();
+        if (request.Publish)
+        {
+            await data.LockWorkspaceAsync(campaign.OwnerId);
+            if (await plans.CheckAsync(campaign.OwnerId, PlanFeatures.ActiveCampaigns) is { } full) return full;
+        }
         data.Campaigns.Add(campaign);
         await data.SaveChangesAsync();
+        await tx.CommitAsync();
         return Result<Guid>.Ok(campaign.Id, request.Publish ? "Your campaign is published." : "Draft saved. Only your workspace can see it.");
     }
 
@@ -178,9 +188,14 @@ public sealed class CampaignService
         var campaign = await data.Campaigns.SingleOrDefaultAsync(c => c.Id == id && c.OwnerId == actor.WorkspaceId);
         if (campaign == null) return Result.NotFound();
         if (campaign.Revision != revision) return Result.Conflict("Someone else changed this campaign. Review the latest version.");
+        await using var tx = await data.BeginTransactionAsync();
+        await data.LockWorkspaceAsync(campaign.OwnerId);
+        if (await plans.CheckAsync(campaign.OwnerId, PlanFeatures.ActiveCampaigns) is { } full) return full;
         try { campaign.Publish(Today); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
-        return await Save("Your campaign is published.");
+        var saved = await Save("Your campaign is published.");
+        if (saved.Succeeded) await tx.CommitAsync();
+        return saved;
     }
 
     public async Task<Result> CloseAsync(ActorContext actor, Guid id)

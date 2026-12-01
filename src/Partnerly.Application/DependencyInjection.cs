@@ -12,12 +12,15 @@ public static class DependencyInjection
         services.AddScoped<IAuditLog>(sp => new AuditLog(sp.GetRequiredService<IPartnerlyData>(), sp.GetRequiredService<TimeProvider>()));
         services.AddScoped(sp => new ActorResolver(Data(sp), Audit(sp), Clock(sp)));
         services.AddScoped(sp => new OnboardingService(Data(sp), Clock(sp), Audit(sp)));
-        services.AddScoped(sp => new TeamService(Data(sp), Clock(sp), Audit(sp)));
+        services.TryAddSingleton(new PlanSettings());
+        services.AddScoped(sp => new Entitlements(Data(sp), Clock(sp), sp.GetRequiredService<PlanSettings>()));
+        services.AddScoped(sp => new PlanService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<Entitlements>(), sp.GetRequiredService<PlanSettings>()));
+        services.AddScoped(sp => new TeamService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<Entitlements>()));
         services.AddScoped(sp => new PlatformAdminService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new DirectoryService(Data(sp)));
         services.AddScoped(sp => new WorkspaceService(Data(sp), sp.GetRequiredService<ActorResolver>(), Clock(sp)));
-        services.AddScoped(sp => new CampaignService(Data(sp), Clock(sp)));
-        services.AddScoped(sp => new PartnershipService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new CampaignService(Data(sp), Clock(sp), sp.GetRequiredService<Entitlements>()));
+        services.AddScoped(sp => new PartnershipService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<Entitlements>()));
         services.AddScoped(sp => new CollaborationService(Data(sp), Clock(sp), sp.GetRequiredService<PaymentService>(), sp.GetRequiredService<CalendarService>()));
         services.TryAddSingleton(new FileLimits());
         services.AddScoped(sp => new FileService(Data(sp), sp.GetRequiredService<IFileStore>(), sp.GetRequiredService<FileLimits>(), Clock(sp), Audit(sp)));
@@ -30,7 +33,7 @@ public static class DependencyInjection
         services.AddScoped(sp => new AgencyFeeService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
         services.AddScoped(sp => new PaymentService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>(), sp.GetRequiredService<AgencyFeeService>()));
         services.AddScoped(sp => new AccessService(Data(sp), Audit(sp)));
-        services.AddScoped(sp => new MandateService(Data(sp), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new MandateService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<Entitlements>()));
         services.AddScoped(sp => new MandateExpiryService(Data(sp), Clock(sp)));
         services.AddScoped(sp => new AgencyService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<ActorResolver>(), sp.GetRequiredService<MandateService>(),
             sp.GetRequiredService<CampaignService>(), sp.GetRequiredService<CollaborationService>(), sp.GetRequiredService<PaymentService>(),

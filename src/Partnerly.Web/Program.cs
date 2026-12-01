@@ -40,6 +40,8 @@ services.AddPartnerlyFileStore(UploadLimits.Root(configuration, builder.Environm
 services.AddSingleton(UploadLimits.From(configuration));
 // Current legal document versions. Raising one asks every signed-in person to accept it before continuing.
 services.AddSingleton(new LegalVersions(configuration["Legal:TermsVersion"] ?? "2026-12-01", configuration["Legal:PrivacyVersion"] ?? "2026-12-01"));
+// Plans: off by default (everyone on the internal Launch plan, no limits) until pricing is approved.
+services.AddSingleton(new PlanSettings(configuration.GetValue<bool>("Plans:Enforce"), configuration.GetValue<bool>("Plans:AllowUnpublished")));
 services.AddPartnerlyApplication();
 
 // Identity: unique confirmed email, 10+ character passwords, lockout after 5 failures for 15 minutes.
@@ -147,6 +149,8 @@ await using (var scope = app.Services.CreateAsyncScope())
         Console.WriteLine("Moderation access granted. It applies from the next request.");
         return 0;
     }
+    // The draft plan catalog (proposed-plans.md, unpublished) exists only in Development.
+    if (app.Environment.IsDevelopment()) await ProposedPlans.EnsureAsync(db);
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Seed:Enabled"))
         await scope.ServiceProvider.GetRequiredService<SampleCatalog>().LoadAsync(
             Path.Combine(AppContext.BaseDirectory, "Seed", "catalog.json"), app.Configuration["Seed:Password"]!);

@@ -223,6 +223,25 @@
   the audit log. Other parties and staff need them for their own records, accounting and accountability; they reference
   workspaces (not people) or an anonymized account id. Workspaces the person co-owned stay with the other owners.
 
+**Plans and entitlements (V4b E2, no billing)**
+- `Plans` (versioned, prices `numeric(14,3)` TND), `PlanEntitlements` (no row / null limit = not limited) and
+  `Subscriptions` per workspace. Three internal **Launch** plans (no limits, never publishable: check constraint) are
+  seeded by migration everywhere. The draft catalog of `proposed-plans.md` is loaded **only in Development** and is
+  unpublished.
+- `Plans:Enforce` is **false by default** (production): every workspace is on Launch until pricing is approved. With it
+  on (Development), the active subscription's limits apply; a workspace without one stays on Launch. Draft plans can be
+  assigned only with `Plans:AllowUnpublished` (startup refuses it outside Development). Only platform **admins** assign
+  plans (`subscription.plan_assigned` audited); there is no checkout or payment provider.
+- Limits are checked **in the services**, inside a transaction **after row-locking the workspace** (both parties, in a
+  fixed order, when a collaboration is created), so simultaneous actions are serialized: team seats (active members +
+  unexpired pending invitations; re-inviting an address replaces its own invitation), published active campaigns,
+  active collaborations (both parties), proposals created per calendar month, and agency client workspaces
+  (pending + active mandates). Two simultaneous invites for the last seat: one wins (tested in the service and over
+  HTTP). Only new capacity-consuming actions are refused, with a clear message; after a downgrade, viewing, answering,
+  closing and finishing existing work are never blocked.
+- Settings → Plan (direct owners with `subscription.manage`, never delegated): current plan, usage vs limits and the
+  read-only catalog marked "pricing not final".
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
