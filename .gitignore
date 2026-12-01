@@ -12,3 +12,4 @@ App_Data/
 
 # Local dotnet publish output
 /artifacts/
+backups/

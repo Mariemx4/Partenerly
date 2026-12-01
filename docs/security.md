@@ -319,6 +319,28 @@ docker compose -f compose.prod.yaml up -d --build
 
 Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwarded-For` and `X-Forwarded-Proto`.
 
+### Backups and restore (V4b E4)
+
+```bash
+scripts/backup.sh compose.prod.yaml /srv/partnerly-backups        # db-<stamp>.dump + files-<stamp>.tgz + SHA256SUMS-<stamp>
+scripts/restore-check.sh compose.prod.yaml /srv/partnerly-backups # drill: backup, restore into a scratch DB, compare, drop
+scripts/restore.sh <db-dump> <new-database> [files.tgz] [compose]  # real restore into a NEW database (+ an empty files volume)
+```
+
+- The database (`pg_dump -Fc`) and the files volume (blobs and the quarantine folder) are always taken together under one
+  stamp, with checksums: file records point at blobs by key, so one half without the other is not a usable backup.
+- `restore.sh` refuses to restore into an existing database or a non-empty volume. After a restore, run the `migrate`
+  step so the runtime role and its grants are current, then point the connection strings at the restored database.
+- The drill was run on 2026-12-01 against the development stack: 73 tables restored with identical row counts, and a
+  files archive restored into a fresh volume byte-for-byte (SHA-256 of every file compared).
+- Scheduling, off-host copies, encryption of the copies and retention are hosting decisions and stay open below.
+
+### CI (V4b E4)
+
+`.github/workflows/ci.yml` (validated with actionlint 1.7.10): restore, build with warnings as errors, every test against
+PostgreSQL 16 and Mailpit service containers (`-m:1`), `dotnet list package --vulnerable --include-transitive` (fails on
+any finding), then `docker build` and a Trivy 0.35 image scan that fails on fixable HIGH/CRITICAL findings. Read-only token.
+
 ## Pre-launch checklist (not finished in V0)
 
 - [x] Choose and configure a production SMTP relay with authentication/TLS. — V4b E3: `Mail:EnableSsl` + credentials
@@ -329,11 +351,18 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
   request); "confirm your password" cookie valid 5 minutes (`[RequireRecentPassword]` + `ActorContext.Reauthenticated`).
 - [x] Run the database with a least-privilege runtime role, separate from the migration owner. — V4b E4: one-off
   `migrate` step as owner; the web app runs as `partnerly_app` (rows only, no DDL) in compose and compose.prod.
-- [ ] Backups, restore drill, retention and privacy policy. Encryption at rest for the database volume.
-- [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries.
-- [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today).
+- [x] Backups and a restore drill. — V4b E4: `scripts/backup.sh`, `restore.sh`, `restore-check.sh` (database + files
+  volume, checksums); drill passed into a scratch database (see "Backups and restore").
+- [ ] Backup scheduling, off-host copies, retention, and the final privacy policy text — hosting/legal decisions (the
+  privacy page is a draft pending legal review).
+- [ ] Encryption at rest for the database and files volumes — depends on the hosting provider (disk/volume encryption).
+- [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries. — Open:
+  needs the hosting/logging platform choice.
+- [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today). —
+  Open: only needed once the hosting runs several instances (the outbox and scan workers are already multi-instance safe).
 - [x] Audit-log reader — V4a D4: MFA staff can filter by actor, workspace, action and UTC dates; viewing is audited; raw details and IPs are omitted.
-- [ ] Audit export/retention policy — requires the V4b account-export and hosting/retention decisions.
+- [ ] Audit retention policy — Open (hosting/legal decision). V4b E1 lets each person export their own audit entries;
+  staff can read and filter the log (V4a D4).
 - [x] Agency publishing grants were replaced by mandates and client assignments (V3 C1). Team grants between brands remain (V1).
 - [x] Workspace-level notifications — V4a D5: mandates, expiry, agency fees, assignments and governance events commit with the business change; display rechecks role, resource access and personal recipient.
 - [x] Agency-fee dispute flow — V4a D3: either party disputes/escalates; immutable staff resolutions require a reason and accepted proof for paid.
@@ -345,16 +374,17 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
   suspensions and account deletion rotate it, so every other session fails its next request (HTTP-tested with the
   production settings). The cookie refresh keeps the workspace, client-scope and sign-in-method claims.
 - [x] Payment dispute administration — V4a D3: MFA staff can resolve an escalated case with accepted proof and a reason, or return it to pending; both parties notified.
-- [ ] Public profile images are served without per-request audit (by design: anyone may view them). Add caching headers/CDN
-  only after a malware scanner exists.
+- [ ] Public profile images are served without per-request audit (by design: anyone may view them), and only once the
+  virus scan said clean (V4b E4). Caching headers/CDN remain a hosting decision.
 - [x] Membership revocation no longer rotates the security stamp (V2a A0); it blocks only that workspace.
 - [x] Terms/privacy acceptance at registration (draft `terms_acceptances`) and account deletion/export. — V4b E1:
   versioned acceptance with a per-request gate; re-authenticated, rate-limited, single-use own-data export; deletion with
   blockers, anonymization and erasure of files nobody else relies on (kept records listed above).
-- [ ] Dependency and container image scanning in CI (`dotnet list package --vulnerable --include-transitive` was clean at V0).
+- [x] Dependency and container image scanning in CI. — V4b E4: GitHub Actions workflow with the vulnerable-package
+  check and a Trivy image scan (see "CI"). The workflow runs once it is pushed.
 - [x] **Malware scanning of uploads.** — V4b E4: ClamAV service; uploads stay pending and are never served before a
   clean verdict; infected files are quarantined, the uploader is told, the event is audited (EICAR HTTP test).
-- [ ] Back up the `files` volume together with the database (file records point at blobs by key).
-- [ ] External penetration test before public launch.
+- [x] Back up the `files` volume together with the database. — V4b E4: one stamp, both halves, checksums, tested restore.
+- [ ] External penetration test before public launch. — Open: to be commissioned against the hosted staging setup.
 
 V4a scope: open launch checklist items remain deferred to V4b (accounts, SMTP/email delivery, malware scanning, runtime DB permissions, CI and backup drills), or require hosting/privacy decisions (retention, centralized alerts, distributed rate limits, encryption at rest and an external penetration test). Public-image download auditing remains intentionally open pending the scanner and hosting/cache policy.
