@@ -22,6 +22,55 @@ public sealed class Notification
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 }
 
+public enum OutboxStatus { Pending, Sent, Failed }
+
+/// <summary>
+/// V4b E3: one email job per notification, added in the same SaveChanges as the notification (so it exists only if the
+/// change committed). The background sender decides the recipients when it runs — members who may read the notification
+/// at that moment and who opted in for its category — and retries with backoff. The email never carries the text.
+/// </summary>
+public sealed class EmailOutboxItem
+{
+    public const int MaxAttempts = 5;
+
+    public long Id { get; set; }
+    public long NotificationId { get; set; }
+    public Notification Notification { get; set; } = null!;
+    public OutboxStatus Status { get; set; } = OutboxStatus.Pending;
+    public int Attempts { get; set; }
+    public DateTime NextAttemptUtc { get; set; }
+    public DateTime CreatedUtc { get; set; }
+    public DateTime? SentUtc { get; set; }
+    public int Recipients { get; set; }
+    public string? LastError { get; set; }
+}
+
+/// <summary>The email preference (Settings → Notifications) that covers a kind, and the words used in the email.</summary>
+public static class EmailCategories
+{
+    public const string Proposals = "proposals", Content = "content", Payments = "payments", Meetings = "meetings", Messages = "messages", Account = "account";
+
+    public static string Of(string kind) => kind.Split('.')[0] switch
+    {
+        "proposal" => Proposals,
+        "message" => Messages,
+        "payment" or "agency_fee" => Payments,
+        "meeting" => Meetings,
+        "content" or "results" or "files" or "completion" or "collaboration" or "cancellation" or "review" => Content,
+        _ => Account
+    };
+
+    public static string Words(string kind) => Of(kind) switch
+    {
+        Proposals => "proposal update",
+        Messages => "message",
+        Payments => "payment update",
+        Meetings => "meeting update",
+        Content => "collaboration update",
+        _ => "account update"
+    };
+}
+
 /// <summary>One user has read one notification (key: notification, user).</summary>
 public sealed class NotificationRead
 {

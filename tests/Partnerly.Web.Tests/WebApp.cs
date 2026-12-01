@@ -31,6 +31,8 @@ public class WebApp : WebApplicationFactory<Program>, IAsyncLifetime
     public TestDb Db { get; } = new() { Migrate = false };
     public CapturedMail Mail { get; } = new();
     protected virtual string EnvironmentName => "Development";
+    /// <summary>False: real SMTP to the compose Mailpit (V4b E3 end-to-end mail test).</summary>
+    protected virtual bool CaptureMail => true;
     /// <summary>Generous limits by default: every test client shares one in-memory "IP".</summary>
     protected virtual IDictionary<string, string?> Settings => new Dictionary<string, string?>
     {
@@ -46,7 +48,7 @@ public class WebApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Seed:Enabled", "false");
         builder.UseSetting("Files:Root", Db.FilesRoot);
         foreach (var (key, value) in Settings) builder.UseSetting(key, value);
-        builder.ConfigureTestServices(services => services.AddSingleton<IAccountMail>(Mail));
+        if (CaptureMail) builder.ConfigureTestServices(services => services.AddSingleton<IAccountMail>(Mail));
     }
 
     public async Task InitializeAsync()

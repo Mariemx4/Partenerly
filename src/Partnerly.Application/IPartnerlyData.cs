@@ -80,6 +80,7 @@ internal interface IPartnerlyData
     DbSet<SavedProfile> SavedProfiles { get; }
     DbSet<UserPreference> UserPreferences { get; }
     DbSet<NotificationRead> NotificationReads { get; }
+    DbSet<EmailOutboxItem> EmailOutbox { get; }
     DbSet<AuditEntry> AuditEntries { get; }
     DbSet<TermsAcceptance> TermsAcceptances { get; }
     DbSet<Plan> Plans { get; }

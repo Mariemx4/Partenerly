@@ -242,6 +242,23 @@
 - Settings → Plan (direct owners with `subscription.manage`, never delegated): current plan, usage vs limits and the
   read-only catalog marked "pricing not final".
 
+**Notification emails and SMTP (V4b E3)**
+- Transactional outbox: `PartnerlyDbContext.SaveChangesAsync` adds one `EmailOutbox` job for every notification added
+  in the same unit of work, so a job exists only if the business change committed. `NotificationEmailSender` (hosted
+  service, every `Mail:OutboxIntervalSeconds`) claims due jobs with a conditional update (safe with several instances),
+  sends, and marks them sent; failures back off (1, 5, 15, 60 min) and stop as `failed` after 5 attempts. Mail problems
+  never affect the business action. A job that partly succeeded is retried whole (a recipient may get a duplicate
+  "you have a new …" email; no content is ever repeated).
+- **Recipients are decided at send time**, not when the event happened: active members of the addressed workspace (or
+  the single person for personal kinds), confirmed email, not suspended or deleted, category enabled in Settings →
+  Notifications (the unsubscribe), and the notification still visible to them under the same rule as the bell (role
+  permission for the kind, still a party, personal recipient). No email for anything the recipient can no longer see.
+- Emails carry only "You have a new <category> on Partnerly" and a link to `/Workspace/Notifications`, which needs
+  sign-in. Never amounts, titles, names or message text.
+- SMTP: `Mail:Host`, `Mail:Port`, `Mail:EnableSsl` (STARTTLS), `Mail:Username`, `Mail:Password`. Startup refuses to run
+  outside Development without TLS and credentials; compose.prod reads the password from the `smtp_password` secret.
+  Locally the relay is Mailpit (tested end-to-end).
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
@@ -272,7 +289,9 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 
 ## Pre-launch checklist (not finished in V0)
 
-- [ ] Choose and configure a production SMTP relay with authentication/TLS (the mail client is plain `SmtpClient` without credentials today).
+- [x] Choose and configure a production SMTP relay with authentication/TLS. — V4b E3: `Mail:EnableSsl` + credentials
+  (password from a Docker secret) are required at startup outside Development. Choosing the relay provider itself is a
+  hosting decision.
 - [x] MFA for platform admins (the planned model requires it). Re-authentication for high-risk actions. — V4a D1: TOTP via
   Identity; a PlatformAdmins grant counts only for a sign-in with `amr=mfa` while two-factor is still enabled (checked per
   request); "confirm your password" cookie valid 5 minutes (`[RequireRecentPassword]` + `ActorContext.Reauthenticated`).
@@ -286,7 +305,8 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [x] Workspace-level notifications — V4a D5: mandates, expiry, agency fees, assignments and governance events commit with the business change; display rechecks role, resource access and personal recipient.
 - [x] Agency-fee dispute flow — V4a D3: either party disputes/escalates; immutable staff resolutions require a reason and accepted proof for paid.
 - [x] Notifications are filtered per reader by role (V2b B3); narrow roles see only the kinds they may read.
-- [ ] Email delivery of notifications (preferences are stored, nothing is sent yet).
+- [x] Email delivery of notifications. — V4b E3: outbox + background sender with retries, recipients re-checked at
+  send time, per-category opt-out, no private content.
 - [ ] Other sessions are signed out within the 5-minute stamp interval after a password/email change, not instantly. Lower
   the interval or add server-side session revocation if that is too long.
 - [x] Payment dispute administration — V4a D3: MFA staff can resolve an escalated case with accepted proof and a reason, or return it to pending; both parties notified.

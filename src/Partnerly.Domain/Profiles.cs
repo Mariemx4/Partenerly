@@ -78,6 +78,18 @@ public sealed class UserPreference
     public bool EmailPayments { get; set; } = true;
     public bool EmailMeetings { get; set; } = true;
     public bool EmailMessages { get; set; } = true;
+    /// <summary>V4b E3: representation, team, verification and moderation notices.</summary>
+    public bool EmailAccount { get; set; } = true;
+
+    public bool Wants(string category) => category switch
+    {
+        EmailCategories.Proposals => EmailProposals,
+        EmailCategories.Content => EmailContent,
+        EmailCategories.Payments => EmailPayments,
+        EmailCategories.Meetings => EmailMeetings,
+        EmailCategories.Messages => EmailMessages,
+        _ => EmailAccount
+    };
     public DateTime UpdatedUtc { get; set; }
 }
 

@@ -37,6 +37,10 @@ public static class StartupChecks
         if (configuration.GetConnectionString("Partnerly")?.Contains(DevelopmentDatabasePassword, StringComparison.Ordinal) == true)
             problems.Add("ConnectionStrings:Partnerly uses the development password.");
         Require("Mail:Host");
+        // V4b E3: the production relay is authenticated and uses TLS (STARTTLS); credentials come from secrets.
+        Require("Mail:Username");
+        Require("Mail:Password");
+        if (!configuration.GetValue<bool>("Mail:EnableSsl")) problems.Add("Mail:EnableSsl must be true outside Development.");
         Require("Mail:Origin");
         if (configuration["Mail:Origin"] is { Length: > 0 } origin && !origin.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             problems.Add("Mail:Origin must be an https:// address.");

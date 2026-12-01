@@ -6,10 +6,12 @@
 #   secrets/connection_string            Host=db;Database=partnerly;Username=partnerly;Password=<same password>
 #   secrets/dataprotection.pfx           certificate that encrypts the data-protection key ring
 #   secrets/dataprotection_password      password of that .pfx
+#   secrets/smtp_password                password of the SMTP relay account
 # Required environment (shell or an untracked .env file):
 #   PARTNERLY_HOST          public host name, e.g. app.partnerly.tn
 #   PARTNERLY_PROXY_NETWORK CIDR of the reverse proxy as seen by the container, e.g. 172.18.0.0/16
-#   PARTNERLY_SMTP_HOST     SMTP relay host (PARTNERLY_SMTP_PORT defaults to 587)
+#   PARTNERLY_SMTP_HOST     SMTP relay host (PARTNERLY_SMTP_PORT defaults to 587; STARTTLS is required)
+#   PARTNERLY_SMTP_USER     SMTP relay user name
 # The app refuses to start if any of these is missing, if Seed/Demo are on, or if the development DB password is used.
 name: partnerly-prod
 services:
@@ -40,6 +42,8 @@ services:
       AllowedHosts: "${PARTNERLY_HOST:?Set PARTNERLY_HOST to the public host name}"
       Mail__Host: "${PARTNERLY_SMTP_HOST:?Set PARTNERLY_SMTP_HOST}"
       Mail__Port: "${PARTNERLY_SMTP_PORT:-587}"
+      Mail__EnableSsl: "true"
+      Mail__Username: "${PARTNERLY_SMTP_USER:?Set PARTNERLY_SMTP_USER}"
       Mail__Origin: "https://${PARTNERLY_HOST}"
       ReverseProxy__KnownNetworks__0: "${PARTNERLY_PROXY_NETWORK:?Set PARTNERLY_PROXY_NETWORK to the reverse proxy CIDR}"
       Seed__Enabled: "false"
@@ -55,6 +59,8 @@ services:
         target: DataProtection__CertificatePassword
       - source: dataprotection_pfx
         target: dataprotection.pfx
+      - source: smtp_password
+        target: Mail__Password
     depends_on:
       db:
         condition: service_healthy
@@ -74,6 +80,8 @@ secrets:
     file: ./secrets/dataprotection_password
   dataprotection_pfx:
     file: ./secrets/dataprotection.pfx
+  smtp_password:
+    file: ./secrets/smtp_password
 networks:
   backend:
     internal: true

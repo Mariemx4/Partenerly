@@ -16,12 +16,13 @@
 {
     <form method="post" asp-action="Preferences" class="panel">
         <h2>Email notifications</h2>
-        <p><small>In-app notifications are always on. Your email choices are saved for when email notifications are switched on; nothing is emailed yet.</small></p>
+        <p><small>In-app notifications are always on. Emails only say that something new is waiting, with a link that needs sign-in: never amounts or message text. Untick a category to stop its emails.</small></p>
         <label class="check"><input type="checkbox" name="proposals" value="true" checked="@p.Proposals" /> Proposals and offers</label>
         <label class="check"><input type="checkbox" name="content" value="true" checked="@p.Content" /> Content reviews and results</label>
         <label class="check"><input type="checkbox" name="payments" value="true" checked="@p.Payments" /> Payments (only if your role sees finances)</label>
         <label class="check"><input type="checkbox" name="meetings" value="true" checked="@p.Meetings" /> Meetings</label>
         <label class="check"><input type="checkbox" name="messages" value="true" checked="@p.Messages" /> Messages</label>
+        <label class="check"><input type="checkbox" name="account" value="true" checked="@p.Account" /> Representation, team, verification and moderation</label>
         <button class="btn" type="submit">Save preferences</button>
     </form>
 }

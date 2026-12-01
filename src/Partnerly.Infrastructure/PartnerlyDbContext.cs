@@ -67,6 +67,19 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<Proposal> IPartnerlyData.Proposals => Set<Proposal>();
     DbSet<Notification> IPartnerlyData.Notifications => Set<Notification>();
     DbSet<NotificationRead> IPartnerlyData.NotificationReads => Set<NotificationRead>();
+    DbSet<EmailOutboxItem> IPartnerlyData.EmailOutbox => Set<EmailOutboxItem>();
+
+    /// <summary>
+    /// V4b E3 transactional outbox: every notification added in this unit of work gets an email job in the same commit,
+    /// whichever service wrote it. Recipients and preferences are decided later by the sender, at send time.
+    /// </summary>
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        foreach (var added in ChangeTracker.Entries<Notification>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList())
+            if (!ChangeTracker.Entries<EmailOutboxItem>().Any(o => o.Entity.Notification == added))
+                Set<EmailOutboxItem>().Add(new EmailOutboxItem { Notification = added, CreatedUtc = added.CreatedUtc, NextAttemptUtc = DateTime.UnixEpoch });
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
     DbSet<WorkspaceCategory> IPartnerlyData.WorkspaceCategories => Set<WorkspaceCategory>();
     DbSet<WorkspaceLanguage> IPartnerlyData.WorkspaceLanguages => Set<WorkspaceLanguage>();
     DbSet<SocialAccount> IPartnerlyData.SocialAccounts => Set<SocialAccount>();
@@ -669,6 +682,15 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             n.Property(x => x.Text).HasMaxLength(Notification.TextMax);
         });
         ConfigureModeration(model);
+        model.Entity<EmailOutboxItem>(o =>
+        {
+            o.ToTable("EmailOutbox");
+            o.HasOne(x => x.Notification).WithMany().HasForeignKey(x => x.NotificationId);
+            o.HasIndex(x => x.NotificationId).IsUnique();
+            o.Property(x => x.Status).HasConversion(Snake<OutboxStatus>()).HasMaxLength(16);
+            o.Property(x => x.LastError).HasMaxLength(200);
+            o.HasIndex(x => new { x.Status, x.NextAttemptUtc });
+        });
         model.Entity<NotificationRead>(r =>
         {
             r.ToTable("NotificationReads");

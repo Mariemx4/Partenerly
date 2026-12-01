@@ -150,8 +150,8 @@ public sealed class SettingsController(UserManager<IdentityUser<Guid>> users, Si
     }
 
     [HttpPost, RequireWorkspace]
-    public async Task<IActionResult> Preferences(bool proposals, bool content, bool payments, bool meetings, bool messages) =>
-        After(await settings.UpdatePreferencesAsync(Actor, new PreferencesDto(proposals, content, payments, meetings, messages)),
+    public async Task<IActionResult> Preferences(bool proposals, bool content, bool payments, bool meetings, bool messages, bool account) =>
+        After(await settings.UpdatePreferencesAsync(Actor, new PreferencesDto(proposals, content, payments, meetings, messages, account)),
             () => RedirectToAction(nameof(Index), new { tab = "notifications" }));
 
     [HttpPost, RequirePermission(Permissions.WorkspaceManage)]

@@ -128,6 +128,8 @@ services.AddPartnerlyRateLimits(configuration);
 services.Configure<DemoOptions>(configuration.GetSection("Demo"));
 services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 services.AddScoped<IAccountMail, AccountMail>();
+// V4b E3: notification emails leave through the outbox after the business change committed.
+services.AddHostedService<NotificationEmailSender>();
 services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 // Razor still encodes every HTML-significant character; this only stops non-Latin text (·, é, Arabic) becoming numeric entities.
 services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(options =>
