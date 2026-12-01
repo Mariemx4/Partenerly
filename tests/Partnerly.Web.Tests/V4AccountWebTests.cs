@@ -120,7 +120,8 @@ public sealed partial class V4AccountWebTests(WebApp app) : IClassFixture<WebApp
 
         // The old session is dead and the person cannot sign in again.
         Assert.Contains("/Account/Login", (await finance.GetAsync("/Records/Finance")).Headers.Location!.ToString());
-        Assert.Equal(HttpStatusCode.Forbidden, (await otherSession.GetAsync("/Records/Finance")).StatusCode);
+        // The other browser is signed out on its very next request (rotated stamp, V4b E4); the deleted state blocks it too.
+        Assert.Contains("/Account/Login", (await otherSession.GetAsync("/Records/Finance")).Headers.Location!.ToString());
         var login = await WebApp.PostForm(app.Browser(), "/Account/Login", "/Account/Login", new Dictionary<string, string> { ["Email"] = financeEmail, ["Password"] = WebApp.Password });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 

@@ -75,16 +75,19 @@ services.AddAntiforgery(options =>
 });
 services.Configure<SecurityStampValidatorOptions>(options =>
 {
-    // Password changes (which rotate the stamp) sign out other sessions within 5 minutes. Revoked memberships do not rotate it:
-    // they lose that one workspace on the very next request through ActorResolver.
-    options.ValidationInterval = TimeSpan.FromMinutes(5);
-    // The refresh must keep the current-workspace claim; the membership itself is re-checked on every request.
+    // V4b E4: the security stamp is checked against the database on EVERY request, so a password or email change, an MFA
+    // reset, a suspension or an account deletion (which all rotate the stamp) ends every other session immediately.
+    // Revoked memberships do not rotate it: they lose that one workspace on the very next request through ActorResolver.
+    options.ValidationInterval = TimeSpan.Zero;
+    // The refresh must keep the current-workspace and client-scope claims; both are re-checked on every request anyway.
     options.OnRefreshingPrincipal = context =>
     {
         var workspace = context.CurrentPrincipal?.FindFirst(WorkspaceClaims.Type);
+        var scope = context.CurrentPrincipal?.FindFirst(WorkspaceClaims.ScopeType);
         if (context.NewPrincipal?.Identity is ClaimsIdentity identity)
         {
             if (workspace != null) identity.AddClaim(new Claim(WorkspaceClaims.Type, workspace.Value));
+            if (scope != null) identity.AddClaim(new Claim(WorkspaceClaims.ScopeType, scope.Value));
             // How the session signed in (amr=mfa) must survive the refresh, or staff would lose MFA every 5 minutes.
             identity.AddClaims(SignInClaims.Carried(context.CurrentPrincipal));
         }

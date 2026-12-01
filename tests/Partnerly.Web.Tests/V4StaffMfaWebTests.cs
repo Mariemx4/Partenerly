@@ -109,8 +109,13 @@ internal static partial class Staff
         return client;
     }
 
+    /// <summary>
+    /// Refused: access denied, or — since V4b E4 checks the security stamp on every request — signed out because the stamp
+    /// rotated (two-factor turned on/off or reset, password change, suspension).
+    /// </summary>
     public static bool Denied(HttpResponseMessage response) =>
-        response.StatusCode == HttpStatusCode.Redirect && response.Headers.Location!.ToString().Contains("/Account/AccessDenied");
+        response.StatusCode == HttpStatusCode.Redirect && response.Headers.Location!.ToString() is var to
+        && (to.Contains("/Account/AccessDenied") || to.Contains("/Account/Login"));
 }
 
 /// <summary>V4a D1 over HTTP: staff powers need an enrolled authenticator AND a two-factor sign-in, checked per request.</summary>

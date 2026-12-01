@@ -20,8 +20,9 @@
 - Login, register, forgot, resend and reset never reveal whether an account exists. Registering an existing email shows
   the normal page and emails the owner instead. Login does a dummy hash check for unknown emails.
 - Reset with an unknown email shows the same message as a bad or expired token. Password-policy errors are shown the same way for both.
-- Cookie: HttpOnly, SameSite=Lax, Secure outside Development, 8-hour sliding expiry. The security stamp is re-validated every
-  5 minutes, so a password change or reset (which rotates the stamp) signs out other sessions. Revoking a membership does
+- Cookie: HttpOnly, SameSite=Lax, Secure outside Development, 8-hour sliding expiry. The security stamp is re-validated on
+  every request (V4b E4; it was every 5 minutes before), so a password change or reset (which rotates the stamp) signs out
+  other sessions immediately. Revoking a membership does
   **not** rotate the stamp: it removes that one workspace on the very next request (the membership is re-read per request),
   and the user's other workspaces and sessions keep working (tested in `SessionTests`).
 
@@ -307,8 +308,10 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [x] Notifications are filtered per reader by role (V2b B3); narrow roles see only the kinds they may read.
 - [x] Email delivery of notifications. — V4b E3: outbox + background sender with retries, recipients re-checked at
   send time, per-category opt-out, no private content.
-- [ ] Other sessions are signed out within the 5-minute stamp interval after a password/email change, not instantly. Lower
-  the interval or add server-side session revocation if that is too long.
+- [x] Other sessions are signed out immediately after a password/email change. — V4b E4: the security stamp is validated
+  against the database on every request (`ValidationInterval = 0`); password and email changes, MFA changes/resets,
+  suspensions and account deletion rotate it, so every other session fails its next request (HTTP-tested with the
+  production settings). The cookie refresh keeps the workspace, client-scope and sign-in-method claims.
 - [x] Payment dispute administration — V4a D3: MFA staff can resolve an escalated case with accepted proof and a reason, or return it to pending; both parties notified.
 - [ ] Public profile images are served without per-request audit (by design: anyone may view them). Add caching headers/CDN
   only after a malware scanner exists.
