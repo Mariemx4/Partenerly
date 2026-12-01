@@ -56,8 +56,7 @@ public sealed class ModerationController(ModerationService moderation, CaseServi
     public async Task<IActionResult> Proof(Guid id, Guid reportId)
     {
         var result = await disputes.ProofAsync(Actor, id, reportId);
-        if (!result.Succeeded) return Show(result, _ => NotFound());
-        return FileResponses.Send(this, result.Value!);
+        return SendFile(result);
     }
 
     [HttpPost]
@@ -77,8 +76,7 @@ public sealed class ModerationController(ModerationService moderation, CaseServi
     public async Task<IActionResult> Evidence(Guid id, Guid fileId)
     {
         var result = await cases.EvidenceAsync(Actor, id, fileId);
-        if (!result.Succeeded) return Show(result, _ => NotFound());
-        return FileResponses.Send(this, result.Value!);
+        return SendFile(result);
     }
 
     [HttpPost]

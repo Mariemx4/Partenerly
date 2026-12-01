@@ -25,7 +25,7 @@ public sealed class GovernanceService
     { this.data = data; this.clock = clock; this.audit = audit; this.files = files; this.cases = cases; this.security = security; }
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public Task<bool> UserSuspendedAsync(Guid id) => data.UserAccessStates.AnyAsync(u => u.UserId == id && u.Suspended);
+    public Task<bool> UserSuspendedAsync(Guid id) => data.UserAccessStates.AnyAsync(u => u.UserId == id && (u.Suspended || u.DeletedUtc != null));
 
     public async Task<Result<IReadOnlyList<StaffAccount>>> AccountsAsync(ActorContext actor, string? query, bool? suspended = null)
     {

@@ -1,0 +1,21 @@
+@model Partnerly.Web.Controllers.MyDataPage
+<page-head title="Delete your account." lead="This cannot be undone." />
+@if (!Model.Deletion.Allowed)
+{
+    <div class="notice bad" role="alert">@foreach (var b in Model.Deletion.Blockers) { <p>@b</p> }</div>
+    <a class="btn text" asp-action="Index">← Your data</a>
+}
+else
+{
+    <form class="panel narrow" method="post" asp-action="Delete">
+        <input type="hidden" name="back" value="/MyData/Delete" />
+        <p>What happens:</p>
+        <ul>
+            <li>You are signed out everywhere and can no longer sign in.</li>
+            <li>Your memberships end; workspaces you alone own (with nothing open) are archived and leave Discover.</li>
+            <li>Files only you relied on are deleted. Agreements, payments, reviews, reports and the security log stay for the other parties, without your personal details.</li>
+        </ul>
+        <label>Type DELETE to confirm<input name="confirmation" autocomplete="off" required pattern="DELETE" /></label>
+        <button class="btn danger" type="submit">Delete my account</button>
+    </form>
+}

@@ -34,6 +34,11 @@ public sealed class ConfigurationTests
     [InlineData("ConnectionStrings:Partnerly", null)]
     [InlineData("ConnectionStrings:Partnerly", "Host=db;Username=partnerly;Password=local-partnerly")]
     [InlineData("Mail:Host", null)]
+    [InlineData("Mail:Username", null)]
+    [InlineData("Files:Scanner:Mode", "development-allow")]
+    [InlineData("Files:Scanner:Host", null)]
+    [InlineData("Mail:Password", null)]
+    [InlineData("Mail:EnableSsl", "false")]
     [InlineData("Mail:Origin", "http://partnerly.test")]
     [InlineData("DataProtection:CertificatePath", null)]
     [InlineData("DataProtection:CertificatePassword", null)]
@@ -62,6 +67,18 @@ public sealed class ConfigurationTests
         Assert.Contains("Files:Root must be outside wwwroot.", StartupChecks.Problems(Config(settings), new Env(environment)));
         settings["Files:MaxVideoBytes"] = "999999999999";
         Assert.Contains(StartupChecks.Problems(Config(settings), new Env(environment)), p => p.StartsWith("Files size limits"));
+    }
+
+    [Fact]
+    public void Upload_caps_must_fit_within_the_virus_scanner_limit()
+    {
+        // 110 MB is allowed by the request limit (120 MB) but above clamd's 100 MB stream limit: it could never be scanned.
+        var settings = Valid();
+        settings["Files:MaxVideoBytes"] = (110L * 1024 * 1024).ToString();
+        Assert.Contains(StartupChecks.Problems(Config(settings), new Env("Production")), p => p.Contains("Files:Scanner:MaxStreamBytes"));
+        // Raising the scanner limit (with clamd's StreamMaxLength) to match makes it valid again.
+        settings["Files:Scanner:MaxStreamBytes"] = (120L * 1024 * 1024).ToString();
+        Assert.Empty(StartupChecks.Problems(Config(settings), new Env("Production")));
     }
 
     [Fact]

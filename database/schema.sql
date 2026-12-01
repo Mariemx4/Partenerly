@@ -4369,3 +4369,310 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201091414_AccountsAndTerms') THEN
+    ALTER TABLE "UserAccessStates" ADD "DeletedUtc" timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201091414_AccountsAndTerms') THEN
+    ALTER TABLE "Messages" ADD "SentByUserId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201091414_AccountsAndTerms') THEN
+    ALTER TABLE "Files" ADD "ErasedUtc" timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201091414_AccountsAndTerms') THEN
+    CREATE TABLE "DataExports" (
+        "Id" uuid NOT NULL,
+        "UserId" uuid NOT NULL,
+        "StorageKey" character varying(32) NOT NULL,
+        "TokenHash" character(64) NOT NULL,
+        "SizeBytes" bigint NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "ExpiresUtc" timestamp with time zone NOT NULL,
+        "DownloadedUtc" timestamp with time zone,
+        CONSTRAINT "PK_DataExports" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_DataExports_AspNetUsers_UserId" FOREIGN KEY ("UserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201091414_AccountsAndTerms') THEN
+    CREATE TABLE "TermsAcceptances" (
+        "UserId" uuid NOT NULL,
+        "DocumentType" character varying(16) NOT NULL,
+        "Version" character varying(32) NOT NULL,
+        "AcceptedUtc" timestamp with time zone NOT NULL,
+        "IpAddress" character varying(64),
+        CONSTRAINT "PK_TermsAcceptances" PRIMARY KEY ("UserId", "DocumentType", "Version"),
+        CONSTRAINT "CK_TermsAcceptances_Document" CHECK ("DocumentType" IN ('terms','privacy')),
+        CONSTRAINT "FK_TermsAcceptances_AspNetUsers_UserId" FOREIGN KEY ("UserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201091414_AccountsAndTerms') THEN
+    CREATE INDEX "IX_DataExports_UserId_CreatedUtc" ON "DataExports" ("UserId", "CreatedUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201091414_AccountsAndTerms') THEN
+    CREATE OR REPLACE FUNCTION partnerly_files_guard() RETURNS trigger LANGUAGE plpgsql AS $fn$
+    BEGIN
+        IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'Files rows are never deleted';
+        END IF;
+        IF NEW."Id" IS DISTINCT FROM OLD."Id" OR NEW."OwnerWorkspaceId" IS DISTINCT FROM OLD."OwnerWorkspaceId"
+            OR NEW."UploadedByUserId" IS DISTINCT FROM OLD."UploadedByUserId" OR NEW."StorageKey" IS DISTINCT FROM OLD."StorageKey"
+            OR NEW."Kind" IS DISTINCT FROM OLD."Kind" OR NEW."ContentType" IS DISTINCT FROM OLD."ContentType"
+            OR NEW."SizeBytes" IS DISTINCT FROM OLD."SizeBytes" OR NEW."Sha256" IS DISTINCT FROM OLD."Sha256"
+            OR NEW."ScanStatus" IS DISTINCT FROM OLD."ScanStatus" OR NEW."CreatedUtc" IS DISTINCT FROM OLD."CreatedUtc" THEN
+            RAISE EXCEPTION 'File records are append-only';
+        END IF;
+        IF NEW."FileName" IS DISTINCT FROM OLD."FileName" AND (NEW."FileName" <> 'deleted-file' OR NEW."ErasedUtc" IS NULL) THEN
+            RAISE EXCEPTION 'A file name changes only when the file is erased';
+        END IF;
+        IF OLD."ErasedUtc" IS NOT NULL AND NEW."ErasedUtc" IS DISTINCT FROM OLD."ErasedUtc" THEN
+            RAISE EXCEPTION 'An erasure is final';
+        END IF;
+        RETURN NEW;
+    END $fn$;
+    DROP TRIGGER IF EXISTS "TR_Files_AppendOnly" ON "Files";
+    CREATE TRIGGER "TR_Files_Guard" BEFORE UPDATE OR DELETE ON "Files"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_files_guard();
+    CREATE TRIGGER "TR_TermsAcceptances_AppendOnly" BEFORE UPDATE OR DELETE ON "TermsAcceptances"
+        FOR EACH ROW EXECUTE FUNCTION partnerly_append_only();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201091414_AccountsAndTerms') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261201091414_AccountsAndTerms', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201092817_PlansAndSubscriptions') THEN
+    CREATE TABLE "Plans" (
+        "Id" uuid NOT NULL,
+        "WorkspaceType" character varying(16) NOT NULL,
+        "Code" character varying(40) NOT NULL,
+        "VersionNo" integer NOT NULL,
+        "Name" character varying(80) NOT NULL,
+        "MonthlyPrice" numeric(14,3) NOT NULL,
+        "AnnualPrice" numeric(14,3) NOT NULL,
+        "Currency" character(3) NOT NULL DEFAULT 'TND',
+        "IsPublished" boolean NOT NULL,
+        "IsInternal" boolean NOT NULL,
+        CONSTRAINT "PK_Plans" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Plans_InternalNeverPublished" CHECK (NOT ("IsInternal" AND "IsPublished")),
+        CONSTRAINT "CK_Plans_Prices" CHECK ("MonthlyPrice" >= 0 AND "AnnualPrice" >= 0),
+        CONSTRAINT "CK_Plans_Version" CHECK ("VersionNo" > 0)
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201092817_PlansAndSubscriptions') THEN
+    CREATE TABLE "PlanEntitlements" (
+        "PlanId" uuid NOT NULL,
+        "FeatureCode" character varying(40) NOT NULL,
+        "Enabled" boolean NOT NULL,
+        "LimitValue" integer,
+        CONSTRAINT "PK_PlanEntitlements" PRIMARY KEY ("PlanId", "FeatureCode"),
+        CONSTRAINT "CK_PlanEntitlements_Limit" CHECK ("LimitValue" IS NULL OR "LimitValue" >= 0),
+        CONSTRAINT "FK_PlanEntitlements_Plans_PlanId" FOREIGN KEY ("PlanId") REFERENCES "Plans" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201092817_PlansAndSubscriptions') THEN
+    CREATE TABLE "Subscriptions" (
+        "Id" uuid NOT NULL,
+        "WorkspaceId" uuid NOT NULL,
+        "PlanId" uuid NOT NULL,
+        "BillingCycle" character varying(16) NOT NULL,
+        "Status" character varying(16) NOT NULL,
+        "StartsUtc" timestamp with time zone NOT NULL,
+        "EndsUtc" timestamp with time zone,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "CreatedByUserId" uuid,
+        CONSTRAINT "PK_Subscriptions" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Subscriptions_Dates" CHECK ("EndsUtc" IS NULL OR "EndsUtc" > "StartsUtc"),
+        CONSTRAINT "FK_Subscriptions_AspNetUsers_CreatedByUserId" FOREIGN KEY ("CreatedByUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Subscriptions_Plans_PlanId" FOREIGN KEY ("PlanId") REFERENCES "Plans" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Subscriptions_Workspaces_WorkspaceId" FOREIGN KEY ("WorkspaceId") REFERENCES "Workspaces" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201092817_PlansAndSubscriptions') THEN
+    INSERT INTO "Plans" ("Id", "AnnualPrice", "Code", "Currency", "IsInternal", "IsPublished", "MonthlyPrice", "Name", "VersionNo", "WorkspaceType")
+    VALUES ('4b000000-0000-4000-8000-000000000001', 0.0, 'launch-brand', 'TND', TRUE, FALSE, 0.0, 'Launch', 1, 'brand');
+    INSERT INTO "Plans" ("Id", "AnnualPrice", "Code", "Currency", "IsInternal", "IsPublished", "MonthlyPrice", "Name", "VersionNo", "WorkspaceType")
+    VALUES ('4b000000-0000-4000-8000-000000000002', 0.0, 'launch-creator', 'TND', TRUE, FALSE, 0.0, 'Launch', 1, 'creator');
+    INSERT INTO "Plans" ("Id", "AnnualPrice", "Code", "Currency", "IsInternal", "IsPublished", "MonthlyPrice", "Name", "VersionNo", "WorkspaceType")
+    VALUES ('4b000000-0000-4000-8000-000000000003', 0.0, 'launch-agency', 'TND', TRUE, FALSE, 0.0, 'Launch', 1, 'agency');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201092817_PlansAndSubscriptions') THEN
+    CREATE UNIQUE INDEX "IX_Plans_Code_VersionNo" ON "Plans" ("Code", "VersionNo");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201092817_PlansAndSubscriptions') THEN
+    CREATE INDEX "IX_Subscriptions_CreatedByUserId" ON "Subscriptions" ("CreatedByUserId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201092817_PlansAndSubscriptions') THEN
+    CREATE INDEX "IX_Subscriptions_PlanId" ON "Subscriptions" ("PlanId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201092817_PlansAndSubscriptions') THEN
+    CREATE INDEX "IX_Subscriptions_WorkspaceId_StartsUtc" ON "Subscriptions" ("WorkspaceId", "StartsUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201092817_PlansAndSubscriptions') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261201092817_PlansAndSubscriptions', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201093812_NotificationEmailOutbox') THEN
+    ALTER TABLE "UserPreferences" ADD "EmailAccount" boolean NOT NULL DEFAULT TRUE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201093812_NotificationEmailOutbox') THEN
+    CREATE TABLE "EmailOutbox" (
+        "Id" bigint GENERATED BY DEFAULT AS IDENTITY,
+        "NotificationId" bigint NOT NULL,
+        "Status" character varying(16) NOT NULL,
+        "Attempts" integer NOT NULL,
+        "NextAttemptUtc" timestamp with time zone NOT NULL,
+        "CreatedUtc" timestamp with time zone NOT NULL,
+        "SentUtc" timestamp with time zone,
+        "Recipients" integer NOT NULL,
+        "LastError" character varying(200),
+        CONSTRAINT "PK_EmailOutbox" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_EmailOutbox_Notifications_NotificationId" FOREIGN KEY ("NotificationId") REFERENCES "Notifications" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201093812_NotificationEmailOutbox') THEN
+    CREATE UNIQUE INDEX "IX_EmailOutbox_NotificationId" ON "EmailOutbox" ("NotificationId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201093812_NotificationEmailOutbox') THEN
+    CREATE INDEX "IX_EmailOutbox_Status_NextAttemptUtc" ON "EmailOutbox" ("Status", "NextAttemptUtc");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201093812_NotificationEmailOutbox') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261201093812_NotificationEmailOutbox', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201094846_MalwareScanning') THEN
+    CREATE OR REPLACE FUNCTION partnerly_files_guard() RETURNS trigger LANGUAGE plpgsql AS $fn$
+    BEGIN
+        IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'Files rows are never deleted';
+        END IF;
+        IF NEW."Id" IS DISTINCT FROM OLD."Id" OR NEW."OwnerWorkspaceId" IS DISTINCT FROM OLD."OwnerWorkspaceId"
+            OR NEW."UploadedByUserId" IS DISTINCT FROM OLD."UploadedByUserId" OR NEW."StorageKey" IS DISTINCT FROM OLD."StorageKey"
+            OR NEW."Kind" IS DISTINCT FROM OLD."Kind" OR NEW."ContentType" IS DISTINCT FROM OLD."ContentType"
+            OR NEW."SizeBytes" IS DISTINCT FROM OLD."SizeBytes" OR NEW."Sha256" IS DISTINCT FROM OLD."Sha256"
+            OR NEW."CreatedUtc" IS DISTINCT FROM OLD."CreatedUtc" THEN
+            RAISE EXCEPTION 'File records are append-only';
+        END IF;
+        -- V4b E4: a scan verdict is recorded once: pending (or legacy not_scanned) -> clean | infected.
+        IF NEW."ScanStatus" IS DISTINCT FROM OLD."ScanStatus"
+            AND NOT (OLD."ScanStatus" IN ('pending','not_scanned') AND NEW."ScanStatus" IN ('clean','infected')) THEN
+            RAISE EXCEPTION 'A scan verdict is final';
+        END IF;
+        IF NEW."FileName" IS DISTINCT FROM OLD."FileName" AND (NEW."FileName" <> 'deleted-file' OR NEW."ErasedUtc" IS NULL) THEN
+            RAISE EXCEPTION 'A file name changes only when the file is erased';
+        END IF;
+        IF OLD."ErasedUtc" IS NOT NULL AND NEW."ErasedUtc" IS DISTINCT FROM OLD."ErasedUtc" THEN
+            RAISE EXCEPTION 'An erasure is final';
+        END IF;
+        RETURN NEW;
+    END $fn$;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261201094846_MalwareScanning') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261201094846_MalwareScanning', '10.0.8');
+    END IF;
+END $EF$;
+COMMIT;
+

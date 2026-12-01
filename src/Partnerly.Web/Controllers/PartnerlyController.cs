@@ -22,6 +22,23 @@ public abstract class PartnerlyController : Controller
         _ => BadRequest()
     };
 
+    /// <summary>
+    /// An authorized download (<see cref="FileResponses"/>), or 409 with a plain explanation while the virus scan has not
+    /// cleared the file (V4b E4); hidden files still answer 404.
+    /// </summary>
+    protected IActionResult SendFile(Result<FileDownload> result)
+    {
+        switch (result.Status)
+        {
+            case ResultStatus.Ok: return FileResponses.Send(this, result.Value!);
+            case ResultStatus.Conflict:
+                Response.StatusCode = StatusCodes.Status409Conflict;
+                return View("~/Views/Account/Notice.cshtml", result.Message);
+            case ResultStatus.Forbidden: return Forbid();
+            default: return NotFound();
+        }
+    }
+
     /// <summary>For POST-redirect-GET: the message goes to the next page; hidden records still answer 404.</summary>
     protected IActionResult After(Result result, Func<IActionResult> next) => After(result.Status, result.Message, next);
 

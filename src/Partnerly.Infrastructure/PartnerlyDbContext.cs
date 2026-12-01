@@ -67,6 +67,19 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<Proposal> IPartnerlyData.Proposals => Set<Proposal>();
     DbSet<Notification> IPartnerlyData.Notifications => Set<Notification>();
     DbSet<NotificationRead> IPartnerlyData.NotificationReads => Set<NotificationRead>();
+    DbSet<EmailOutboxItem> IPartnerlyData.EmailOutbox => Set<EmailOutboxItem>();
+
+    /// <summary>
+    /// V4b E3 transactional outbox: every notification added in this unit of work gets an email job in the same commit,
+    /// whichever service wrote it. Recipients and preferences are decided later by the sender, at send time.
+    /// </summary>
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        foreach (var added in ChangeTracker.Entries<Notification>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList())
+            if (!ChangeTracker.Entries<EmailOutboxItem>().Any(o => o.Entity.Notification == added))
+                Set<EmailOutboxItem>().Add(new EmailOutboxItem { Notification = added, CreatedUtc = added.CreatedUtc, NextAttemptUtc = DateTime.UnixEpoch });
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
     DbSet<WorkspaceCategory> IPartnerlyData.WorkspaceCategories => Set<WorkspaceCategory>();
     DbSet<WorkspaceLanguage> IPartnerlyData.WorkspaceLanguages => Set<WorkspaceLanguage>();
     DbSet<SocialAccount> IPartnerlyData.SocialAccounts => Set<SocialAccount>();
@@ -76,12 +89,19 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<UserPreference> IPartnerlyData.UserPreferences => Set<UserPreference>();
     DbSet<WorkspaceMessage> IPartnerlyData.Messages => Set<WorkspaceMessage>();
     DbSet<AuditEntry> IPartnerlyData.AuditEntries => Set<AuditEntry>();
+    DbSet<TermsAcceptance> IPartnerlyData.TermsAcceptances => Set<TermsAcceptance>();
+    DbSet<Plan> IPartnerlyData.Plans => Set<Plan>();
+    DbSet<PlanEntitlement> IPartnerlyData.PlanEntitlements => Set<PlanEntitlement>();
+    DbSet<Subscription> IPartnerlyData.Subscriptions => Set<Subscription>();
+    DbSet<DataExport> IPartnerlyData.DataExports => Set<DataExport>();
     DbSet<ModerationCase> IPartnerlyData.ModerationCases => Set<ModerationCase>();
     DbSet<ModerationEvidence> IPartnerlyData.ModerationEvidence => Set<ModerationEvidence>();
     DbSet<ModerationNote> IPartnerlyData.ModerationNotes => Set<ModerationNote>();
     DbSet<ModerationDecision> IPartnerlyData.ModerationDecisions => Set<ModerationDecision>();
     IQueryable<AccountRecord> IPartnerlyData.Accounts => Users.AsNoTracking()
         .Select(u => new AccountRecord { Id = u.Id, Email = u.Email, EmailConfirmed = u.EmailConfirmed, TwoFactorEnabled = u.TwoFactorEnabled });
+
+    bool IPartnerlyData.HasOpenTransaction => Database.CurrentTransaction != null;
 
     async Task<IPartnerlyTransaction> IPartnerlyData.BeginTransactionAsync() =>
         Database.CurrentTransaction != null ? new JoinedTransaction() : new OwnedTransaction(await Database.BeginTransactionAsync());
@@ -421,6 +441,62 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             f.Property(x => x.ContentType).HasMaxLength(64);
             f.Property(x => x.Sha256).HasMaxLength(64).IsFixedLength();
             f.Property(x => x.ScanStatus).HasMaxLength(16);
+            f.HasIndex(x => x.UploadedByUserId);
+        });
+        model.Entity<TermsAcceptance>(t =>
+        {
+            t.ToTable("TermsAcceptances", c => c.HasCheckConstraint("CK_TermsAcceptances_Document", "\"DocumentType\" IN ('terms','privacy')"));
+            t.HasKey(x => new { x.UserId, x.DocumentType, x.Version });
+            t.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            t.Property(x => x.DocumentType).HasMaxLength(16);
+            t.Property(x => x.Version).HasMaxLength(LegalDocuments.VersionMax);
+            t.Property(x => x.IpAddress).HasMaxLength(64);
+        });
+        model.Entity<Plan>(p =>
+        {
+            p.ToTable("Plans", t =>
+            {
+                t.HasCheckConstraint("CK_Plans_Prices", "\"MonthlyPrice\" >= 0 AND \"AnnualPrice\" >= 0");
+                t.HasCheckConstraint("CK_Plans_Version", "\"VersionNo\" > 0");
+                t.HasCheckConstraint("CK_Plans_InternalNeverPublished", "NOT (\"IsInternal\" AND \"IsPublished\")");
+            });
+            p.Property(x => x.WorkspaceType).HasConversion(Lower<WorkspaceType>()).HasMaxLength(16);
+            p.Property(x => x.Code).HasMaxLength(40);
+            p.Property(x => x.Name).HasMaxLength(80);
+            p.Property(x => x.MonthlyPrice).HasPrecision(14, 3);
+            p.Property(x => x.AnnualPrice).HasPrecision(14, 3);
+            Currency(p.Property(x => x.Currency));
+            p.HasIndex(x => new { x.Code, x.VersionNo }).IsUnique();
+            p.HasMany(x => x.Entitlements).WithOne().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Restrict);
+            // The internal Launch plans: every workspace's plan until pricing is approved. No entitlements = no limits.
+            p.HasData(
+                new Plan { Id = PlanFeatures.LaunchBrand, WorkspaceType = WorkspaceType.Brand, Code = "launch-brand", Name = "Launch", IsInternal = true },
+                new Plan { Id = PlanFeatures.LaunchCreator, WorkspaceType = WorkspaceType.Creator, Code = "launch-creator", Name = "Launch", IsInternal = true },
+                new Plan { Id = PlanFeatures.LaunchAgency, WorkspaceType = WorkspaceType.Agency, Code = "launch-agency", Name = "Launch", IsInternal = true });
+        });
+        model.Entity<PlanEntitlement>(e =>
+        {
+            e.ToTable("PlanEntitlements", t => t.HasCheckConstraint("CK_PlanEntitlements_Limit", "\"LimitValue\" IS NULL OR \"LimitValue\" >= 0"));
+            e.HasKey(x => new { x.PlanId, x.FeatureCode });
+            e.Property(x => x.FeatureCode).HasMaxLength(40);
+        });
+        model.Entity<Subscription>(s =>
+        {
+            s.ToTable("Subscriptions", t => t.HasCheckConstraint("CK_Subscriptions_Dates", "\"EndsUtc\" IS NULL OR \"EndsUtc\" > \"StartsUtc\""));
+            s.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            s.HasOne<Plan>().WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Restrict);
+            s.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            s.Property(x => x.Status).HasConversion(Snake<SubscriptionStatus>()).HasMaxLength(16);
+            s.Property(x => x.BillingCycle).HasConversion(Lower<BillingCycle>()).HasMaxLength(16);
+            s.HasIndex(x => new { x.WorkspaceId, x.StartsUtc });
+        });
+        model.Entity<DataExport>(e =>
+        {
+            e.ToTable("DataExports");
+            e.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.StorageKey).HasMaxLength(32);
+            e.Property(x => x.TokenHash).HasMaxLength(64).IsFixedLength();
+            e.HasIndex(x => new { x.UserId, x.CreatedUtc });
         });
         model.Entity<CollaborationFile>(f =>
         {
@@ -608,6 +684,15 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             n.Property(x => x.Text).HasMaxLength(Notification.TextMax);
         });
         ConfigureModeration(model);
+        model.Entity<EmailOutboxItem>(o =>
+        {
+            o.ToTable("EmailOutbox");
+            o.HasOne(x => x.Notification).WithMany().HasForeignKey(x => x.NotificationId);
+            o.HasIndex(x => x.NotificationId).IsUnique();
+            o.Property(x => x.Status).HasConversion(Snake<OutboxStatus>()).HasMaxLength(16);
+            o.Property(x => x.LastError).HasMaxLength(200);
+            o.HasIndex(x => new { x.Status, x.NextAttemptUtc });
+        });
         model.Entity<NotificationRead>(r =>
         {
             r.ToTable("NotificationReads");

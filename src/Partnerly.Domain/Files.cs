@@ -14,14 +14,22 @@ public sealed class StoredFile
     public Guid OwnerWorkspaceId { get; init; }
     public Guid? UploadedByUserId { get; init; }
     public string StorageKey { get; init; } = "";
-    public string FileName { get; init; } = "";
+    /// <summary>Display name. The only later change allowed (by trigger) is erasing it when the uploader deletes their account.</summary>
+    public string FileName { get; set; } = "";
     public FileKind Kind { get; init; }
     public string ContentType { get; init; } = "";
     public long SizeBytes { get; init; }
     public string Sha256 { get; init; } = "";
-    /// <summary>"not_scanned" until a malware scanner exists (pre-launch gap, see docs/security.md).</summary>
-    public string ScanStatus { get; init; } = FileRules.NotScanned;
+    /// <summary>
+    /// V4b E4: "pending" until the virus scan answers, then "clean" (served) or "infected" (quarantined, never served).
+    /// "not_scanned" marks files uploaded before scanning existed; they are scanned like pending ones.
+    /// </summary>
+    public string ScanStatus { get; set; } = FileRules.Pending;
     public DateTime CreatedUtc { get; init; }
+    /// <summary>V4b E1: the blob was deleted with the uploader's account (nobody else relied on it); the row stays for the audit trail.</summary>
+    public DateTime? ErasedUtc { get; set; }
+
+    public const string ErasedName = "deleted-file";
 }
 
 /// <summary>A file explicitly shared in a collaboration (Files tab).</summary>
@@ -45,7 +53,7 @@ public sealed class SubmissionFile
 /// <summary>Allow-list, signature (magic bytes) and name rules for uploads. Pure functions.</summary>
 public static class FileRules
 {
-    public const string NotScanned = "not_scanned";
+    public const string NotScanned = "not_scanned", Pending = "pending", Clean = "clean", Infected = "infected";
     public const int NameMax = 200, HeaderBytes = 16;
 
     private static readonly Dictionary<string, FileKind> Extensions = new(StringComparer.OrdinalIgnoreCase)

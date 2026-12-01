@@ -1,12 +1,12 @@
 # Partnerly architecture reference
 
-This directory contains the **V3.1 planned domain/database model**, including concepts beyond the running application. The implementation now reaches **V4a governance**. Use [the implemented architecture](../architecture.md) and [EF Core migrations](../../src/Partnerly.Infrastructure/Migrations) to understand the actual application schema and services.
+This directory contains the **V3.1 planned domain/database model**, including concepts beyond the running application. The implementation now reaches **V4b accounts and launch hardening**. Use [the implemented architecture](../architecture.md) and [EF Core migrations](../../src/Partnerly.Infrastructure/Migrations) to understand the actual application schema and services.
 
 **Do not run `02-database/*.sql` against an application database.** Those files describe a separate draft schema. ASP.NET Core Identity owns authentication; the draft `auth_identities`, `auth_tokens` and `sessions` tables are not the application's authentication store.
 
 ## Reading order
 
-1. [Implemented architecture](../architecture.md): the .NET 10 MVC monolith, layers, workspaces, ActorContext, services and implemented V0–V4a workflows.
+1. [Implemented architecture](../architecture.md): the .NET 10 MVC monolith, layers, workspaces, ActorContext, services and implemented V0–V4b workflows.
 2. [Security](../security.md): current controls, production configuration and open pre-launch requirements.
 3. [Conceptual UML](01-uml/README.md): eight domain diagrams and editable Mermaid sources, including planned entities.
 4. [Planned relational model](02-database/README.md): ten ERD modules, draft constraints and the data dictionary.
@@ -15,11 +15,11 @@ This directory contains the **V3.1 planned domain/database model**, including co
 
 ## Implemented versus planned
 
-| Available through V4a | Still planned / deferred |
+| Available through V4b | Still planned / deferred |
 | --- | --- |
-| Identity accounts, workspace memberships, roles, invitations and staff MFA | Terms-version acceptance, account export and deletion |
-| Discovery, profiles, campaigns and versioned partnership agreements | Enforced plan/subscription limits and any billing provider |
-| Deliverables, private uploads, messages, meetings, manual payments and reviews | Malware scanning, email notification delivery and the remaining launch hardening |
+| Identity, teams, staff MFA, versioned terms, own-data export and account deletion | Final legal text and retention policy |
+| Discovery, profiles, campaigns, agreements and optional entitlement enforcement | Billing provider and paid checkout |
+| Deliverables, scanned uploads, messages, meetings, manual payments, reviews and email outbox | Hosting setup, backup scheduling and external penetration testing |
 | Client mandates, scoped agency work, assignments, agency fees and reports | Social API integrations, e-signature, automatic payment processing and native apps |
 | Moderation cases, verification, independent suspension, audit browsing and workspace notifications | Hosting-dependent operational controls listed in the security checklist |
 
@@ -29,6 +29,6 @@ The draft package describes 76 relational tables and uses PostgreSQL 15+ termino
 
 [Partnerly-Responsive.html](../design/Partnerly-Responsive.html) is the approved visual reference. Its demo role switching and illustrative prices are prototype behavior, not production authorization or published pricing.
 
-The runnable V4a application was verified with **390 passing tests and zero build warnings**. Governance, settings and verification screens were checked at 375, 600, 1050 and 1440 px. This does not imply that every entity or operation in these planning diagrams is implemented, or that the open security checklist is complete.
+The runnable V4b application was verified with **440 passing tests and zero build warnings**, including real ClamAV integration. V4a governance, settings and verification screens were checked at 375, 600, 1050 and 1440 px. This does not imply that every entity or operation in these planning diagrams is implemented, or that the open security checklist is complete.
 
 For database changes, follow [the migration workflow](../../database/README.md#migration-workflow). For setup, tests, demo accounts and deployment status, use [the root README](../../README.md).

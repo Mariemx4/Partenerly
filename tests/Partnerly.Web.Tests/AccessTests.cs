@@ -116,7 +116,7 @@ public sealed class AccessTests(WebApp app) : IClassFixture<WebApp>
         var (_, _, email) = await app.CreateOwnerAsync(WorkspaceType.Brand);
         var client = app.Browser();
         async Task<HttpResponseMessage> Register(string address) => await WebApp.PostForm(client, "/Account/Register", "/Account/Register",
-            new Dictionary<string, string> { ["Name"] = "New Studio", ["Kind"] = "Creator", ["Email"] = address, ["Password"] = "Brand-New-Pass!26" });
+            new Dictionary<string, string> { ["Name"] = "New Studio", ["Kind"] = "Creator", ["Email"] = address, ["Password"] = "Brand-New-Pass!26", ["AcceptTerms"] = "true" });
         var existing = await (await Register(email)).Content.ReadAsStringAsync();
         var fresh = await (await Register($"fresh{Guid.NewGuid():N}@example.test")).Content.ReadAsStringAsync();
         Assert.Contains(AccountController.RegisteredMessage, existing);

@@ -32,11 +32,14 @@ public sealed class MandateService
     private readonly TimeProvider clock;
     private readonly IAuditLog audit;
 
-    internal MandateService(IPartnerlyData data, TimeProvider clock, IAuditLog audit)
+    private readonly Entitlements plans;
+
+    internal MandateService(IPartnerlyData data, TimeProvider clock, IAuditLog audit, Entitlements plans)
     {
         this.data = data;
         this.clock = clock;
         this.audit = audit;
+        this.plans = plans;
     }
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -59,6 +62,10 @@ public sealed class MandateService
         var address = email?.Trim() ?? "";
         if (address.Length is 0 or > 254 || !MailAddress.TryCreate(address, out _)) return Result.Invalid("Enter the client's email address.");
         var agency = await data.Workspaces.SingleAsync(w => w.Id == actor.Home);
+        await using var tx = await data.BeginTransactionAsync();
+        await data.LockWorkspaceAsync(agency.Id);
+        // V4b E2: pending and active mandates count against the plan's client workspaces (5 / 15 in the draft catalog).
+        if (await plans.CheckAsync(agency.Id, PlanFeatures.AgencyClients) is { } full) return full;
         try { MandateRules.Version(Guid.Empty, 1, terms, actor.UserId, Today, Now); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
         var normalized = address.ToUpperInvariant();
@@ -72,7 +79,7 @@ public sealed class MandateService
                 && (ownerOf.Contains(w.Id) || (w.ContactEmail != null && w.ContactEmail.ToUpper() == normalized)))
             .OrderBy(w => w.CreatedUtc).FirstOrDefaultAsync();
         if (client == null) return Result.Ok(InviteMessage);
-        await CreateAsync(actor, agency, client, terms);
+        if (await CreateAsync(actor, agency, client, terms)) await tx.CommitAsync();
         return Result.Ok(InviteMessage);
     }
 
@@ -86,9 +93,13 @@ public sealed class MandateService
         var agency = await data.Workspaces.SingleAsync(w => w.Id == actor.Home);
         try { MandateRules.Version(Guid.Empty, 1, terms, actor.UserId, Today, Now); }
         catch (WorkflowException ex) { return Result.Invalid(ex.Message); }
-        return await CreateAsync(actor, agency, creator, terms)
-            ? Result.Ok($"Representation requested. {creator.Name} decides on its Representation page.")
-            : Result.Invalid($"{creator.Name} already has an open invitation or representation with your agency.");
+        await using var tx = await data.BeginTransactionAsync();
+        await data.LockWorkspaceAsync(agency.Id);
+        if (await plans.CheckAsync(agency.Id, PlanFeatures.AgencyClients) is { } full) return full;
+        if (!await CreateAsync(actor, agency, creator, terms))
+            return Result.Invalid($"{creator.Name} already has an open invitation or representation with your agency.");
+        await tx.CommitAsync();
+        return Result.Ok($"Representation requested. {creator.Name} decides on its Representation page.");
     }
 
     private async Task<bool> CreateAsync(ActorContext actor, Workspace agency, Workspace client, MandateTerms terms)

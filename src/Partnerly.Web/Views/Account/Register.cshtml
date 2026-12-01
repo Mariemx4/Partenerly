@@ -13,6 +13,10 @@
     <field asp-for="Email" label="Email address" autocomplete="email" />
     <field asp-for="Password" autocomplete="new-password" />
     <small>Use 10 or more characters with uppercase, lowercase, a number and a symbol.</small>
+    <label class="check"><input type="checkbox" name="AcceptTerms" value="true" checked="@Model.AcceptTerms" required /> I accept the
+        <a asp-controller="Legal" asp-action="Terms" target="_blank" rel="noopener">terms of use</a> and the
+        <a asp-controller="Legal" asp-action="Privacy" target="_blank" rel="noopener">privacy policy</a></label>
+    <input type="hidden" name="AcceptTerms" value="false" />
     <button class="btn" type="submit">Create @Model.Kind.ToString().ToLowerInvariant() workspace</button>
 </form>
 <a class="btn text" asp-action="Login">Already have an account?</a>

@@ -22,6 +22,55 @@ public sealed class Notification
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 }
 
+public enum OutboxStatus { Pending, Sent, Failed }
+
+/// <summary>
+/// V4b E3: one email job per notification, added in the same SaveChanges as the notification (so it exists only if the
+/// change committed). The background sender decides the recipients when it runs — members who may read the notification
+/// at that moment and who opted in for its category — and retries with backoff. The email never carries the text.
+/// </summary>
+public sealed class EmailOutboxItem
+{
+    public const int MaxAttempts = 5;
+
+    public long Id { get; set; }
+    public long NotificationId { get; set; }
+    public Notification Notification { get; set; } = null!;
+    public OutboxStatus Status { get; set; } = OutboxStatus.Pending;
+    public int Attempts { get; set; }
+    public DateTime NextAttemptUtc { get; set; }
+    public DateTime CreatedUtc { get; set; }
+    public DateTime? SentUtc { get; set; }
+    public int Recipients { get; set; }
+    public string? LastError { get; set; }
+}
+
+/// <summary>The email preference (Settings → Notifications) that covers a kind, and the words used in the email.</summary>
+public static class EmailCategories
+{
+    public const string Proposals = "proposals", Content = "content", Payments = "payments", Meetings = "meetings", Messages = "messages", Account = "account";
+
+    public static string Of(string kind) => kind.Split('.')[0] switch
+    {
+        "proposal" => Proposals,
+        "message" => Messages,
+        "payment" or "agency_fee" => Payments,
+        "meeting" => Meetings,
+        "content" or "results" or "files" or "completion" or "collaboration" or "cancellation" or "review" => Content,
+        _ => Account
+    };
+
+    public static string Words(string kind) => Of(kind) switch
+    {
+        Proposals => "proposal update",
+        Messages => "message",
+        Payments => "payment update",
+        Meetings => "meeting update",
+        Content => "collaboration update",
+        _ => "account update"
+    };
+}
+
 /// <summary>One user has read one notification (key: notification, user).</summary>
 public sealed class NotificationRead
 {
@@ -55,6 +104,7 @@ public static class NotificationKinds
         AgencyFeeRecorded = "agency_fee.recorded", AgencyFeeReported = "agency_fee.reported", AgencyFeeConfirmed = "agency_fee.confirmed",
         AgencyFeeRejected = "agency_fee.rejected", AgencyFeeDisputed = "agency_fee.disputed", AgencyFeeDisputeResolved = "agency_fee.dispute_resolved",
         AssignmentAdded = "assignment.added", AssignmentRemoved = "assignment.removed",
+        FileQuarantined = "file.quarantined",
         /// <summary>Notifications written before kinds existed; their text may mention amounts.</summary>
         Legacy = "legacy";
 
@@ -66,11 +116,11 @@ public static class NotificationKinds
         CollaborationCompleted, CancellationRequested, CancellationAnswered, ReviewReceived, PaymentEscalated, CaseOutcome, CaseDecision,
         VerificationDecided, WorkspaceSuspended, WorkspaceRestored, MandateProposed, MandateAuthorized, MandateDeclined, MandateRevoked,
         MandateExpired, AgencyFeeRecorded, AgencyFeeReported, AgencyFeeConfirmed, AgencyFeeRejected, AgencyFeeDisputed,
-        AgencyFeeDisputeResolved, AssignmentAdded, AssignmentRemoved, Legacy
+        AgencyFeeDisputeResolved, AssignmentAdded, AssignmentRemoved, FileQuarantined, Legacy
     ];
 
     /// <summary>Kinds addressed to one member (<see cref="Notification.RecipientUserId"/>): only that person reads them.</summary>
-    public static readonly IReadOnlySet<string> Personal = new HashSet<string>(StringComparer.Ordinal) { CaseOutcome, AssignmentAdded, AssignmentRemoved };
+    public static readonly IReadOnlySet<string> Personal = new HashSet<string>(StringComparer.Ordinal) { CaseOutcome, AssignmentAdded, AssignmentRemoved, FileQuarantined };
 
     /// <summary>The permission(s) a reader needs (any of them). Payments need finance.read, so amounts never reach other roles.</summary>
     public static string[] RequiredAny(string kind) => kind switch
@@ -100,7 +150,7 @@ public static class NotificationKinds
         _ when kind.StartsWith("payment.", StringComparison.Ordinal) => (NotificationTarget.Collaboration, "payments"),
         CaseOutcome => (NotificationTarget.Case, null),
         VerificationDecided => (NotificationTarget.Settings, "workspace"),
-        CaseDecision or WorkspaceSuspended or WorkspaceRestored => (NotificationTarget.None, null),
+        CaseDecision or WorkspaceSuspended or WorkspaceRestored or FileQuarantined => (NotificationTarget.None, null),
         _ when kind.StartsWith("mandate.", StringComparison.Ordinal) => (NotificationTarget.Mandates, null),
         _ when kind.StartsWith("agency_fee.", StringComparison.Ordinal) => (NotificationTarget.AgencyFees, null),
         AssignmentAdded or AssignmentRemoved => (NotificationTarget.Clients, null),

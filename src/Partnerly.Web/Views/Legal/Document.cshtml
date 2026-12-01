@@ -1,0 +1,27 @@
+@model (string Kind, string Version)
+@{ var terms = Model.Kind == "terms"; }
+<div class="publicbody">
+<page-head title="@ViewData["Title"]" lead="@($"Version {Model.Version}. Draft text pending legal review before public launch.")" eyebrow="PARTNERLY" />
+<section class="panel">
+@if (terms)
+{
+    <h2>Using Partnerly</h2>
+    <p>Partnerly connects brands, creators and agencies. Workspaces publish briefs, exchange offers, agree on terms and track deliverables and payments. Partnerly records what the parties report; it never holds or transfers money.</p>
+    <h2>Your responsibilities</h2>
+    <p>Give accurate information, respect the agreements you accept, and only upload content you have the right to share. Do not misuse other members' data or the platform.</p>
+    <h2>Moderation</h2>
+    <p>The Partnerly team may review reports, verify workspaces, resolve escalated disputes on the record, and suspend accounts or workspaces that break these terms. Decisions are recorded and explained.</p>
+    <h2>Changes</h2>
+    <p>When these terms change, you are asked to accept the new version before you continue.</p>
+}
+else
+{
+    <h2>What we keep</h2>
+    <p>Your sign-in email, the workspaces you belong to and your role, what you write and upload in Partnerly, your notification choices, and a security log of sensitive actions (with IP address).</p>
+    <h2>Who sees it</h2>
+    <p>Members of your workspace and the other party of a partnership see the records of that partnership. Profiles you make public appear in Discover. Platform staff see moderation cases and the security log under audited access.</p>
+    <h2>Your rights</h2>
+    <p>Download your own data from <b>Your data</b> at any time. You can delete your account there; records other parties rely on (agreements, payments, reviews, moderation and security history) are kept with your personal details removed.</p>
+}
+</section>
+</div>

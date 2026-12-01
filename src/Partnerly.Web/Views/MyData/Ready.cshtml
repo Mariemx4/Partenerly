@@ -1,0 +1,7 @@
+@model ExportLink
+<page-head title="Your data is ready." lead="@($"{Model.SizeBytes / 1024 + 1} KB · the link works once, until {Fmt.DateTime(Model.ExpiresUtc)}.")" />
+<section class="panel narrow">
+    <p>Download it now and keep it somewhere safe. After one download (or 15 minutes) the file is deleted from Partnerly.</p>
+    <a class="btn" asp-action="Download" asp-route-id="@Model.Id" asp-route-token="@Model.Token">Download ZIP</a>
+    <p><a class="btn text" asp-action="Index">← Your data</a></p>
+</section>

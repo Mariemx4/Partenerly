@@ -7,6 +7,8 @@ public sealed class UserAccessState
 {
     public Guid UserId { get; init; }
     public bool Suspended { get; set; }
+    /// <summary>V4b E1: the person deleted their account. Like a suspension, it removes access on the next request; it is never undone.</summary>
+    public DateTime? DeletedUtc { get; set; }
     public int Revision { get; set; }
 }
 

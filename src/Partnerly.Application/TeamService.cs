@@ -34,11 +34,14 @@ public sealed class TeamService
     private readonly TimeProvider clock;
     private readonly IAuditLog audit;
 
-    internal TeamService(IPartnerlyData data, TimeProvider clock, IAuditLog audit)
+    private readonly Entitlements plans;
+
+    internal TeamService(IPartnerlyData data, TimeProvider clock, IAuditLog audit, Entitlements plans)
     {
         this.data = data;
         this.clock = clock;
         this.audit = audit;
+        this.plans = plans;
     }
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -194,6 +197,10 @@ public sealed class TeamService
         await using var tx = await data.BeginTransactionAsync();
         await data.LockWorkspaceAsync(ws);
         // A newer invitation replaces any pending one for the same address. Whether an account exists is never checked here.
+        var replaced = await data.Invitations.Where(i => i.WorkspaceId == ws && i.Email == normalized
+                     && i.Status == InvitationStatus.Pending && i.ExpiresUtc > Now).CountAsync();
+        // V4b E2: active members + pending invitations must fit the plan's seats (checked under the workspace lock).
+        if (await plans.CheckAsync(ws, PlanFeatures.TeamSeats, 1 - replaced) is { } full) return full;
         foreach (var old in await data.Invitations.Where(i => i.WorkspaceId == ws && i.Email == normalized
                      && i.Status == InvitationStatus.Pending).ToListAsync())
             old.Status = InvitationStatus.Revoked;

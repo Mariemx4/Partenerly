@@ -31,6 +31,8 @@ public class WebApp : WebApplicationFactory<Program>, IAsyncLifetime
     public TestDb Db { get; } = new() { Migrate = false };
     public CapturedMail Mail { get; } = new();
     protected virtual string EnvironmentName => "Development";
+    /// <summary>False: real SMTP to the compose Mailpit (V4b E3 end-to-end mail test).</summary>
+    protected virtual bool CaptureMail => true;
     /// <summary>Generous limits by default: every test client shares one in-memory "IP".</summary>
     protected virtual IDictionary<string, string?> Settings => new Dictionary<string, string?>
     {
@@ -46,7 +48,7 @@ public class WebApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Seed:Enabled", "false");
         builder.UseSetting("Files:Root", Db.FilesRoot);
         foreach (var (key, value) in Settings) builder.UseSetting(key, value);
-        builder.ConfigureTestServices(services => services.AddSingleton<IAccountMail>(Mail));
+        if (CaptureMail) builder.ConfigureTestServices(services => services.AddSingleton<IAccountMail>(Mail));
     }
 
     public async Task InitializeAsync()
@@ -78,6 +80,8 @@ public class WebApp : WebApplicationFactory<Program>, IAsyncLifetime
         var user = new IdentityUser<Guid> { Id = Guid.NewGuid(), Email = email, UserName = email, EmailConfirmed = confirmed };
         var result = await users.CreateAsync(user, Password);
         Assert.True(result.Succeeded, string.Join(" ", result.Errors.Select(e => e.Description)));
+        // As at registration: the current terms and privacy versions are accepted (V4b E1).
+        await scope.ServiceProvider.GetRequiredService<AccountService>().AcceptCurrentAsync(user.Id, null);
         return user.Id;
     }
 

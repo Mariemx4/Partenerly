@@ -947,6 +947,45 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("CreatorNetwork", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.DataExport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DownloadedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CreatedUtc");
+
+                    b.ToTable("DataExports", (string)null);
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Deliverable", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1006,6 +1045,51 @@ namespace Partnerly.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_Deliverables_Quantity", "\"Quantity\" > 0");
                         });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.EmailOutboxItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("NextAttemptUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("NotificationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Recipients")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("SentUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotificationId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "NextAttemptUtc");
+
+                    b.ToTable("EmailOutbox", (string)null);
                 });
 
             modelBuilder.Entity("Partnerly.Domain.GovernanceDecision", b =>
@@ -2431,6 +2515,131 @@ namespace Partnerly.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.Plan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AnnualPrice")
+                        .HasPrecision(14, 3)
+                        .HasColumnType("numeric(14,3)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("TND")
+                        .IsFixedLength();
+
+                    b.Property<bool>("IsInternal")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("MonthlyPrice")
+                        .HasPrecision(14, 3)
+                        .HasColumnType("numeric(14,3)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("WorkspaceType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code", "VersionNo")
+                        .IsUnique();
+
+                    b.ToTable("Plans", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Plans_InternalNeverPublished", "NOT (\"IsInternal\" AND \"IsPublished\")");
+
+                            t.HasCheckConstraint("CK_Plans_Prices", "\"MonthlyPrice\" >= 0 AND \"AnnualPrice\" >= 0");
+
+                            t.HasCheckConstraint("CK_Plans_Version", "\"VersionNo\" > 0");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("4b000000-0000-4000-8000-000000000001"),
+                            AnnualPrice = 0m,
+                            Code = "launch-brand",
+                            Currency = "TND",
+                            IsInternal = true,
+                            IsPublished = false,
+                            MonthlyPrice = 0m,
+                            Name = "Launch",
+                            VersionNo = 1,
+                            WorkspaceType = "brand"
+                        },
+                        new
+                        {
+                            Id = new Guid("4b000000-0000-4000-8000-000000000002"),
+                            AnnualPrice = 0m,
+                            Code = "launch-creator",
+                            Currency = "TND",
+                            IsInternal = true,
+                            IsPublished = false,
+                            MonthlyPrice = 0m,
+                            Name = "Launch",
+                            VersionNo = 1,
+                            WorkspaceType = "creator"
+                        },
+                        new
+                        {
+                            Id = new Guid("4b000000-0000-4000-8000-000000000003"),
+                            AnnualPrice = 0m,
+                            Code = "launch-agency",
+                            Currency = "TND",
+                            IsInternal = true,
+                            IsPublished = false,
+                            MonthlyPrice = 0m,
+                            Name = "Launch",
+                            VersionNo = 1,
+                            WorkspaceType = "agency"
+                        });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.PlanEntitlement", b =>
+                {
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FeatureCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("LimitValue")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PlanId", "FeatureCode");
+
+                    b.ToTable("PlanEntitlements", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlanEntitlements_Limit", "\"LimitValue\" IS NULL OR \"LimitValue\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Partnerly.Domain.PlatformAdmin", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -3571,6 +3780,9 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ErasedUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -3681,10 +3893,89 @@ namespace Partnerly.Infrastructure.Migrations
                     b.ToTable("SubmissionFiles", (string)null);
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.Subscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BillingCycle")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("EndsUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("StartsUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("PlanId");
+
+                    b.HasIndex("WorkspaceId", "StartsUtc");
+
+                    b.ToTable("Subscriptions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Subscriptions_Dates", "\"EndsUtc\" IS NULL OR \"EndsUtc\" > \"StartsUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.TermsAcceptance", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DocumentType")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Version")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("AcceptedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("UserId", "DocumentType", "Version");
+
+                    b.ToTable("TermsAcceptances", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TermsAcceptances_Document", "\"DocumentType\" IN ('terms','privacy')");
+                        });
+                });
+
             modelBuilder.Entity("Partnerly.Domain.UserAccessState", b =>
                 {
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Revision")
                         .IsConcurrencyToken()
@@ -3702,6 +3993,9 @@ namespace Partnerly.Infrastructure.Migrations
                 {
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("EmailAccount")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("EmailContent")
                         .HasColumnType("boolean");
@@ -3861,6 +4155,9 @@ namespace Partnerly.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("SenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SentByUserId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("SentUtc")
@@ -4420,6 +4717,15 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.DataExport", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.Deliverable", b =>
                 {
                     b.HasOne("Partnerly.Domain.Agreement", null)
@@ -4440,6 +4746,17 @@ namespace Partnerly.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Collaboration");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.EmailOutboxItem", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Notification", "Notification")
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Notification");
                 });
 
             modelBuilder.Entity("Partnerly.Domain.GovernanceDecision", b =>
@@ -5012,6 +5329,15 @@ namespace Partnerly.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.PlanEntitlement", b =>
+                {
+                    b.HasOne("Partnerly.Domain.Plan", null)
+                        .WithMany("Entitlements")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.PlatformAdmin", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
@@ -5184,6 +5510,35 @@ namespace Partnerly.Infrastructure.Migrations
                     b.Navigation("File");
                 });
 
+            modelBuilder.Entity("Partnerly.Domain.Subscription", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Partnerly.Domain.Plan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Partnerly.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.TermsAcceptance", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Partnerly.Domain.UserAccessState", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
@@ -5264,6 +5619,11 @@ namespace Partnerly.Infrastructure.Migrations
             modelBuilder.Entity("Partnerly.Domain.OfferVersion", b =>
                 {
                     b.Navigation("Deliverables");
+                });
+
+            modelBuilder.Entity("Partnerly.Domain.Plan", b =>
+                {
+                    b.Navigation("Entitlements");
                 });
 
             modelBuilder.Entity("Partnerly.Domain.WorkspaceRole", b =>

@@ -1,0 +1,88 @@
+# Partnerly CI (V4b E4): build with 0 warnings, every test against PostgreSQL and Mailpit services, vulnerable-package
+# check, and a container image scan. Read-only token; nothing is published.
+name: CI
+
+on:
+  push:
+    branches: [main, "v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: partnerly
+          POSTGRES_PASSWORD: local-partnerly
+          POSTGRES_DB: partnerly
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U partnerly -d partnerly"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:v1.27.8
+        ports:
+          - 1025:1025
+          - 8025:8025
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      PARTNERLY_TEST_POSTGRES: Host=127.0.0.1;Port=5434;Username=partnerly;Password=local-partnerly;Database=postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore Partnerly.sln
+      - name: Build (warnings are errors)
+        run: dotnet build Partnerly.sln -c Release --no-restore -warnaserror
+      - name: Test
+        # Test projects run one after the other: each test class creates its own database on the shared server.
+        run: dotnet test Partnerly.sln -c Release --no-build -m:1 --logger "trx;LogFilePrefix=results"
+      - name: Vulnerable packages (direct and transitive)
+        run: |
+          dotnet list Partnerly.sln package --vulnerable --include-transitive | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::Vulnerable NuGet packages found"
+            exit 1
+          fi
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+          retention-days: 7
+
+  image-scan:
+    runs-on: ubuntu-24.04
+    needs: build-and-test
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the container image
+        run: docker build -t partnerly-web:ci .
+      - name: Scan the image (HIGH and CRITICAL with a fix fail the build)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: partnerly-web:ci
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"

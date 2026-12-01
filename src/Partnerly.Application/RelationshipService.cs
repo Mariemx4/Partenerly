@@ -9,7 +9,7 @@ public sealed record RelationshipsDto(IReadOnlyList<DirectoryProfile> Saved, IRe
     IReadOnlyList<Guid> AwaitingYourReview, bool CanSave, bool CanSeePartnerships);
 
 public sealed record WorkspaceSettingsDto(string Name, WorkspaceType Type, bool Listed, bool ShowRates, string? ContactEmail);
-public sealed record PreferencesDto(bool Proposals, bool Content, bool Payments, bool Meetings, bool Messages);
+public sealed record PreferencesDto(bool Proposals, bool Content, bool Payments, bool Meetings, bool Messages, bool Account = true);
 
 /// <summary>
 /// Relationships (saved profiles + past partners from completed collaborations + reviews given and received), the
@@ -94,7 +94,7 @@ public sealed class RelationshipService
     public async Task<PreferencesDto> PreferencesAsync(ActorContext actor)
     {
         var p = await data.UserPreferences.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == actor.UserId) ?? new UserPreference();
-        return new PreferencesDto(p.EmailProposals, p.EmailContent, p.EmailPayments, p.EmailMeetings, p.EmailMessages);
+        return new PreferencesDto(p.EmailProposals, p.EmailContent, p.EmailPayments, p.EmailMeetings, p.EmailMessages, p.EmailAccount);
     }
 
     /// <summary>The signed-in user's own email preferences (stored now; email delivery of notifications comes later).</summary>
@@ -102,8 +102,8 @@ public sealed class RelationshipService
     {
         var p = await data.UserPreferences.SingleOrDefaultAsync(x => x.UserId == actor.UserId);
         if (p == null) data.UserPreferences.Add(p = new UserPreference { UserId = actor.UserId });
-        (p.EmailProposals, p.EmailContent, p.EmailPayments, p.EmailMeetings, p.EmailMessages, p.UpdatedUtc) =
-            (request.Proposals, request.Content, request.Payments, request.Meetings, request.Messages, Now);
+        (p.EmailProposals, p.EmailContent, p.EmailPayments, p.EmailMeetings, p.EmailMessages, p.EmailAccount, p.UpdatedUtc) =
+            (request.Proposals, request.Content, request.Payments, request.Meetings, request.Messages, request.Account, Now);
         await data.SaveChangesAsync();
         return Result.Ok("Notification preferences saved. In-app notifications stay on.");
     }

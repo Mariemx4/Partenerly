@@ -31,6 +31,11 @@ if (Directory.Exists(secretsDirectory))
         source.Optional = true;
         source.IgnoreCondition = name => name.EndsWith(".pfx", StringComparison.OrdinalIgnoreCase);
     });
+// V4b E4: `dotnet Partnerly.Web.dll migrate` is the one-off migration step. It runs with the OWNER connection string and
+// grants the runtime role (Database:RuntimeRole) row access only; the web app itself then runs as that role.
+if (args is ["migrate"])
+    return await DatabaseRoles.MigrateAsync(configuration.GetConnectionString("Partnerly")!, configuration["Database:RuntimeRole"],
+        configuration["Database:RuntimePassword"], Console.Out);
 StartupChecks.Enforce(configuration, builder.Environment);
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
@@ -38,6 +43,10 @@ services.AddPartnerlyInfrastructure(sp => sp.GetRequiredService<IConfiguration>(
 // Uploads live outside wwwroot (Files:Root; a Docker volume in compose). Startup refuses a root inside the web root.
 services.AddPartnerlyFileStore(UploadLimits.Root(configuration, builder.Environment));
 services.AddSingleton(UploadLimits.From(configuration));
+// Current legal document versions. Raising one asks every signed-in person to accept it before continuing.
+services.AddSingleton(new LegalVersions(configuration["Legal:TermsVersion"] ?? "2026-12-01", configuration["Legal:PrivacyVersion"] ?? "2026-12-01"));
+// Plans: off by default (everyone on the internal Launch plan, no limits) until pricing is approved.
+services.AddSingleton(new PlanSettings(configuration.GetValue<bool>("Plans:Enforce"), configuration.GetValue<bool>("Plans:AllowUnpublished")));
 services.AddPartnerlyApplication();
 
 // Identity: unique confirmed email, 10+ character passwords, lockout after 5 failures for 15 minutes.
@@ -71,16 +80,19 @@ services.AddAntiforgery(options =>
 });
 services.Configure<SecurityStampValidatorOptions>(options =>
 {
-    // Password changes (which rotate the stamp) sign out other sessions within 5 minutes. Revoked memberships do not rotate it:
-    // they lose that one workspace on the very next request through ActorResolver.
-    options.ValidationInterval = TimeSpan.FromMinutes(5);
-    // The refresh must keep the current-workspace claim; the membership itself is re-checked on every request.
+    // V4b E4: the security stamp is checked against the database on EVERY request, so a password or email change, an MFA
+    // reset, a suspension or an account deletion (which all rotate the stamp) ends every other session immediately.
+    // Revoked memberships do not rotate it: they lose that one workspace on the very next request through ActorResolver.
+    options.ValidationInterval = TimeSpan.Zero;
+    // The refresh must keep the current-workspace and client-scope claims; both are re-checked on every request anyway.
     options.OnRefreshingPrincipal = context =>
     {
         var workspace = context.CurrentPrincipal?.FindFirst(WorkspaceClaims.Type);
+        var scope = context.CurrentPrincipal?.FindFirst(WorkspaceClaims.ScopeType);
         if (context.NewPrincipal?.Identity is ClaimsIdentity identity)
         {
             if (workspace != null) identity.AddClaim(new Claim(WorkspaceClaims.Type, workspace.Value));
+            if (scope != null) identity.AddClaim(new Claim(WorkspaceClaims.ScopeType, scope.Value));
             // How the session signed in (amr=mfa) must survive the refresh, or staff would lose MFA every 5 minutes.
             identity.AddClaims(SignInClaims.Carried(context.CurrentPrincipal));
         }
@@ -124,6 +136,10 @@ services.AddPartnerlyRateLimits(configuration);
 services.Configure<DemoOptions>(configuration.GetSection("Demo"));
 services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 services.AddScoped<IAccountMail, AccountMail>();
+// V4b E3: notification emails leave through the outbox after the business change committed.
+services.AddHostedService<NotificationEmailSender>();
+// V4b E4: uploads stay "pending" until ClamAV (compose service) says clean; only clean files are ever served.
+services.AddPartnerlyMalwareScanning(configuration);
 services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 // Razor still encodes every HTML-significant character; this only stops non-Latin text (·, é, Arabic) becoming numeric entities.
 services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(options =>
@@ -134,7 +150,8 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<PartnerlyDbContext>();
-    await db.Database.MigrateAsync();
+    // Development (and tests) migrate at startup; elsewhere the runtime role cannot, and the migrate step does it.
+    if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup")) await db.Database.MigrateAsync();
     if (args is ["grant-moderator", var email])
     {
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
@@ -145,6 +162,8 @@ await using (var scope = app.Services.CreateAsyncScope())
         Console.WriteLine("Moderation access granted. It applies from the next request.");
         return 0;
     }
+    // The draft plan catalog (proposed-plans.md, unpublished) exists only in Development.
+    if (app.Environment.IsDevelopment()) await ProposedPlans.EnsureAsync(db);
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Seed:Enabled"))
         await scope.ServiceProvider.GetRequiredService<SampleCatalog>().LoadAsync(
             Path.Combine(AppContext.BaseDirectory, "Seed", "catalog.json"), app.Configuration["Seed:Password"]!);
@@ -166,6 +185,7 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseMiddleware<ActorContextMiddleware>();
+app.UseMiddleware<TermsGateMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");

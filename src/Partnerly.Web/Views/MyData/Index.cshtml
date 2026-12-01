@@ -1,0 +1,24 @@
+@model Partnerly.Web.Controllers.MyDataPage
+<page-head title="Your data." lead="Download what Partnerly holds about you, or delete your account. Both ask for your password again." />
+<div class="split">
+    <section class="panel">
+        <h2>Download your data</h2>
+        <p>A ZIP of JSON files with your account, memberships, the messages you wrote, the files you uploaded (details, not the files), the reports you sent and your own security log. Nothing from other people's private records.</p>
+        <p><small>The download link works once, for 15 minutes. Up to 3 exports a day.</small></p>
+        <form method="post" asp-action="Export"><input type="hidden" name="back" value="/MyData" /><button class="btn" type="submit">Prepare my data</button></form>
+    </section>
+    <section class="panel">
+        <h2>Delete your account</h2>
+        @if (Model.Deletion.Allowed)
+        {
+            <p>Your sign-in is removed and your personal details are erased. Agreements, payments, reviews and moderation history stay for the other parties, shown as “Deleted user”.</p>
+            <a class="btn danger" asp-action="Delete">Delete my account…</a>
+        }
+        else
+        {
+            <div class="notice bad" role="alert">
+                @foreach (var b in Model.Deletion.Blockers) { <p>@b</p> }
+            </div>
+        }
+    </section>
+</div>

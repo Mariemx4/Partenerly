@@ -51,6 +51,16 @@ internal sealed partial class LocalFileStore : IFileStore
         return Task.FromResult<Stream?>(File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true) : null);
     }
 
+    public Task QuarantineAsync(string key)
+    {
+        var path = PathOf(key);
+        if (!File.Exists(path)) return Task.CompletedTask;
+        var quarantine = Path.Combine(root, "quarantine");
+        Directory.CreateDirectory(quarantine);
+        File.Move(path, Path.Combine(quarantine, key), overwrite: true);
+        return Task.CompletedTask;
+    }
+
     public Task DeleteAsync(string key)
     {
         var path = PathOf(key);

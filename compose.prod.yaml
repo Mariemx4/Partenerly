@@ -3,13 +3,17 @@
 # Run it behind a TLS-terminating reverse proxy (nginx, Caddy, Traefik...) that forwards to 127.0.0.1:8080.
 # Secrets are files under ./secrets (never committed; see docs/security.md for how to create them):
 #   secrets/postgres_password            database password (one line)
-#   secrets/connection_string            Host=db;Database=partnerly;Username=partnerly;Password=<same password>
+#   secrets/owner_connection_string      Host=db;Database=partnerly;Username=partnerly;Password=<same password>  (migrate step only)
+#   secrets/app_db_password              password of the runtime role partnerly_app (one line)
+#   secrets/connection_string            Host=db;Database=partnerly;Username=partnerly_app;Password=<app_db_password>  (web)
 #   secrets/dataprotection.pfx           certificate that encrypts the data-protection key ring
 #   secrets/dataprotection_password      password of that .pfx
+#   secrets/smtp_password                password of the SMTP relay account
 # Required environment (shell or an untracked .env file):
 #   PARTNERLY_HOST          public host name, e.g. app.partnerly.tn
 #   PARTNERLY_PROXY_NETWORK CIDR of the reverse proxy as seen by the container, e.g. 172.18.0.0/16
-#   PARTNERLY_SMTP_HOST     SMTP relay host (PARTNERLY_SMTP_PORT defaults to 587)
+#   PARTNERLY_SMTP_HOST     SMTP relay host (PARTNERLY_SMTP_PORT defaults to 587; STARTTLS is required)
+#   PARTNERLY_SMTP_USER     SMTP relay user name
 # The app refuses to start if any of these is missing, if Seed/Demo are on, or if the development DB password is used.
 name: partnerly-prod
 services:
@@ -31,21 +35,49 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+  clamav:
+    image: clamav/clamav:1.4.7
+    volumes:
+      - clamav:/var/lib/clamav
+    networks: [backend, edge]   # edge: freshclam downloads signature updates
+    restart: unless-stopped
+  # One-off migration step (owner). It exits after applying migrations and granting partnerly_app row access only.
+  migrate:
+    build: .
+    command: ["migrate"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__RuntimeRole: partnerly_app
+    secrets:
+      - source: owner_connection_string
+        target: ConnectionStrings__Partnerly
+      - source: app_db_password
+        target: Database__RuntimePassword
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend]
+    restart: "no"
   web:
     build: .
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      Database__MigrateOnStartup: "false"
       ASPNETCORE_HTTP_PORTS: "8080"
       ASPNETCORE_HTTPS_PORT: "443"
       AllowedHosts: "${PARTNERLY_HOST:?Set PARTNERLY_HOST to the public host name}"
       Mail__Host: "${PARTNERLY_SMTP_HOST:?Set PARTNERLY_SMTP_HOST}"
       Mail__Port: "${PARTNERLY_SMTP_PORT:-587}"
+      Mail__EnableSsl: "true"
+      Mail__Username: "${PARTNERLY_SMTP_USER:?Set PARTNERLY_SMTP_USER}"
       Mail__Origin: "https://${PARTNERLY_HOST}"
       ReverseProxy__KnownNetworks__0: "${PARTNERLY_PROXY_NETWORK:?Set PARTNERLY_PROXY_NETWORK to the reverse proxy CIDR}"
       Seed__Enabled: "false"
       Demo__Enabled: "false"
       DataProtection__KeysPath: /home/app/.aspnet/DataProtection-Keys
       Files__Root: /home/app/files
+      Files__Scanner__Mode: clamav
+      Files__Scanner__Host: clamav
       DataProtection__CertificatePath: /run/secrets/dataprotection.pfx
     # Docker secrets become settings: /run/secrets/<Section__Key> (read with AddKeyPerFile).
     secrets:
@@ -55,9 +87,11 @@ services:
         target: DataProtection__CertificatePassword
       - source: dataprotection_pfx
         target: dataprotection.pfx
+      - source: smtp_password
+        target: Mail__Password
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -68,17 +102,24 @@ services:
 secrets:
   postgres_password:
     file: ./secrets/postgres_password
+  owner_connection_string:
+    file: ./secrets/owner_connection_string
+  app_db_password:
+    file: ./secrets/app_db_password
   connection_string:
     file: ./secrets/connection_string
   dataprotection_password:
     file: ./secrets/dataprotection_password
   dataprotection_pfx:
     file: ./secrets/dataprotection.pfx
+  smtp_password:
+    file: ./secrets/smtp_password
 networks:
   backend:
     internal: true
   edge: {}
 volumes:
+  clamav:
   pgdata:
   keys:
   files:

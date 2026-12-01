@@ -24,7 +24,8 @@ public sealed class ChangeEmailForm
     [Required, DataType(DataType.Password), StringLength(256), Display(Name = "Current password")] public string CurrentPassword { get; set; } = "";
 }
 
-public sealed record SettingsPage(string Tab, string Email, PreferencesDto Preferences, WorkspaceSettingsDto? Workspace, PasswordForm Password, ChangeEmailForm EmailChange);
+public sealed record SettingsPage(string Tab, string Email, PreferencesDto Preferences, WorkspaceSettingsDto? Workspace, PasswordForm Password, ChangeEmailForm EmailChange,
+    PlanPage? Plan = null);
 
 /// <summary>
 /// Personal settings (password, sign-in email, notification preferences) for every member, and workspace settings for
@@ -33,11 +34,11 @@ public sealed record SettingsPage(string Tab, string Email, PreferencesDto Prefe
 /// and the old address is told about it.
 /// </summary>
 public sealed class SettingsController(UserManager<IdentityUser<Guid>> users, SignInManager<IdentityUser<Guid>> signIn, RelationshipService settings,
-    IAccountMail mail, AccountAuditService accountAudit, IDataProtectionProvider protection) : PartnerlyController
+    IAccountMail mail, AccountAuditService accountAudit, IDataProtectionProvider protection, PlanService plans) : PartnerlyController
 {
     public const string EmailSentMessage = "If this address can be used, a confirmation link is on its way to it. Your sign-in email changes once you confirm.";
     public const string EmailInvalidMessage = "This confirmation link is invalid or has expired. Request the change again.";
-    private static readonly string[] Tabs = ["account", "notifications", "workspace"];
+    private static readonly string[] Tabs = ["account", "notifications", "workspace", "plan"];
 
     private IDataProtector Protector => protection.CreateProtector("Partnerly.Settings.ChangeEmail.v1");
     private string? Ip => HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -50,10 +51,13 @@ public sealed class SettingsController(UserManager<IdentityUser<Guid>> users, Si
         var user = await users.GetUserAsync(User);
         if (user == null) return Challenge();
         var workspace = await settings.WorkspaceSettingsAsync(Actor);
-        var current = tab != null && Tabs.Contains(tab) && (tab != "workspace" || workspace.Succeeded) ? tab : "account";
+        // V4b E2: the Plan tab only for owners with subscription.manage (the service checks it again).
+        var plan = await plans.PageAsync(Actor);
+        var current = tab != null && Tabs.Contains(tab) && (tab != "workspace" || workspace.Succeeded) && (tab != "plan" || plan.Succeeded) ? tab : "account";
         ViewData["Nav"] = "settings";
         ViewData["Title"] = "Settings";
-        return View("Index", new SettingsPage(current, user.Email ?? "", await settings.PreferencesAsync(Actor), workspace.Succeeded ? workspace.Value : null, password, email));
+        return View("Index", new SettingsPage(current, user.Email ?? "", await settings.PreferencesAsync(Actor), workspace.Succeeded ? workspace.Value : null, password, email,
+            plan.Succeeded ? plan.Value : null));
     }
 
     [HttpPost, RequireWorkspace, EnableRateLimiting(RateLimits.Auth)]
@@ -146,8 +150,8 @@ public sealed class SettingsController(UserManager<IdentityUser<Guid>> users, Si
     }
 
     [HttpPost, RequireWorkspace]
-    public async Task<IActionResult> Preferences(bool proposals, bool content, bool payments, bool meetings, bool messages) =>
-        After(await settings.UpdatePreferencesAsync(Actor, new PreferencesDto(proposals, content, payments, meetings, messages)),
+    public async Task<IActionResult> Preferences(bool proposals, bool content, bool payments, bool meetings, bool messages, bool account) =>
+        After(await settings.UpdatePreferencesAsync(Actor, new PreferencesDto(proposals, content, payments, meetings, messages, account)),
             () => RedirectToAction(nameof(Index), new { tab = "notifications" }));
 
     [HttpPost, RequirePermission(Permissions.WorkspaceManage)]

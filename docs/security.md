@@ -20,8 +20,9 @@
 - Login, register, forgot, resend and reset never reveal whether an account exists. Registering an existing email shows
   the normal page and emails the owner instead. Login does a dummy hash check for unknown emails.
 - Reset with an unknown email shows the same message as a bad or expired token. Password-policy errors are shown the same way for both.
-- Cookie: HttpOnly, SameSite=Lax, Secure outside Development, 8-hour sliding expiry. The security stamp is re-validated every
-  5 minutes, so a password change or reset (which rotates the stamp) signs out other sessions. Revoking a membership does
+- Cookie: HttpOnly, SameSite=Lax, Secure outside Development, 8-hour sliding expiry. The security stamp is re-validated on
+  every request (V4b E4; it was every 5 minutes before), so a password change or reset (which rotates the stamp) signs out
+  other sessions immediately. Revoking a membership does
   **not** rotate the stamp: it removes that one workspace on the very next request (the membership is re-read per request),
   and the user's other workspaces and sessions keep working (tested in `SessionTests`).
 
@@ -62,6 +63,38 @@
 - Uploads are rate limited per user (`RateLimiting:UploadsPerUser`, 20/min). Uploads and downloads are audited
   (`file.uploaded` with size and SHA-256 prefix, `file.downloaded`). File records are append-only (database trigger).
 - A failed save deletes the blobs it wrote, so no orphan files remain.
+
+**Malware scanning (V4b E4)**
+- Every upload is stored with `ScanStatus = pending`. It is scanned right after the upload commits when the scanner
+  answers, otherwise by `FileScanWorker` (every `Files:Scanner:IntervalSeconds`). ClamAV runs as a compose service
+  (`clamav/clamav:1.4.7`, clamd INSTREAM over TCP 3310). Only `clean` files are ever served: every download path
+  (collaboration files, submissions, payment proofs, case evidence, public profile images) goes through
+  `FileService.OpenAsync`/`OpenPublicAsync`, which answer 409 ("still being checked" / "blocked") for anything else.
+- A scanner that is down, overloaded or over its stream limit is "unavailable": the file stays pending (never "clean").
+- An infected file is marked `infected`, its blob is moved to `<Files:Root>/quarantine/` (outside the served store),
+  the uploader gets a personal notification and `file.quarantined` is audited with the signature name.
+- The `Files` trigger allows recording a verdict once (pending/not_scanned → clean/infected); a verdict cannot change.
+  Files uploaded before V4b (`not_scanned`) are scanned by the worker before they can be downloaded again.
+- `Files:Scanner:Mode = development-allow` (everything clean) exists only for local runs without ClamAV; startup refuses
+  it outside Development and requires `Files:Scanner:Host`. Tests use an EICAR test scanner; the clamd protocol client is
+  tested against a local fake clamd and, when `PARTNERLY_REQUIRE_CLAMAV=1`, the real daemon.
+- clamd accepts INSTREAM data up to `StreamMaxLength` (100 MiB by default in ClamAV 1.4.7; verified: 49 MiB → OK, 110 MiB →
+  connection closed). A bigger upload could never be scanned and would stay pending, so startup refuses upload caps above
+  `Files:Scanner:MaxStreamBytes` (default 100 MiB). Raise that setting only together with clamd's `StreamMaxLength`.
+
+**Least-privilege database (V4b E4)**
+- Two roles: the **owner** (`partnerly`, used only by the one-off `migrate` step: `dotnet Partnerly.Web.dll migrate`)
+  and the **runtime** role (`partnerly_app`, used by the web app). The migrate step applies migrations, creates or updates
+  the runtime role (LOGIN, no superuser/createdb/createrole) and grants it `SELECT/INSERT/UPDATE/DELETE` on tables and
+  `USAGE/SELECT` on sequences (also as default privileges for future tables). It revokes `CREATE` on the schema and
+  `CREATE/TEMPORARY` on the database from PUBLIC, write access to `__EFMigrationsHistory`, and `UPDATE/DELETE/TRUNCATE`
+  on `AuditEntries` (on top of its trigger). The runtime role owns nothing, so it cannot `ALTER`, `DROP`, `TRUNCATE` or
+  drop a trigger (tested: the app works as that role; DDL and history writes are refused).
+- `Database:MigrateOnStartup` is true only in Development (and the test hosts); compose and compose.prod run a `migrate`
+  service that the web service waits for (`service_completed_successfully`). In compose.prod the owner connection
+  string and the runtime password are separate secrets; the web container only gets the runtime connection string.
+- The owner is the image's `POSTGRES_USER` (a superuser in the official image); restricting it further is a hosting
+  decision (managed databases provide a non-superuser owner).
 
 **History is append-only (V2a)**
 - Offer versions and their deliverable specs, agreements, submissions, content reviews, publications, performance reports and
@@ -190,6 +223,75 @@
 - Suspension/restoration and staff MFA reset require a five-minute password confirmation in the attribute and service, record immutable GovernanceDecisions and audit entries, and use locks/revisions. Self-suspension, deciding about your own workspace and suspending the last active administrator are refused.
 - MFA reset invalidates the authenticator, hashed recovery codes and security stamp. Existing staff cookies lose powers on their next request because TwoFactorEnabled is re-read. The audit reader never emits raw Details or IP addresses.
 
+**Terms, data export and account deletion (V4b E1)**
+- Registration requires accepting the terms of use and privacy policy; `TermsAcceptances` (append-only) records user,
+  document, version, UTC time and IP in the registration transaction. `Legal:TermsVersion` / `Legal:PrivacyVersion` name
+  the current versions; `TermsGateMiddleware` checks every signed-in request and sends anyone who has not accepted the
+  current versions to `/Legal/Accept` (pages) or answers 403 (API/POST). Sign-out, legal, account, security-confirmation
+  and "Your data" pages stay open so a person can always leave, export or delete.
+- **Export** (`/MyData`): POST + antiforgery, `[RequireRecentPassword]` and `ActorContext.Reauthenticated` in the
+  service, `RateLimiting:ExportsPerUser` per minute and 3 per day. A ZIP of JSON built synchronously with a 25 MB cap:
+  account (email, confirmation, two-factor flag), terms acceptances, notification preferences, memberships, messages the
+  person wrote (`Messages.SentByUserId`, new in V4b — older messages were attributed only to a workspace and are not
+  included), metadata of files they uploaded, reports they filed, and their own audit entries **without** the free-text
+  details (which can name other parties). Never colleagues' messages or files, nor other workspaces' records (tested with
+  a two-workspace user). The ZIP is stored privately under a random key; the link carries a 256-bit token of which only
+  the SHA-256 is stored, works for the same signed-in person only, once (conditional update, so two clicks cannot both
+  win) and for 15 minutes; the blob is deleted after the download. Both steps are audited.
+- **Deletion** (`/MyData/Delete`): POST + antiforgery, recent password, typed `DELETE`, rate limited, audited
+  (`account.deleted`). Blocked, with a message naming the workspace and what is open, while the person is the last active
+  owner of a workspace with open collaborations, open/disputed payments or agency fees, or an active mandate, and for the
+  last platform admin. Otherwise, in one transaction: memberships revoked and client assignments ended; workspaces the
+  person alone owned are archived and unlisted; staff grants deactivated; preferences and pending exports removed; the
+  Identity row is anonymized (`deleted-<id>@deleted.invalid`, no password, no two-factor, tokens/logins/claims removed,
+  locked out, new security stamp); `UserAccessStates.DeletedUtc` blocks every existing session on its next request (the
+  same check as a suspension); then the blobs below are deleted.
+- **What deletion erases:** sign-in email and password, two-factor secrets and recovery codes, notification preferences,
+  pending data exports, and files the person uploaded that **nobody else relies on** (not shared in a collaboration, not
+  attached to a submission, not a payment proof, not moderation evidence, not the image of a workspace that stays
+  active): their blob is deleted and the file row's name becomes `deleted-file` (`ErasedUtc` set). The `Files` trigger
+  allows exactly that change and nothing else.
+- **What deletion keeps, and why:** agreements, offers, submissions, payments and their reports/decisions/disputes,
+  reviews, messages already sent, files the other party received, moderation cases and decisions, governance decisions and
+  the audit log. Other parties and staff need them for their own records, accounting and accountability; they reference
+  workspaces (not people) or an anonymized account id. Workspaces the person co-owned stay with the other owners.
+
+**Plans and entitlements (V4b E2, no billing)**
+- `Plans` (versioned, prices `numeric(14,3)` TND), `PlanEntitlements` (no row / null limit = not limited) and
+  `Subscriptions` per workspace. Three internal **Launch** plans (no limits, never publishable: check constraint) are
+  seeded by migration everywhere. The draft catalog of `proposed-plans.md` is loaded **only in Development** and is
+  unpublished.
+- `Plans:Enforce` is **false by default** (production): every workspace is on Launch until pricing is approved. With it
+  on (Development), the active subscription's limits apply; a workspace without one stays on Launch. Draft plans can be
+  assigned only with `Plans:AllowUnpublished` (startup refuses it outside Development). Only platform **admins** assign
+  plans (`subscription.plan_assigned` audited); there is no checkout or payment provider.
+- Limits are checked **in the services**, inside a transaction **after row-locking the workspace** (both parties, in a
+  fixed order, when a collaboration is created), so simultaneous actions are serialized: team seats (active members +
+  unexpired pending invitations; re-inviting an address replaces its own invitation), published active campaigns,
+  active collaborations (both parties), proposals created per calendar month, and agency client workspaces
+  (pending + active mandates). Two simultaneous invites for the last seat: one wins (tested in the service and over
+  HTTP). Only new capacity-consuming actions are refused, with a clear message; after a downgrade, viewing, answering,
+  closing and finishing existing work are never blocked.
+- Settings → Plan (direct owners with `subscription.manage`, never delegated): current plan, usage vs limits and the
+  read-only catalog marked "pricing not final".
+
+**Notification emails and SMTP (V4b E3)**
+- Transactional outbox: `PartnerlyDbContext.SaveChangesAsync` adds one `EmailOutbox` job for every notification added
+  in the same unit of work, so a job exists only if the business change committed. `NotificationEmailSender` (hosted
+  service, every `Mail:OutboxIntervalSeconds`) claims due jobs with a conditional update (safe with several instances),
+  sends, and marks them sent; failures back off (1, 5, 15, 60 min) and stop as `failed` after 5 attempts. Mail problems
+  never affect the business action. A job that partly succeeded is retried whole (a recipient may get a duplicate
+  "you have a new …" email; no content is ever repeated).
+- **Recipients are decided at send time**, not when the event happened: active members of the addressed workspace (or
+  the single person for personal kinds), confirmed email, not suspended or deleted, category enabled in Settings →
+  Notifications (the unsubscribe), and the notification still visible to them under the same rule as the bell (role
+  permission for the kind, still a party, personal recipient). No email for anything the recipient can no longer see.
+- Emails carry only "You have a new <category> on Partnerly" and a link to `/Workspace/Notifications`, which needs
+  sign-in. Never amounts, titles, names or message text.
+- SMTP: `Mail:Host`, `Mail:Port`, `Mail:EnableSsl` (STARTTLS), `Mail:Username`, `Mail:Password`. Startup refuses to run
+  outside Development without TLS and credentials; compose.prod reads the password from the `smtp_password` secret.
+  Locally the relay is Mailpit (tested end-to-end).
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
@@ -207,7 +309,9 @@
 
 ```powershell
 New-Item -ItemType Directory -Force secrets
-# 1. Database password and the matching connection string (keep both files out of version control).
+# 1. Database owner password (postgres_password + owner_connection_string, used only by the migrate step), the runtime
+#    role password (app_db_password) and the web connection string for partnerly_app (connection_string), plus
+#    smtp_password. Keep every file out of version control.
 # 2. Data-protection certificate:
 $cert = New-SelfSignedCertificate -Subject "CN=partnerly-dataprotection" -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable -NotAfter (Get-Date).AddYears(5)
 Export-PfxCertificate -Cert $cert -FilePath secrets\dataprotection.pfx -Password (Read-Host -AsSecureString "PFX password")
@@ -218,34 +322,74 @@ docker compose -f compose.prod.yaml up -d --build
 
 Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwarded-For` and `X-Forwarded-Proto`.
 
+### Backups and restore (V4b E4)
+
+Before `backup.sh` or `restore-check.sh`, stop every web instance and any other database/file writer. For a single Compose deployment, use `docker compose -f compose.prod.yaml stop web`; restart with `docker compose -f compose.prod.yaml start web` only after capture completes. The scripts copy database and files sequentially and do not stop writers themselves. A shared timestamp and checksums do not provide an atomic snapshot of a live deployment.
+
+```bash
+scripts/backup.sh compose.prod.yaml /srv/partnerly-backups        # db-<stamp>.dump + files-<stamp>.tgz + SHA256SUMS-<stamp>
+scripts/restore-check.sh compose.prod.yaml /srv/partnerly-backups # drill: backup, restore into a scratch DB, compare, drop
+scripts/restore.sh <db-dump> <new-database> [files.tgz] [compose]  # real restore into a NEW database (+ an empty files volume)
+```
+
+- The database (`pg_dump -Fc`) and the files volume (blobs and the quarantine folder) are always taken together under one
+  stamp, with checksums: file records point at blobs by key, so one half without the other is not a usable backup.
+- `restore.sh` refuses to restore into an existing database or a non-empty volume. After a restore, run the `migrate`
+  step so the runtime role and its grants are current, then point the connection strings at the restored database.
+- The drill was run on 2026-12-01 against the development stack: 73 tables restored with identical row counts, and a
+  files archive restored into a fresh volume byte-for-byte (SHA-256 of every file compared).
+- Scheduling, off-host copies, encryption of the copies and retention are hosting decisions and stay open below.
+
+### CI (V4b E4)
+
+`.github/workflows/ci.yml` (validated with actionlint 1.7.10): restore, build with warnings as errors, every test against
+PostgreSQL 16 and Mailpit service containers (`-m:1`), `dotnet list package --vulnerable --include-transitive` (fails on
+any finding), then `docker build` and a Trivy 0.35 image scan that fails on fixable HIGH/CRITICAL findings. Read-only token.
+
 ## Pre-launch checklist (not finished in V0)
 
-- [ ] Choose and configure a production SMTP relay with authentication/TLS (the mail client is plain `SmtpClient` without credentials today).
+- [x] Choose and configure a production SMTP relay with authentication/TLS. — V4b E3: `Mail:EnableSsl` + credentials
+  (password from a Docker secret) are required at startup outside Development. Choosing the relay provider itself is a
+  hosting decision.
 - [x] MFA for platform admins (the planned model requires it). Re-authentication for high-risk actions. — V4a D1: TOTP via
   Identity; a PlatformAdmins grant counts only for a sign-in with `amr=mfa` while two-factor is still enabled (checked per
   request); "confirm your password" cookie valid 5 minutes (`[RequireRecentPassword]` + `ActorContext.Reauthenticated`).
-- [ ] Run the database with a least-privilege runtime role, separate from the migration owner. Startup migrations currently run as the app user.
-- [ ] Backups, restore drill, retention and privacy policy. Encryption at rest for the database volume.
-- [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries.
-- [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today).
+- [x] Run the database with a least-privilege runtime role, separate from the migration owner. — V4b E4: one-off
+  `migrate` step as owner; the web app runs as `partnerly_app` (rows only, no DDL) in compose and compose.prod.
+- [x] Backups and a restore drill. — V4b E4: `scripts/backup.sh`, `restore.sh`, `restore-check.sh` (database + files
+  volume, checksums); drill passed into a scratch database (see "Backups and restore").
+- [ ] Backup scheduling, off-host copies, retention, and the final privacy policy text — hosting/legal decisions (the
+  privacy page is a draft pending legal review).
+- [ ] Encryption at rest for the database and files volumes — depends on the hosting provider (disk/volume encryption).
+- [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries. — Open:
+  needs the hosting/logging platform choice.
+- [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today). —
+  Open: only needed once the hosting runs several instances (the outbox and scan workers are already multi-instance safe).
 - [x] Audit-log reader — V4a D4: MFA staff can filter by actor, workspace, action and UTC dates; viewing is audited; raw details and IPs are omitted.
-- [ ] Audit export/retention policy — requires the V4b account-export and hosting/retention decisions.
+- [ ] Audit retention policy — Open (hosting/legal decision). V4b E1 lets each person export their own audit entries;
+  staff can read and filter the log (V4a D4).
 - [x] Agency publishing grants were replaced by mandates and client assignments (V3 C1). Team grants between brands remain (V1).
 - [x] Workspace-level notifications — V4a D5: mandates, expiry, agency fees, assignments and governance events commit with the business change; display rechecks role, resource access and personal recipient.
 - [x] Agency-fee dispute flow — V4a D3: either party disputes/escalates; immutable staff resolutions require a reason and accepted proof for paid.
 - [x] Notifications are filtered per reader by role (V2b B3); narrow roles see only the kinds they may read.
-- [ ] Email delivery of notifications (preferences are stored, nothing is sent yet).
-- [ ] Other sessions are signed out within the 5-minute stamp interval after a password/email change, not instantly. Lower
-  the interval or add server-side session revocation if that is too long.
+- [x] Email delivery of notifications. — V4b E3: outbox + background sender with retries, recipients re-checked at
+  send time, per-category opt-out, no private content.
+- [x] Other sessions are signed out immediately after a password/email change. — V4b E4: the security stamp is validated
+  against the database on every request (`ValidationInterval = 0`); password and email changes, MFA changes/resets,
+  suspensions and account deletion rotate it, so every other session fails its next request (HTTP-tested with the
+  production settings). The cookie refresh keeps the workspace, client-scope and sign-in-method claims.
 - [x] Payment dispute administration — V4a D3: MFA staff can resolve an escalated case with accepted proof and a reason, or return it to pending; both parties notified.
-- [ ] Public profile images are served without per-request audit (by design: anyone may view them). Add caching headers/CDN
-  only after a malware scanner exists.
+- [ ] Public profile images are served without per-request audit (by design: anyone may view them), and only once the
+  virus scan said clean (V4b E4). Caching headers/CDN remain a hosting decision.
 - [x] Membership revocation no longer rotates the security stamp (V2a A0); it blocks only that workspace.
-- [ ] Terms/privacy acceptance at registration (draft `terms_acceptances`) and account deletion/export.
-- [ ] Dependency and container image scanning in CI (`dotnet list package --vulnerable --include-transitive` was clean at V0).
-- [ ] **Malware scanning of uploads.** Files are allow-listed and signature-checked but not scanned (`ScanStatus = not_scanned`).
-  Add an antivirus/CDR step (e.g. ClamAV sidecar) that quarantines files before they can be downloaded.
-- [ ] Back up the `files` volume together with the database (file records point at blobs by key).
-- [ ] External penetration test before public launch.
+- [x] Terms/privacy acceptance at registration (draft `terms_acceptances`) and account deletion/export. — V4b E1:
+  versioned acceptance with a per-request gate; re-authenticated, rate-limited, single-use own-data export; deletion with
+  blockers, anonymization and erasure of files nobody else relies on (kept records listed above).
+- [x] Dependency and container image scanning in CI. — V4b E4: GitHub Actions workflow with the vulnerable-package
+  check and a Trivy image scan (see "CI"). The workflow runs once it is pushed.
+- [x] **Malware scanning of uploads.** — V4b E4: ClamAV service; uploads stay pending and are never served before a
+  clean verdict; infected files are quarantined, the uploader is told, the event is audited (EICAR HTTP test).
+- [x] Back up the `files` volume together with the database. — V4b E4: one stamp, both halves, checksums, tested restore.
+- [ ] External penetration test before public launch. — Open: to be commissioned against the hosted staging setup.
 
-V4a scope: open launch checklist items remain deferred to V4b (accounts, SMTP/email delivery, malware scanning, runtime DB permissions, CI and backup drills), or require hosting/privacy decisions (retention, centralized alerts, distributed rate limits, encryption at rest and an external penetration test). Public-image download auditing remains intentionally open pending the scanner and hosting/cache policy.
+V4b implements accounts, SMTP notification delivery, malware scanning, restricted runtime database access, CI and backup/restore tooling. Remaining launch work requires hosting and legal decisions: provider configuration, consistent backup scheduling/off-host copies, privacy and retention policies, centralized alerts, distributed rate limits when needed, encryption at rest and an external penetration test. Public-image caching remains a hosting decision; images are served only after a clean scan.
