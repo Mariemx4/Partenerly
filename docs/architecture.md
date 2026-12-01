@@ -220,6 +220,12 @@ for personal kinds and `ResourceId`). Differences from the draft: case status va
 dismissed (the brief's vocabulary); decisions carry an outcome enum and the reason shown to the parties; internal notes are
 their own append-only table (the draft had one `note` column on decisions); cases record the reported record as
 (`SubjectType`, `SubjectId`) plus a captured label instead of `reported_actor_id`.
+V4b adds `TermsAcceptances`, `DataExports`, `Messages.SentByUserId`, `Files.ErasedUtc` and `UserAccessStates.DeletedUtc`
+(account export and deletion, `AccountService`), `Plans` / `PlanEntitlements` / `Subscriptions` with the internal Launch
+plans (`PlanService`, `Entitlements` checked in the services under workspace locks), the `EmailOutbox`
+(`NotificationMailService` + `NotificationEmailSender`) and malware scanning (`FileScanService`, `ClamAvScanner`,
+`FileScanWorker`). Differences from the draft: subscriptions reference the workspace only (the workspace type is checked
+in the service); there is no billing cycle logic or provider; plan prices are `numeric(14,3)` TND as drafted.
 `docs/design/Partnerly-Responsive.html` is the approved visual design.
 
 ## V4a D3: dispute resolution
