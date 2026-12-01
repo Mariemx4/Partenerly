@@ -41,6 +41,9 @@ public static class DependencyInjection
         services.AddScoped(sp => new CaseService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
         services.AddScoped(sp => new DisputeCaseService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<CaseService>(), sp.GetRequiredService<FileService>()));
         services.AddScoped(sp => new AccountAuditService(Audit(sp)));
+        services.TryAddSingleton(new LegalVersions("2026-12-01", "2026-12-01"));
+        services.AddScoped(sp => new AccountService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<IFileStore>(), sp.GetRequiredService<IStaffAccountSecurity>(),
+            sp.GetRequiredService<LegalVersions>()));
         return services;
     }
 

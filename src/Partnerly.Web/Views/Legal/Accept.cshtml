@@ -1,0 +1,11 @@
+@model (LegalVersions Versions, string? ReturnUrl)
+@{ Layout = "_AuthLayout"; ViewData["Eyebrow"] = "PARTNERLY ACCOUNT"; }
+<p>Our terms of use (version @Model.Versions.Terms) and privacy policy (version @Model.Versions.Privacy) changed. Read and accept them to continue.</p>
+<p><a class="btn text" asp-action="Terms" target="_blank" rel="noopener">Terms of use</a> · <a class="btn text" asp-action="Privacy" target="_blank" rel="noopener">Privacy policy</a></p>
+<form method="post" asp-action="Accept">
+    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+    <label class="check"><input type="checkbox" name="accept" value="true" required /> I accept the terms of use and the privacy policy</label>
+    <button class="btn" type="submit">Accept and continue</button>
+</form>
+<form method="post" asp-controller="Account" asp-action="Logout"><button class="btn text" type="submit">Sign out instead</button></form>
+<p><small>You can also <a asp-controller="MyData" asp-action="Index">download your data or delete your account</a>.</small></p>

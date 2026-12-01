@@ -81,6 +81,8 @@ internal interface IPartnerlyData
     DbSet<UserPreference> UserPreferences { get; }
     DbSet<NotificationRead> NotificationReads { get; }
     DbSet<AuditEntry> AuditEntries { get; }
+    DbSet<TermsAcceptance> TermsAcceptances { get; }
+    DbSet<DataExport> DataExports { get; }
     DbSet<ModerationCase> ModerationCases { get; }
     DbSet<ModerationEvidence> ModerationEvidence { get; }
     DbSet<ModerationNote> ModerationNotes { get; }

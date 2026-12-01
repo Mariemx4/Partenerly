@@ -14,7 +14,8 @@ public sealed class StoredFile
     public Guid OwnerWorkspaceId { get; init; }
     public Guid? UploadedByUserId { get; init; }
     public string StorageKey { get; init; } = "";
-    public string FileName { get; init; } = "";
+    /// <summary>Display name. The only later change allowed (by trigger) is erasing it when the uploader deletes their account.</summary>
+    public string FileName { get; set; } = "";
     public FileKind Kind { get; init; }
     public string ContentType { get; init; } = "";
     public long SizeBytes { get; init; }
@@ -22,6 +23,10 @@ public sealed class StoredFile
     /// <summary>"not_scanned" until a malware scanner exists (pre-launch gap, see docs/security.md).</summary>
     public string ScanStatus { get; init; } = FileRules.NotScanned;
     public DateTime CreatedUtc { get; init; }
+    /// <summary>V4b E1: the blob was deleted with the uploader's account (nobody else relied on it); the row stays for the audit trail.</summary>
+    public DateTime? ErasedUtc { get; set; }
+
+    public const string ErasedName = "deleted-file";
 }
 
 /// <summary>A file explicitly shared in a collaboration (Files tab).</summary>

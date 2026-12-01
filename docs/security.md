@@ -190,6 +190,39 @@
 - Suspension/restoration and staff MFA reset require a five-minute password confirmation in the attribute and service, record immutable GovernanceDecisions and audit entries, and use locks/revisions. Self-suspension, deciding about your own workspace and suspending the last active administrator are refused.
 - MFA reset invalidates the authenticator, hashed recovery codes and security stamp. Existing staff cookies lose powers on their next request because TwoFactorEnabled is re-read. The audit reader never emits raw Details or IP addresses.
 
+**Terms, data export and account deletion (V4b E1)**
+- Registration requires accepting the terms of use and privacy policy; `TermsAcceptances` (append-only) records user,
+  document, version, UTC time and IP in the registration transaction. `Legal:TermsVersion` / `Legal:PrivacyVersion` name
+  the current versions; `TermsGateMiddleware` checks every signed-in request and sends anyone who has not accepted the
+  current versions to `/Legal/Accept` (pages) or answers 403 (API/POST). Sign-out, legal, account, security-confirmation
+  and "Your data" pages stay open so a person can always leave, export or delete.
+- **Export** (`/MyData`): POST + antiforgery, `[RequireRecentPassword]` and `ActorContext.Reauthenticated` in the
+  service, `RateLimiting:ExportsPerUser` per minute and 3 per day. A ZIP of JSON built synchronously with a 25 MB cap:
+  account (email, confirmation, two-factor flag), terms acceptances, notification preferences, memberships, messages the
+  person wrote (`Messages.SentByUserId`, new in V4b — older messages were attributed only to a workspace and are not
+  included), metadata of files they uploaded, reports they filed, and their own audit entries **without** the free-text
+  details (which can name other parties). Never colleagues' messages or files, nor other workspaces' records (tested with
+  a two-workspace user). The ZIP is stored privately under a random key; the link carries a 256-bit token of which only
+  the SHA-256 is stored, works for the same signed-in person only, once (conditional update, so two clicks cannot both
+  win) and for 15 minutes; the blob is deleted after the download. Both steps are audited.
+- **Deletion** (`/MyData/Delete`): POST + antiforgery, recent password, typed `DELETE`, rate limited, audited
+  (`account.deleted`). Blocked, with a message naming the workspace and what is open, while the person is the last active
+  owner of a workspace with open collaborations, open/disputed payments or agency fees, or an active mandate, and for the
+  last platform admin. Otherwise, in one transaction: memberships revoked and client assignments ended; workspaces the
+  person alone owned are archived and unlisted; staff grants deactivated; preferences and pending exports removed; the
+  Identity row is anonymized (`deleted-<id>@deleted.invalid`, no password, no two-factor, tokens/logins/claims removed,
+  locked out, new security stamp); `UserAccessStates.DeletedUtc` blocks every existing session on its next request (the
+  same check as a suspension); then the blobs below are deleted.
+- **What deletion erases:** sign-in email and password, two-factor secrets and recovery codes, notification preferences,
+  pending data exports, and files the person uploaded that **nobody else relies on** (not shared in a collaboration, not
+  attached to a submission, not a payment proof, not moderation evidence, not the image of a workspace that stays
+  active): their blob is deleted and the file row's name becomes `deleted-file` (`ErasedUtc` set). The `Files` trigger
+  allows exactly that change and nothing else.
+- **What deletion keeps, and why:** agreements, offers, submissions, payments and their reports/decisions/disputes,
+  reviews, messages already sent, files the other party received, moderation cases and decisions, governance decisions and
+  the audit log. Other parties and staff need them for their own records, accounting and accountability; they reference
+  workspaces (not people) or an anonymized account id. Workspaces the person co-owned stay with the other owners.
+
 **Audit log** (`AuditEntries`: user, workspace, action, entity, id, IP, UTC time, short details)
 - Workspace created, invitation created/accepted/revoked, membership role changed/revoked, publishing grant
   created/accepted/removed, workspace switch denied, proposal stage changes and counteroffers, payment reported/confirmed,
@@ -241,7 +274,9 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [ ] Public profile images are served without per-request audit (by design: anyone may view them). Add caching headers/CDN
   only after a malware scanner exists.
 - [x] Membership revocation no longer rotates the security stamp (V2a A0); it blocks only that workspace.
-- [ ] Terms/privacy acceptance at registration (draft `terms_acceptances`) and account deletion/export.
+- [x] Terms/privacy acceptance at registration (draft `terms_acceptances`) and account deletion/export. — V4b E1:
+  versioned acceptance with a per-request gate; re-authenticated, rate-limited, single-use own-data export; deletion with
+  blockers, anonymization and erasure of files nobody else relies on (kept records listed above).
 - [ ] Dependency and container image scanning in CI (`dotnet list package --vulnerable --include-transitive` was clean at V0).
 - [ ] **Malware scanning of uploads.** Files are allow-listed and signature-checked but not scanned (`ScanStatus = not_scanned`).
   Add an antivirus/CDR step (e.g. ClamAV sidecar) that quarantines files before they can be downloaded.

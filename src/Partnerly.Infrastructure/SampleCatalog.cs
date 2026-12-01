@@ -12,7 +12,7 @@ namespace Partnerly.Infrastructure;
 /// deal. Idempotent per item: existing users, workspaces, memberships and admin grants are kept, so it also upgrades a
 /// database seeded before workspaces/memberships existed. Never runs outside Development.
 /// </summary>
-public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<IdentityUser<Guid>> users, PlatformAdminService admins)
+public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<IdentityUser<Guid>> users, PlatformAdminService admins, LegalVersions legal)
 {
     private sealed record WorkspaceSeed(Guid Id, string Name, WorkspaceType Type, string City, string Specialty, string Bio, string Photo);
     private sealed record UserSeed(Guid Id, string Email, Guid? Workspace, string? Role);
@@ -51,7 +51,12 @@ public sealed class SampleCatalog(PartnerlyDbContext context, UserManager<Identi
                 if (!result.Succeeded) throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
             }
             userIds[seed.Email] = user.Id;
+            // Development demo accounts have accepted the current terms, so the demo opens straight into the app.
+            foreach (var (type, version) in new[] { (LegalDocuments.Terms, legal.Terms), (LegalDocuments.Privacy, legal.Privacy) })
+                if (!await context.Set<TermsAcceptance>().AnyAsync(t => t.UserId == user.Id && t.DocumentType == type && t.Version == version))
+                    context.Set<TermsAcceptance>().Add(new TermsAcceptance { UserId = user.Id, DocumentType = type, Version = version, AcceptedUtc = now });
         }
+        await context.SaveChangesAsync();
 
         foreach (var seed in catalog.Workspaces)
         {

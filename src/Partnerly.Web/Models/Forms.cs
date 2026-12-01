@@ -33,6 +33,10 @@ public sealed class PasswordConfirmForm
 
 public sealed class RegisterForm : LoginForm
 {
+    /// <summary>Terms of use and privacy policy, current versions (recorded with the time at registration).</summary>
+    [Range(typeof(bool), "true", "true", ErrorMessage = "Accept the terms of use and the privacy policy to create an account.")]
+    [Display(Name = "I accept the terms of use and the privacy policy")]
+    public bool AcceptTerms { get; set; }
     [Required, StringLength(Workspace.NameMax), Display(Name = "Workspace name")] public string Name { get; set; } = "";
     [EnumDataType(typeof(WorkspaceType)), Display(Name = "Workspace type")] public WorkspaceType Kind { get; set; }
 }

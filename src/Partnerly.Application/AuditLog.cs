@@ -70,6 +70,11 @@ public static class AuditActions
     public const string RecoveryCodeUsed = "account.recovery_code_used";
     public const string Reauthenticated = "account.reauthenticated";
     public const string ReauthenticationFailed = "account.reauthentication_failed";
+    public const string TermsAccepted = "account.terms_accepted";
+    public const string DataExported = "account.data_exported";
+    public const string DataExportDownloaded = "account.data_export_downloaded";
+    public const string AccountDeleted = "account.deleted";
+    public const string WorkspaceArchived = "workspace.archived";
     public const string CaseReported = "case.reported";
     public const string CaseAssigned = "case.assigned";
     public const string CaseNoteAdded = "case.note_added";

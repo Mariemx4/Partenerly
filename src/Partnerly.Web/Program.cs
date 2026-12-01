@@ -38,6 +38,8 @@ services.AddPartnerlyInfrastructure(sp => sp.GetRequiredService<IConfiguration>(
 // Uploads live outside wwwroot (Files:Root; a Docker volume in compose). Startup refuses a root inside the web root.
 services.AddPartnerlyFileStore(UploadLimits.Root(configuration, builder.Environment));
 services.AddSingleton(UploadLimits.From(configuration));
+// Current legal document versions. Raising one asks every signed-in person to accept it before continuing.
+services.AddSingleton(new LegalVersions(configuration["Legal:TermsVersion"] ?? "2026-12-01", configuration["Legal:PrivacyVersion"] ?? "2026-12-01"));
 services.AddPartnerlyApplication();
 
 // Identity: unique confirmed email, 10+ character passwords, lockout after 5 failures for 15 minutes.
@@ -166,6 +168,7 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseMiddleware<ActorContextMiddleware>();
+app.UseMiddleware<TermsGateMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");

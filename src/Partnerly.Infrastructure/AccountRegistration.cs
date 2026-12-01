@@ -9,7 +9,7 @@ public enum RegistrationOutcome { Created, AlreadyRegistered, Rejected }
 public sealed record RegistrationResult(RegistrationOutcome Outcome, IdentityUser<Guid>? User, IReadOnlyList<string> Errors);
 
 /// <summary>Creates the Identity account and its first workspace in one transaction.</summary>
-public sealed class AccountRegistration(PartnerlyDbContext db, UserManager<IdentityUser<Guid>> users, OnboardingService onboarding)
+public sealed class AccountRegistration(PartnerlyDbContext db, UserManager<IdentityUser<Guid>> users, OnboardingService onboarding, AccountService accounts)
 {
     public async Task<RegistrationResult> RegisterAsync(string email, string password, string workspaceName, WorkspaceType type, string? ip)
     {
@@ -26,6 +26,8 @@ public sealed class AccountRegistration(PartnerlyDbContext db, UserManager<Ident
         }
         var workspace = await onboarding.CreateWorkspaceAsync(user.Id, new NewWorkspaceRequest(workspaceName, type), ip);
         if (!workspace.Succeeded) return new(RegistrationOutcome.Rejected, null, [workspace.Message!]);
+        // The form required the checkbox; the acceptance of the current versions commits with the account.
+        await accounts.AcceptCurrentAsync(user.Id, ip);
         await transaction.CommitAsync();
         return new(RegistrationOutcome.Created, user, []);
     }

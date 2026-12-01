@@ -78,6 +78,8 @@ public class WebApp : WebApplicationFactory<Program>, IAsyncLifetime
         var user = new IdentityUser<Guid> { Id = Guid.NewGuid(), Email = email, UserName = email, EmailConfirmed = confirmed };
         var result = await users.CreateAsync(user, Password);
         Assert.True(result.Succeeded, string.Join(" ", result.Errors.Select(e => e.Description)));
+        // As at registration: the current terms and privacy versions are accepted (V4b E1).
+        await scope.ServiceProvider.GetRequiredService<AccountService>().AcceptCurrentAsync(user.Id, null);
         return user.Id;
     }
 

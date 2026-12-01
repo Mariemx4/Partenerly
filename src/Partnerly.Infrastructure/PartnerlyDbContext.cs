@@ -76,6 +76,8 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     DbSet<UserPreference> IPartnerlyData.UserPreferences => Set<UserPreference>();
     DbSet<WorkspaceMessage> IPartnerlyData.Messages => Set<WorkspaceMessage>();
     DbSet<AuditEntry> IPartnerlyData.AuditEntries => Set<AuditEntry>();
+    DbSet<TermsAcceptance> IPartnerlyData.TermsAcceptances => Set<TermsAcceptance>();
+    DbSet<DataExport> IPartnerlyData.DataExports => Set<DataExport>();
     DbSet<ModerationCase> IPartnerlyData.ModerationCases => Set<ModerationCase>();
     DbSet<ModerationEvidence> IPartnerlyData.ModerationEvidence => Set<ModerationEvidence>();
     DbSet<ModerationNote> IPartnerlyData.ModerationNotes => Set<ModerationNote>();
@@ -421,6 +423,24 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
             f.Property(x => x.ContentType).HasMaxLength(64);
             f.Property(x => x.Sha256).HasMaxLength(64).IsFixedLength();
             f.Property(x => x.ScanStatus).HasMaxLength(16);
+            f.HasIndex(x => x.UploadedByUserId);
+        });
+        model.Entity<TermsAcceptance>(t =>
+        {
+            t.ToTable("TermsAcceptances", c => c.HasCheckConstraint("CK_TermsAcceptances_Document", "\"DocumentType\" IN ('terms','privacy')"));
+            t.HasKey(x => new { x.UserId, x.DocumentType, x.Version });
+            t.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            t.Property(x => x.DocumentType).HasMaxLength(16);
+            t.Property(x => x.Version).HasMaxLength(LegalDocuments.VersionMax);
+            t.Property(x => x.IpAddress).HasMaxLength(64);
+        });
+        model.Entity<DataExport>(e =>
+        {
+            e.ToTable("DataExports");
+            e.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.StorageKey).HasMaxLength(32);
+            e.Property(x => x.TokenHash).HasMaxLength(64).IsFixedLength();
+            e.HasIndex(x => new { x.UserId, x.CreatedUtc });
         });
         model.Entity<CollaborationFile>(f =>
         {

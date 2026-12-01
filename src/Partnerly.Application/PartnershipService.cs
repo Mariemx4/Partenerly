@@ -397,14 +397,14 @@ public sealed class PartnershipService
         if (deal == null) return Result.NotFound();
         if (string.IsNullOrWhiteSpace(body) || body.Trim().Length > 2000)
             return Result.Invalid("Write a message between 1 and 2,000 characters.");
-        AddMessage(data, clock, deal, actor.Workspace, body.Trim(), $"New message in {deal.Campaign.Title}.");
+        AddMessage(data, clock, deal, actor.Workspace, actor.UserId, body.Trim(), $"New message in {deal.Campaign.Title}.");
         await data.SaveChangesAsync();
         return Result.Ok();
     }
 
-    internal static void AddMessage(IPartnerlyData data, TimeProvider clock, Proposal deal, Guid sender, string body, string notice)
+    internal static void AddMessage(IPartnerlyData data, TimeProvider clock, Proposal deal, Guid sender, Guid? senderUser, string body, string notice)
     {
-        data.Messages.Add(new WorkspaceMessage { ProposalId = deal.Id, SenderId = sender, Body = body, SentUtc = clock.GetUtcNow().UtcDateTime });
+        data.Messages.Add(new WorkspaceMessage { ProposalId = deal.Id, SenderId = sender, SentByUserId = senderUser, Body = body, SentUtc = clock.GetUtcNow().UtcDateTime });
         PartnershipQueries.Notify(data, deal.OtherParty(sender), deal.Id, NotificationKinds.MessageReceived, notice);
     }
 
