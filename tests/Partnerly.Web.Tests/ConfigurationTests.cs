@@ -35,6 +35,8 @@ public sealed class ConfigurationTests
     [InlineData("ConnectionStrings:Partnerly", "Host=db;Username=partnerly;Password=local-partnerly")]
     [InlineData("Mail:Host", null)]
     [InlineData("Mail:Username", null)]
+    [InlineData("Files:Scanner:Mode", "development-allow")]
+    [InlineData("Files:Scanner:Host", null)]
     [InlineData("Mail:Password", null)]
     [InlineData("Mail:EnableSsl", "false")]
     [InlineData("Mail:Origin", "http://partnerly.test")]

@@ -20,4 +20,4 @@
         <a class="btn secondary" asp-action="Download" asp-route-id="@d.Id" asp-route-fileId="@f.Id">@(f.IsImage ? "View" : "Download")</a>
     </line-row>
 }
-<small>Only the two parties of this collaboration can open these files. Files are not scanned for malware yet: open them with care.</small>
+<small>Only the two parties of this collaboration can open these files. Every file is checked for viruses first: it opens once the scan is done, and blocked files never open.</small>

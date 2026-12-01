@@ -56,7 +56,7 @@ public sealed class PaymentsController(PaymentService payments) : PartnerlyContr
     public async Task<IActionResult> Proof(Guid id, Guid reportId)
     {
         var result = await payments.ProofAsync(Actor, id, reportId);
-        return result.Succeeded ? FileResponses.Send(this, result.Value!) : Show(result, _ => NotFound());
+        return SendFile(result);
     }
 
     /// <summary>Back to the collaboration's Payments tab when the form came from there, otherwise to Finances.</summary>

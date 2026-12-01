@@ -33,6 +33,12 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+  clamav:
+    image: clamav/clamav:1.4.2
+    volumes:
+      - clamav:/var/lib/clamav
+    networks: [backend, edge]   # edge: freshclam downloads signature updates
+    restart: unless-stopped
   web:
     build: .
     environment:
@@ -50,6 +56,8 @@ services:
       Demo__Enabled: "false"
       DataProtection__KeysPath: /home/app/.aspnet/DataProtection-Keys
       Files__Root: /home/app/files
+      Files__Scanner__Mode: clamav
+      Files__Scanner__Host: clamav
       DataProtection__CertificatePath: /run/secrets/dataprotection.pfx
     # Docker secrets become settings: /run/secrets/<Section__Key> (read with AddKeyPerFile).
     secrets:
@@ -87,6 +95,7 @@ networks:
     internal: true
   edge: {}
 volumes:
+  clamav:
   pgdata:
   keys:
   files:

@@ -101,6 +101,8 @@ public sealed class PartnerlyDbContext(DbContextOptions<PartnerlyDbContext> opti
     IQueryable<AccountRecord> IPartnerlyData.Accounts => Users.AsNoTracking()
         .Select(u => new AccountRecord { Id = u.Id, Email = u.Email, EmailConfirmed = u.EmailConfirmed, TwoFactorEnabled = u.TwoFactorEnabled });
 
+    bool IPartnerlyData.HasOpenTransaction => Database.CurrentTransaction != null;
+
     async Task<IPartnerlyTransaction> IPartnerlyData.BeginTransactionAsync() =>
         Database.CurrentTransaction != null ? new JoinedTransaction() : new OwnedTransaction(await Database.BeginTransactionAsync());
 

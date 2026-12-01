@@ -157,6 +157,7 @@ public sealed class ProductionApp : WebApp
         ["https_port"] = "443",
         ["AllowedHosts"] = "partnerly.test",
         ["Mail:Host"] = "smtp.invalid", ["Mail:Origin"] = "https://partnerly.test",
+        ["Files:Scanner:Mode"] = "clamav", ["Files:Scanner:Host"] = "clamav.invalid",
         ["Mail:Username"] = "relay-user", ["Mail:Password"] = "relay-secret", ["Mail:EnableSsl"] = "true",
         ["DataProtection:KeysPath"] = Path.Combine(Path.GetTempPath(), "partnerly-test-keys-" + Guid.NewGuid().ToString("N")),
         ["DataProtection:CertificatePath"] = CertificatePath, ["DataProtection:CertificatePassword"] = "test-only",

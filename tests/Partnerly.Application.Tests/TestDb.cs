@@ -33,6 +33,9 @@ public sealed class TestDb : IAsyncLifetime
     /// <summary>Plan enforcement for this database (V4b E2). Default: off, as in production.</summary>
     public PlanSettings Plans { get; init; } = new();
 
+    /// <summary>The antivirus used by this database's services (V4b E4).</summary>
+    public EicarScanner Scanner { get; } = new();
+
     public async Task InitializeAsync()
     {
         await using (var conn = new NpgsqlConnection(ServerConnection))
@@ -48,6 +51,7 @@ public sealed class TestDb : IAsyncLifetime
         services.AddPartnerlyFileStore(FilesRoot);
         services.AddSingleton(Limits);
         services.AddSingleton(Plans);
+        services.AddSingleton<IMalwareScanner>(Scanner);
         services.AddPartnerlyApplication();
         Services = services.BuildServiceProvider();
         if (Migrate)

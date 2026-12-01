@@ -23,7 +23,9 @@ public static class DependencyInjection
         services.AddScoped(sp => new PartnershipService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<Entitlements>()));
         services.AddScoped(sp => new CollaborationService(Data(sp), Clock(sp), sp.GetRequiredService<PaymentService>(), sp.GetRequiredService<CalendarService>()));
         services.TryAddSingleton(new FileLimits());
-        services.AddScoped(sp => new FileService(Data(sp), sp.GetRequiredService<IFileStore>(), sp.GetRequiredService<FileLimits>(), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new FileScanService(Data(sp), sp.GetRequiredService<IFileStore>(), sp.GetRequiredService<IMalwareScanner>(), Clock(sp), Audit(sp)));
+        services.AddScoped(sp => new FileService(Data(sp), sp.GetRequiredService<IFileStore>(), sp.GetRequiredService<FileLimits>(), Clock(sp), Audit(sp),
+            sp.GetRequiredService<FileScanService>()));
         services.AddScoped(sp => new ContentService(Data(sp), Clock(sp), Audit(sp), sp.GetRequiredService<FileService>()));
         services.AddScoped(sp => new CompletionService(Data(sp), Clock(sp), Audit(sp)));
         services.AddScoped(sp => new NotificationService(Data(sp), Clock(sp)));

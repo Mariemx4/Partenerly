@@ -104,6 +104,7 @@ public static class NotificationKinds
         AgencyFeeRecorded = "agency_fee.recorded", AgencyFeeReported = "agency_fee.reported", AgencyFeeConfirmed = "agency_fee.confirmed",
         AgencyFeeRejected = "agency_fee.rejected", AgencyFeeDisputed = "agency_fee.disputed", AgencyFeeDisputeResolved = "agency_fee.dispute_resolved",
         AssignmentAdded = "assignment.added", AssignmentRemoved = "assignment.removed",
+        FileQuarantined = "file.quarantined",
         /// <summary>Notifications written before kinds existed; their text may mention amounts.</summary>
         Legacy = "legacy";
 
@@ -115,11 +116,11 @@ public static class NotificationKinds
         CollaborationCompleted, CancellationRequested, CancellationAnswered, ReviewReceived, PaymentEscalated, CaseOutcome, CaseDecision,
         VerificationDecided, WorkspaceSuspended, WorkspaceRestored, MandateProposed, MandateAuthorized, MandateDeclined, MandateRevoked,
         MandateExpired, AgencyFeeRecorded, AgencyFeeReported, AgencyFeeConfirmed, AgencyFeeRejected, AgencyFeeDisputed,
-        AgencyFeeDisputeResolved, AssignmentAdded, AssignmentRemoved, Legacy
+        AgencyFeeDisputeResolved, AssignmentAdded, AssignmentRemoved, FileQuarantined, Legacy
     ];
 
     /// <summary>Kinds addressed to one member (<see cref="Notification.RecipientUserId"/>): only that person reads them.</summary>
-    public static readonly IReadOnlySet<string> Personal = new HashSet<string>(StringComparer.Ordinal) { CaseOutcome, AssignmentAdded, AssignmentRemoved };
+    public static readonly IReadOnlySet<string> Personal = new HashSet<string>(StringComparer.Ordinal) { CaseOutcome, AssignmentAdded, AssignmentRemoved, FileQuarantined };
 
     /// <summary>The permission(s) a reader needs (any of them). Payments need finance.read, so amounts never reach other roles.</summary>
     public static string[] RequiredAny(string kind) => kind switch
@@ -149,7 +150,7 @@ public static class NotificationKinds
         _ when kind.StartsWith("payment.", StringComparison.Ordinal) => (NotificationTarget.Collaboration, "payments"),
         CaseOutcome => (NotificationTarget.Case, null),
         VerificationDecided => (NotificationTarget.Settings, "workspace"),
-        CaseDecision or WorkspaceSuspended or WorkspaceRestored => (NotificationTarget.None, null),
+        CaseDecision or WorkspaceSuspended or WorkspaceRestored or FileQuarantined => (NotificationTarget.None, null),
         _ when kind.StartsWith("mandate.", StringComparison.Ordinal) => (NotificationTarget.Mandates, null),
         _ when kind.StartsWith("agency_fee.", StringComparison.Ordinal) => (NotificationTarget.AgencyFees, null),
         AssignmentAdded or AssignmentRemoved => (NotificationTarget.Clients, null),

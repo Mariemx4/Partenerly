@@ -64,6 +64,21 @@
   (`file.uploaded` with size and SHA-256 prefix, `file.downloaded`). File records are append-only (database trigger).
 - A failed save deletes the blobs it wrote, so no orphan files remain.
 
+**Malware scanning (V4b E4)**
+- Every upload is stored with `ScanStatus = pending`. It is scanned right after the upload commits when the scanner
+  answers, otherwise by `FileScanWorker` (every `Files:Scanner:IntervalSeconds`). ClamAV runs as a compose service
+  (`clamav/clamav:1.4.2`, clamd INSTREAM over TCP 3310). Only `clean` files are ever served: every download path
+  (collaboration files, submissions, payment proofs, case evidence, public profile images) goes through
+  `FileService.OpenAsync`/`OpenPublicAsync`, which answer 409 ("still being checked" / "blocked") for anything else.
+- A scanner that is down, overloaded or over its stream limit is "unavailable": the file stays pending (never "clean").
+- An infected file is marked `infected`, its blob is moved to `<Files:Root>/quarantine/` (outside the served store),
+  the uploader gets a personal notification and `file.quarantined` is audited with the signature name.
+- The `Files` trigger allows recording a verdict once (pending/not_scanned → clean/infected); a verdict cannot change.
+  Files uploaded before V4b (`not_scanned`) are scanned by the worker before they can be downloaded again.
+- `Files:Scanner:Mode = development-allow` (everything clean) exists only for local runs without ClamAV; startup refuses
+  it outside Development and requires `Files:Scanner:Host`. Tests use an EICAR test scanner; the clamd protocol client is
+  tested against a local fake clamd.
+
 **History is append-only (V2a)**
 - Offer versions and their deliverable specs, agreements, submissions, content reviews, publications, performance reports and
   file records reject UPDATE and DELETE in the database (`partnerly_append_only` trigger). Corrections add new records.
@@ -320,8 +335,8 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
   versioned acceptance with a per-request gate; re-authenticated, rate-limited, single-use own-data export; deletion with
   blockers, anonymization and erasure of files nobody else relies on (kept records listed above).
 - [ ] Dependency and container image scanning in CI (`dotnet list package --vulnerable --include-transitive` was clean at V0).
-- [ ] **Malware scanning of uploads.** Files are allow-listed and signature-checked but not scanned (`ScanStatus = not_scanned`).
-  Add an antivirus/CDR step (e.g. ClamAV sidecar) that quarantines files before they can be downloaded.
+- [x] **Malware scanning of uploads.** — V4b E4: ClamAV service; uploads stay pending and are never served before a
+  clean verdict; infected files are quarantined, the uploader is told, the event is audited (EICAR HTTP test).
 - [ ] Back up the `files` volume together with the database (file records point at blobs by key).
 - [ ] External penetration test before public launch.
 

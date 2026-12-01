@@ -49,6 +49,8 @@ public static class StartupChecks
         Require("DataProtection:CertificatePassword");
         if (configuration.GetValue<bool>("Seed:Enabled")) problems.Add("Seed:Enabled must be false outside Development.");
         if (configuration.GetValue<bool>("Demo:Enabled")) problems.Add("Demo:Enabled must be false outside Development.");
+        if ((configuration["Files:Scanner:Mode"] ?? "clamav") != "clamav") problems.Add("Files:Scanner:Mode must be clamav outside Development.");
+        Require("Files:Scanner:Host");
         if (configuration.GetValue<bool>("Plans:AllowUnpublished")) problems.Add("Plans:AllowUnpublished must be false outside Development (draft pricing is not approved).");
         if (configuration["AllowedHosts"] is null or "*") problems.Add("AllowedHosts must list the public host name(s).");
         return problems;

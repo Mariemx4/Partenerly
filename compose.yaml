@@ -17,6 +17,14 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+  # V4b E4: antivirus for uploads (clamd on 3310). The first start downloads signatures and takes a few minutes;
+  # until it answers, uploads stay "pending" and cannot be downloaded.
+  clamav:
+    image: clamav/clamav:1.4.2
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav:/var/lib/clamav
   mail:
     image: axllent/mailpit:v1.27.8
     ports:
@@ -35,6 +43,8 @@ services:
       Demo__Enabled: "true"
       DataProtection__KeysPath: /home/app/.aspnet/DataProtection-Keys
       Files__Root: /home/app/files
+      Files__Scanner__Mode: clamav
+      Files__Scanner__Host: clamav
     depends_on:
       db:
         condition: service_healthy
@@ -49,3 +59,4 @@ volumes:
   pgdata:
   keys:
   files:
+  clamav:

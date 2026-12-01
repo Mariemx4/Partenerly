@@ -49,8 +49,7 @@ public sealed class CollaborationsController(CollaborationService collaborations
     public async Task<IActionResult> Download(Guid id, Guid fileId)
     {
         var result = await fileService.DownloadAsync(Actor, id, fileId);
-        if (!result.Succeeded) return Show(result, _ => NotFound());
-        return FileResponses.Send(this, result.Value!);
+        return SendFile(result);
     }
 
     /// <summary>Brand side (content.approve, held by content managers). Only the latest, unreviewed submission can be decided.</summary>

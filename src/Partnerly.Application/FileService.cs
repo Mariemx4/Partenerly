@@ -27,6 +27,8 @@ internal interface IFileStore
     Task SaveAsync(string key, Stream content, CancellationToken cancellationToken = default);
     Task<Stream?> OpenAsync(string key);
     Task DeleteAsync(string key);
+    /// <summary>Moves the blob out of the served store (V4b E4: infected uploads). It is never opened again.</summary>
+    Task QuarantineAsync(string key);
 }
 
 /// <summary>
@@ -41,15 +43,20 @@ public sealed class FileService
     private readonly FileLimits limits;
     private readonly TimeProvider clock;
     private readonly IAuditLog audit;
+    private readonly FileScanService scans;
 
-    internal FileService(IPartnerlyData data, IFileStore store, FileLimits limits, TimeProvider clock, IAuditLog audit)
+    internal FileService(IPartnerlyData data, IFileStore store, FileLimits limits, TimeProvider clock, IAuditLog audit, FileScanService scans)
     {
         this.data = data;
         this.store = store;
         this.limits = limits;
         this.clock = clock;
         this.audit = audit;
+        this.scans = scans;
     }
+
+    public const string ScanningMessage = "This file is still being checked for viruses. Try again in a minute.";
+    public const string BlockedMessage = "This file was blocked by the virus scan.";
 
     /// <summary>Shares files on the Files tab (file.share; either party while the collaboration is in progress).</summary>
     public async Task<Result> ShareAsync(ActorContext actor, Guid collaborationId, IReadOnlyList<UploadInput> files)
@@ -102,13 +109,19 @@ public sealed class FileService
         try
         {
             await data.SaveChangesAsync();
-            return true;
         }
         catch (DbUpdateException)
         {
             await DiscardAsync(stored);
             return false;
         }
+        // V4b E4: scan right away when the scanner answers; otherwise the files stay pending for the background worker.
+        if (stored.Count > 0 && !data.HasOpenTransaction)
+        {
+            try { await scans.ScanAsync(stored.Select(f => f.Id).ToList()); }
+            catch (Exception ex) when (ex is DbUpdateException or InvalidOperationException) { /* the worker retries */ }
+        }
+        return true;
     }
 
     internal async Task DiscardAsync(IEnumerable<StoredFile> stored)
@@ -147,7 +160,7 @@ public sealed class FileService
         return (new StoredFile
         {
             Id = Guid.NewGuid(), OwnerWorkspaceId = actor.Workspace, UploadedByUserId = actor.UserId, StorageKey = key, FileName = input.FileName,
-            Kind = kind, ContentType = FileRules.ContentType(kind), SizeBytes = counting.Total, Sha256 = Convert.ToHexStringLower(hash.GetHashAndReset()),
+            Kind = kind, ContentType = FileRules.ContentType(kind), SizeBytes = counting.Total, ScanStatus = FileRules.Pending, Sha256 = Convert.ToHexStringLower(hash.GetHashAndReset()),
             CreatedUtc = clock.GetUtcNow().UtcDateTime
         }, null);
     }
@@ -187,7 +200,8 @@ public sealed class FileService
     internal async Task<Result<FileDownload>> OpenPublicAsync(Guid fileId)
     {
         var file = await data.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fileId);
-        if (file == null || !FileRules.IsImage(file.Kind)) return Result.NotFound();
+        // Only scanned, clean images are ever shown publicly.
+        if (file == null || !FileRules.IsImage(file.Kind) || file.ScanStatus != FileRules.Clean) return Result.NotFound();
         var stream = await store.OpenAsync(file.StorageKey);
         return stream == null ? Result.NotFound() : new FileDownload(stream, file.ContentType, file.FileName, true, file.SizeBytes);
     }
@@ -200,6 +214,9 @@ public sealed class FileService
     {
         var file = await data.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fileId);
         if (file == null) return Result.NotFound();
+        // V4b E4: nothing leaves the store before the virus scan said clean.
+        if (file.ScanStatus == FileRules.Infected) return Result.Conflict(BlockedMessage);
+        if (file.ScanStatus != FileRules.Clean) return Result.Conflict(ScanningMessage);
         var stream = await store.OpenAsync(file.StorageKey);
         if (stream == null) return Result.NotFound();
         await audit.RecordNowAsync(actor.UserId, actor.WorkspaceId, actor.IpAddress, AuditActions.FileDownloaded, nameof(StoredFile), file.Id, auditDetails);
