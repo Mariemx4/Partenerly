@@ -31,6 +31,11 @@ if (Directory.Exists(secretsDirectory))
         source.Optional = true;
         source.IgnoreCondition = name => name.EndsWith(".pfx", StringComparison.OrdinalIgnoreCase);
     });
+// V4b E4: `dotnet Partnerly.Web.dll migrate` is the one-off migration step. It runs with the OWNER connection string and
+// grants the runtime role (Database:RuntimeRole) row access only; the web app itself then runs as that role.
+if (args is ["migrate"])
+    return await DatabaseRoles.MigrateAsync(configuration.GetConnectionString("Partnerly")!, configuration["Database:RuntimeRole"],
+        configuration["Database:RuntimePassword"], Console.Out);
 StartupChecks.Enforce(configuration, builder.Environment);
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
@@ -145,7 +150,8 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<PartnerlyDbContext>();
-    await db.Database.MigrateAsync();
+    // Development (and tests) migrate at startup; elsewhere the runtime role cannot, and the migrate step does it.
+    if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup")) await db.Database.MigrateAsync();
     if (args is ["grant-moderator", var email])
     {
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();

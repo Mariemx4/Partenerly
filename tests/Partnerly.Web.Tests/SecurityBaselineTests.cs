@@ -171,6 +171,8 @@ public sealed class ProductionApp : WebApp
         {
             var settings = new Dictionary<string, string?>(base.Settings);
             foreach (var (key, value) in RequiredSettings(connectionString!)) settings[key] = value;
+            // This throwaway host owns its database and migrates it itself (real deployments use the migrate step).
+            settings["Database:MigrateOnStartup"] = "true";
             return settings;
         }
     }

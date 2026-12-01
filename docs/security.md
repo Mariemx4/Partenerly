@@ -67,7 +67,7 @@
 **Malware scanning (V4b E4)**
 - Every upload is stored with `ScanStatus = pending`. It is scanned right after the upload commits when the scanner
   answers, otherwise by `FileScanWorker` (every `Files:Scanner:IntervalSeconds`). ClamAV runs as a compose service
-  (`clamav/clamav:1.4.2`, clamd INSTREAM over TCP 3310). Only `clean` files are ever served: every download path
+  (`clamav/clamav:1.4.7`, clamd INSTREAM over TCP 3310). Only `clean` files are ever served: every download path
   (collaboration files, submissions, payment proofs, case evidence, public profile images) goes through
   `FileService.OpenAsync`/`OpenPublicAsync`, which answer 409 ("still being checked" / "blocked") for anything else.
 - A scanner that is down, overloaded or over its stream limit is "unavailable": the file stays pending (never "clean").
@@ -78,6 +78,20 @@
 - `Files:Scanner:Mode = development-allow` (everything clean) exists only for local runs without ClamAV; startup refuses
   it outside Development and requires `Files:Scanner:Host`. Tests use an EICAR test scanner; the clamd protocol client is
   tested against a local fake clamd.
+
+**Least-privilege database (V4b E4)**
+- Two roles: the **owner** (`partnerly`, used only by the one-off `migrate` step: `dotnet Partnerly.Web.dll migrate`)
+  and the **runtime** role (`partnerly_app`, used by the web app). The migrate step applies migrations, creates or updates
+  the runtime role (LOGIN, no superuser/createdb/createrole) and grants it `SELECT/INSERT/UPDATE/DELETE` on tables and
+  `USAGE/SELECT` on sequences (also as default privileges for future tables). It revokes `CREATE` on the schema and
+  `CREATE/TEMPORARY` on the database from PUBLIC, write access to `__EFMigrationsHistory`, and `UPDATE/DELETE/TRUNCATE`
+  on `AuditEntries` (on top of its trigger). The runtime role owns nothing, so it cannot `ALTER`, `DROP`, `TRUNCATE` or
+  drop a trigger (tested: the app works as that role; DDL and history writes are refused).
+- `Database:MigrateOnStartup` is true only in Development (and the test hosts); compose and compose.prod run a `migrate`
+  service that the web service waits for (`service_completed_successfully`). In compose.prod the owner connection
+  string and the runtime password are separate secrets; the web container only gets the runtime connection string.
+- The owner is the image's `POSTGRES_USER` (a superuser in the official image); restricting it further is a hosting
+  decision (managed databases provide a non-superuser owner).
 
 **History is append-only (V2a)**
 - Offer versions and their deliverable specs, agreements, submissions, content reviews, publications, performance reports and
@@ -292,7 +306,9 @@
 
 ```powershell
 New-Item -ItemType Directory -Force secrets
-# 1. Database password and the matching connection string (keep both files out of version control).
+# 1. Database owner password (postgres_password + owner_connection_string, used only by the migrate step), the runtime
+#    role password (app_db_password) and the web connection string for partnerly_app (connection_string), plus
+#    smtp_password. Keep every file out of version control.
 # 2. Data-protection certificate:
 $cert = New-SelfSignedCertificate -Subject "CN=partnerly-dataprotection" -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable -NotAfter (Get-Date).AddYears(5)
 Export-PfxCertificate -Cert $cert -FilePath secrets\dataprotection.pfx -Password (Read-Host -AsSecureString "PFX password")
@@ -311,7 +327,8 @@ Terminate TLS at the reverse proxy and forward to `127.0.0.1:8080` with `X-Forwa
 - [x] MFA for platform admins (the planned model requires it). Re-authentication for high-risk actions. — V4a D1: TOTP via
   Identity; a PlatformAdmins grant counts only for a sign-in with `amr=mfa` while two-factor is still enabled (checked per
   request); "confirm your password" cookie valid 5 minutes (`[RequireRecentPassword]` + `ActorContext.Reauthenticated`).
-- [ ] Run the database with a least-privilege runtime role, separate from the migration owner. Startup migrations currently run as the app user.
+- [x] Run the database with a least-privilege runtime role, separate from the migration owner. — V4b E4: one-off
+  `migrate` step as owner; the web app runs as `partnerly_app` (rows only, no DDL) in compose and compose.prod.
 - [ ] Backups, restore drill, retention and privacy policy. Encryption at rest for the database volume.
 - [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries.
 - [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today).

@@ -136,6 +136,23 @@ public sealed class V4ScanTests(World w) : IClassFixture<World>
         Assert.Equal(ScanVerdict.Unavailable, (await new ClamAvScanner("127.0.0.1", port, TimeSpan.FromSeconds(2)).ScanAsync(new MemoryStream([1, 2, 3]))).Verdict);
     }
 
+    /// <summary>
+    /// Against the real compose ClamAV when it runs on 127.0.0.1:3310 (`docker compose up -d clamav`); without it the test
+    /// only checks that an unreachable engine is "unavailable". Real ClamAV recognises the EICAR file at the start of a
+    /// file only, which is why the HTTP test uses the EICAR test scanner for an image that passes the upload checks.
+    /// </summary>
+    [Fact]
+    public async Task The_real_clamd_flags_eicar_and_passes_a_clean_image_when_it_is_running()
+    {
+        var scanner = new ClamAvScanner("127.0.0.1", 3310, TimeSpan.FromSeconds(20));
+        var eicar = await scanner.ScanAsync(new MemoryStream(Encoding.ASCII.GetBytes(EicarScanner.Eicar)));
+        // PARTNERLY_REQUIRE_CLAMAV=1 (e.g. in CI with a ClamAV service) turns a missing engine into a failure.
+        if (eicar.Verdict == ScanVerdict.Unavailable && Environment.GetEnvironmentVariable("PARTNERLY_REQUIRE_CLAMAV") != "1") return;
+        Assert.Equal(ScanVerdict.Infected, eicar.Verdict);
+        Assert.Contains("Eicar", eicar.Signature);
+        Assert.Equal(ScanVerdict.Clean, (await scanner.ScanAsync(new MemoryStream(V2aFileTests.Png()))).Verdict);
+    }
+
     [Fact]
     public async Task Migration_keeps_files_across_up_down_up()
     {

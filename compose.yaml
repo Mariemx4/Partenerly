@@ -20,7 +20,7 @@ services:
   # V4b E4: antivirus for uploads (clamd on 3310). The first start downloads signatures and takes a few minutes;
   # until it answers, uploads stay "pending" and cannot be downloaded.
   clamav:
-    image: clamav/clamav:1.4.2
+    image: clamav/clamav:1.4.7
     ports:
       - "127.0.0.1:3310:3310"
     volumes:
@@ -30,12 +30,27 @@ services:
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
+  # V4b E4: migrations are a one-off step run as the database owner; it also grants the runtime role row access only.
+  migrate:
+    build: .
+    command: ["migrate"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Partnerly: Host=db;Database=partnerly;Username=partnerly;Password=local-partnerly
+      Database__RuntimeRole: partnerly_app
+      Database__RuntimePassword: local-partnerly-app
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
   web:
     build: .
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "8080"
-      ConnectionStrings__Partnerly: Host=db;Database=partnerly;Username=partnerly;Password=local-partnerly
+      # The web app runs as the runtime role: rows only, no DDL, cannot rewrite the audit log or migration history.
+      ConnectionStrings__Partnerly: Host=db;Database=partnerly;Username=partnerly_app;Password=local-partnerly-app
+      Database__MigrateOnStartup: "false"
       Mail__Host: mail
       Mail__Port: "1025"
       Mail__Origin: http://localhost:5080
@@ -46,8 +61,8 @@ services:
       Files__Scanner__Mode: clamav
       Files__Scanner__Host: clamav
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       mail:
         condition: service_started
     ports:
