@@ -17,7 +17,7 @@ namespace Partnerly.Web.Controllers;
 public sealed class AccountController(UserManager<IdentityUser<Guid>> users, SignInManager<IdentityUser<Guid>> signIn,
     AccountRegistration registration, ActorResolver actors, CurrentActor current, IAccountMail mail, EmailRateLimiter emailLimits,
     IOptions<DemoOptions> demo, AccountAuditService accountAudit, Reauthentication reauth,
-    IConfiguration configuration, IWebHostEnvironment environment) : Controller
+    IConfiguration configuration, IWebHostEnvironment environment, ILogger<AccountController> log) : Controller
 {
     public const string RegisteredMessage = "Open the confirmation email to activate your workspace.";
     public const string LoginFailedMessage = "Sign-in failed. Check your details and confirm your email before signing in.";
@@ -86,11 +86,11 @@ public sealed class AccountController(UserManager<IdentityUser<Guid>> users, Sig
             var pending = await signIn.PasswordSignInAsync(user, form.Password, isPersistent: false, lockoutOnFailure: true);
             if (pending.RequiresTwoFactor) return RedirectToAction(nameof(TwoFactor), new { returnUrl = Url.IsLocalUrl(form.ReturnUrl) ? form.ReturnUrl : null });
             if (pending.Succeeded) await signIn.SignOutAsync(); // never expected (no remembered devices): refuse rather than skip the code
-            return LoginFailed(form);
+            return LoginFailed(form, user.Id, pending.IsLockedOut);
         }
         // Checks lockout (5 attempts / 15 min) and the confirmed-email requirement.
         var check = await signIn.CheckPasswordSignInAsync(user, form.Password, lockoutOnFailure: true);
-        if (!check.Succeeded) return LoginFailed(form);
+        if (!check.Succeeded) return LoginFailed(form, user.Id, check.IsLockedOut);
         return await CompleteSignInAsync(user, [], form.ReturnUrl);
     }
 
@@ -121,6 +121,7 @@ public sealed class AccountController(UserManager<IdentityUser<Guid>> users, Sig
         else result = await signIn.TwoFactorAuthenticatorSignInAsync(code, isPersistent: false, rememberClient: false);
         if (!result.Succeeded)
         {
+            log.LogWarning("Two-factor sign-in failed for user {UserId}; locked out: {LockedOut}", user.Id, result.IsLockedOut);
             ModelState.AddModelError("", TwoFactorFailedMessage);
             return View(new TwoFactorForm { ReturnUrl = form.ReturnUrl, Recovery = form.Recovery });
         }
@@ -251,8 +252,10 @@ public sealed class AccountController(UserManager<IdentityUser<Guid>> users, Sig
 
     private string? Ip => HttpContext.Connection.RemoteIpAddress?.ToString();
 
-    private IActionResult LoginFailed(SignInForm form)
+    // Logged for alerting: the user id only (never the typed email), null when the email is unknown.
+    private IActionResult LoginFailed(SignInForm form, Guid? userId = null, bool lockedOut = false)
     {
+        log.LogWarning("Sign-in failed for user {UserId}; locked out: {LockedOut}", userId, lockedOut);
         ModelState.AddModelError("", LoginFailedMessage);
         return View(form);
     }

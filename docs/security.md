@@ -339,6 +339,20 @@ scripts/restore.sh <db-dump> <new-database> [files.tgz] [compose]  # real restor
 - The drill was run on 2026-12-01 against the development stack: 73 tables restored with identical row counts, and a
   files archive restored into a fresh volume byte-for-byte (SHA-256 of every file compared).
 - Scheduling, off-host copies, encryption of the copies and retention are hosting decisions and stay open below.
+- `scripts/nightly-backup.sh compose.prod.yaml /srv/partnerly-backups` (for cron) wraps the above: it stops `web`, runs
+  `backup.sh`, starts `web` again (also when the capture fails), copies the result with restic (encrypted before it
+  leaves the host) to `RESTIC_REPOSITORY`, applies retention (`PARTNERLY_KEEP`, default 7 daily / 4 weekly / 3
+  monthly), keeps two days locally and pings `PARTNERLY_HEARTBEAT_URL` only on success. Keep the restic password off
+  the server too: without it the copies cannot be read.
+
+### Logs for alerting
+
+In Production the console log is JSON (`appsettings.Production.json`), one object per line, for a log collector.
+Warnings carry what alerts need, with ids only (no email addresses, IPs or tokens): `Sign-in failed for user
+{UserId}; locked out: {LockedOut}` (user id null for an unknown email), the same for two-factor codes, and
+`Security event {AuditAction} ...` for the audit actions in `AuditActions.Alerting` (`workspace.switch_denied`,
+`workspace.scope_denied`, `account.reauthentication_failed`, `file.quarantined`). 429 responses are not logged by the
+app; take them from the reverse proxy's access log.
 
 ### CI (V4b E4)
 
@@ -359,10 +373,11 @@ any finding), then `docker build` and a Trivy 0.35 image scan that fails on fixa
 - [x] Backups and a restore drill. — V4b E4: `scripts/backup.sh`, `restore.sh`, `restore-check.sh` (database + files
   volume, checksums); drill passed into a scratch database (see "Backups and restore").
 - [ ] Backup scheduling, off-host copies, retention, and the final privacy policy text — hosting/legal decisions (the
-  privacy page is a draft pending legal review).
+  privacy page is a draft pending legal review). `scripts/nightly-backup.sh` covers scheduling, encrypted off-host
+  copies and retention once a host and a restic repository are chosen.
 - [ ] Encryption at rest for the database and files volumes — depends on the hosting provider (disk/volume encryption).
-- [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries. — Open:
-  needs the hosting/logging platform choice.
+- [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries. — The app
+  side is done (JSON logs and warnings, see "Logs for alerting"); shipping and alert rules need the logging platform.
 - [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today). —
   Open: only needed once the hosting runs several instances (the outbox and scan workers are already multi-instance safe).
 - [x] Audit-log reader — V4a D4: MFA staff can filter by actor, workspace, action and UTC dates; viewing is audited; raw details and IPs are omitted.

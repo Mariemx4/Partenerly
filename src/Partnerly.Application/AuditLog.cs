@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Partnerly.Domain;
 
 namespace Partnerly.Application;
@@ -81,6 +82,10 @@ public static class AuditActions
     public const string CaseAssigned = "case.assigned";
     public const string CaseNoteAdded = "case.note_added";
     public const string CaseDecided = "case.decided";
+
+    /// <summary>Actions also written to the log at Warning, so log-based alerts see them (nothing watches the table).</summary>
+    public static readonly IReadOnlySet<string> Alerting = new HashSet<string>
+        { WorkspaceSwitchDenied, ScopeSwitchDenied, ReauthenticationFailed, FileQuarantined };
 }
 
 /// <summary>
@@ -95,28 +100,42 @@ internal interface IAuditLog
     Task RecordNowAsync(Guid? userId, Guid? workspaceId, string? ip, string action, string entityType, object? entityId, string? details = null);
 }
 
-internal sealed class AuditLog(IPartnerlyData data, TimeProvider clock) : IAuditLog
+internal sealed class AuditLog(IPartnerlyData data, TimeProvider clock, ILogger<AuditLog> logger) : IAuditLog
 {
     /// <summary>Records the acting and represented workspace, the membership and, when delegated, the exact mandate version (rule 7).</summary>
-    public void Record(ActorContext actor, string action, string entityType, object? entityId, string? details = null) =>
+    public void Record(ActorContext actor, string action, string entityType, object? entityId, string? details = null)
+    {
+        Alert(action, actor.UserId, actor.WorkspaceId, entityType, entityId);
         data.AuditEntries.Add(new AuditEntry
         {
             OccurredUtc = clock.GetUtcNow().UtcDateTime, UserId = actor.UserId, WorkspaceId = actor.WorkspaceId, ActingWorkspaceId = actor.HomeWorkspaceId,
             MembershipId = actor.MembershipId, MandateVersionId = actor.Delegation?.MandateVersionId, IpAddress = Truncate(actor.IpAddress, 64),
             Action = action, EntityType = entityType, EntityId = Truncate(entityId?.ToString(), 64), Details = Truncate(details, 500)
         });
+    }
 
-    public void Record(Guid? userId, Guid? workspaceId, string? ip, string action, string entityType, object? entityId, string? details = null) =>
+    public void Record(Guid? userId, Guid? workspaceId, string? ip, string action, string entityType, object? entityId, string? details = null)
+    {
+        Alert(action, userId, workspaceId, entityType, entityId);
         data.AuditEntries.Add(new AuditEntry
         {
             OccurredUtc = clock.GetUtcNow().UtcDateTime, UserId = userId, WorkspaceId = workspaceId, IpAddress = Truncate(ip, 64),
             Action = action, EntityType = entityType, EntityId = Truncate(entityId?.ToString(), 64), Details = Truncate(details, 500)
         });
+    }
 
     public async Task RecordNowAsync(Guid? userId, Guid? workspaceId, string? ip, string action, string entityType, object? entityId, string? details = null)
     {
         Record(userId, workspaceId, ip, action, entityType, entityId, details);
         await data.SaveChangesAsync();
+    }
+
+    // Ids only: details and IPs stay in the audit table.
+    private void Alert(string action, Guid? userId, Guid? workspaceId, string entityType, object? entityId)
+    {
+        if (AuditActions.Alerting.Contains(action))
+            logger.LogWarning("Security event {AuditAction} by user {UserId} in workspace {WorkspaceId} on {EntityType} {EntityId}",
+                action, userId, workspaceId, entityType, entityId);
     }
 
     private static string? Truncate(string? value, int max) => value is { Length: > 0 } && value.Length > max ? value[..max] : value;
