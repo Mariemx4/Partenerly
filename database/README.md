@@ -11,9 +11,13 @@ The running application uses **PostgreSQL 16**, Npgsql, EF Core and ASP.NET Core
 | [SampleCatalog.cs](../src/Partnerly.Infrastructure/SampleCatalog.cs) | Idempotent Development seed loader, with Identity account creation and agency fixtures |
 | [Migrations](../src/Partnerly.Infrastructure/Migrations) | Ordered schema changes, constraints, append-only triggers and EF model snapshot |
 
-Compose runs a one-off `migrate` service as the database owner, then runs web as the restricted `partnerly_app` role with startup migrations disabled. Host Development profiles migrate before loading fixtures. Seeding requires Development and `Seed:Enabled=true`, and uses a transaction-scoped advisory lock. Existing accounts and workspace data are preserved; business fixtures load once. Demo credentials are listed in the [root README](../README.md#demo-and-staff-access).
+Compose runs a one-off `migrate` service as the database owner, then runs web as the restricted `partnerly_app` role with startup migrations disabled. Host Development profiles migrate before loading fixtures. Seeding requires Development and `Seed:Enabled=true`, and uses a transaction-scoped advisory lock. Existing accounts and workspace data are preserved; business fixtures load once. Demo credentials are listed in the [root README](../README.md#development-demonstration-accounts) and the [demo guide](../docs/DEMO-GUIDE.md).
 
 For a local installation without fixtures, set `PARTNERLY_SEED_ENABLED=false` in an untracked `.env` before starting Compose. Existing records remain. The Development demo buttons will not create missing demo accounts.
+
+## Entity-relationship diagram
+
+The implementation-aligned ERD, keys, constraints and the C# → EF Core → PostgreSQL mapping are explained in [ERD.md](ERD.md).
 
 ## Implemented schema through V4b
 

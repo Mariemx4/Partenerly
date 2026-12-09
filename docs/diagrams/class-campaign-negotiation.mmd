@@ -1,0 +1,105 @@
+%% Module: campaigns and negotiation (src/Partnerly.Domain/Campaign.cs, Proposal.cs, PartnershipRecords.cs, WorkspaceMessage.cs).
+classDiagram
+    direction LR
+
+    class Campaign {
+        +Guid Id
+        +Guid OwnerId
+        +string Title
+        +string Brief
+        +decimal Budget
+        +string Currency = "TND"
+        +DateOnly Deadline
+        +bool IsOpen
+        +bool IsDraft
+        +int Revision
+        +Edit(title, brief, budget, deadline)
+        +Publish(today)
+        +Close()
+        +AcceptsOffers(today) bool
+        +StatusOn(today) CampaignStatus
+    }
+    class Proposal {
+        +Guid Id
+        +Guid CampaignId
+        +Guid CreatorId
+        +DealStage Stage
+        +int VersionNo
+        +decimal Fee
+        +DateTime? ExpiresUtc
+        +int Revision
+        +OfferFromOwner(...)$ Proposal
+        +ApplicationFromCreator(...)$ Proposal
+        +Counter(actor, userId, terms, expectedVersion, now) OfferVersion
+        +Accept(actor, expectedVersion, now)
+        +Decline(actor, now)
+        +Withdraw(actor, now)
+        +ReleaseByClient(actor, expectedVersion)
+        +MayDecide(actor) bool
+        +IsExpired(now) bool
+    }
+    class DealStage {
+        <<enumeration>>
+        Proposed
+        ClientApproval
+        Accepted
+        Declined
+        Withdrawn
+    }
+    class OfferTerms {
+        <<record>>
+        +decimal Fee
+        +DateOnly StartsOn
+        +DateOnly EndsOn
+        +string UsageRights
+        +int UsageDays
+        +decimal DepositPct
+        +int RevisionLimit
+        +string? Message
+        +DateOnly? ExpiresOn
+        +IReadOnlyList~DeliverableSpec~ Deliverables
+    }
+    class OfferVersion {
+        <<immutable>>
+        +long Id
+        +int VersionNo
+        +Guid AuthorId
+        +decimal Fee
+        +decimal DepositPct
+        +DateOnly StartsOn
+        +DateOnly EndsOn
+        +int RevisionLimit
+        +Guid? PreparedByAgencyId
+        +bool NeedsClientApproval
+    }
+    class OfferDeliverable {
+        <<immutable>>
+        +int Position
+        +string Type
+        +string Platform
+        +int Quantity
+        +DateOnly DueOn
+    }
+    class OfferApproval {
+        <<immutable>>
+        +long VersionId
+        +bool Approved
+        +DateTime DecidedUtc
+    }
+    class WorkspaceMessage {
+        +long Id
+        +Guid SenderId
+        +string Body
+        +DateTime SentUtc
+    }
+    class Workspace
+
+    Workspace "1" --> "0..*" Campaign : OwnerId
+    Campaign "1" --> "0..*" Proposal : one per creator
+    Workspace "1" --> "0..*" Proposal : CreatorId
+    Proposal ..> DealStage
+    Proposal ..> OfferTerms : builds versions from
+    Proposal "1" *-- "1..*" OfferVersion : numbered 1, 2, 3…
+    OfferVersion "1" *-- "0..*" OfferDeliverable
+    OfferVersion "1" --> "0..1" OfferApproval : agency-prepared only
+    Proposal "1" --> "0..*" WorkspaceMessage

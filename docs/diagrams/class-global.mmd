@@ -1,0 +1,134 @@
+%% Global business class diagram — implementation-aligned (src/Partnerly.Domain).
+%% Brand, creator and agency are NOT C# subclasses: Workspace has a Type enum (Creator | Brand | Agency).
+%% Multiplicities follow the EF Core foreign keys and unique indexes in PartnerlyDbContextModelSnapshot.cs.
+classDiagram
+    direction LR
+
+    class Workspace {
+        +Guid Id
+        +WorkspaceType Type
+        +string Name
+        +string City
+        +WorkspaceStatus Status
+        +VerificationStatus Verification
+        +bool Listed
+        +IsPublic() bool
+    }
+    class Membership {
+        +Guid Id
+        +Guid UserId
+        +MembershipStatus Status
+        +Revoke(nowUtc)
+    }
+    class WorkspaceRole {
+        +Guid Id
+        +WorkspaceType WorkspaceType
+        +string Code
+        +IsOwner() bool
+    }
+    class Campaign {
+        +Guid Id
+        +string Title
+        +decimal Budget
+        +DateOnly Deadline
+        +bool IsDraft
+        +bool IsOpen
+        +Publish(today)
+        +Close()
+        +AcceptsOffers(today) bool
+    }
+    class Proposal {
+        +Guid Id
+        +DealStage Stage
+        +int VersionNo
+        +decimal Fee
+        +Counter(actor, terms, expectedVersion)
+        +Accept(actor, expectedVersion, now)
+        +Decline(actor, now)
+        +Withdraw(actor, now)
+    }
+    class OfferVersion {
+        +long Id
+        +int VersionNo
+        +decimal Fee
+        +decimal DepositPct
+        +DateOnly StartsOn
+        +DateOnly EndsOn
+        +int RevisionLimit
+    }
+    class OfferDeliverable {
+        +string Type
+        +string Platform
+        +int Quantity
+        +DateOnly DueOn
+    }
+    class Collaboration {
+        +Guid Id
+        +CollaborationStatus Status
+        +Complete(now)
+        +Cancel(now)
+    }
+    class Agreement {
+        +Guid Id
+        +int RevisionNo
+        +DateTime AcceptedUtc
+    }
+    class Deliverable {
+        +Guid Id
+        +DeliverableStatus Status
+        +DateOnly DueOn
+        +IsLate(today) bool
+    }
+    class Submission {
+        +int VersionNo
+        +string Link
+    }
+    class ContentReview {
+        +ReviewDecision Decision
+        +string Feedback
+    }
+    class PaymentObligation {
+        +ObligationKind Kind
+        +decimal Amount
+        +ObligationStatus Status
+    }
+    class PaymentReport {
+        +PaymentMethod Method
+        +string Reference
+        +DateOnly TransferredOn
+    }
+    class WorkspaceMessage {
+        +long Id
+        +string Body
+        +DateTime SentUtc
+    }
+    class Mandate {
+        +Guid Id
+        +MandateStatus Status
+        +IsUsable(active, now) bool
+    }
+    class MandateVersion {
+        +int VersionNo
+        +bool RequiresApproval
+        +decimal? CommissionPct
+    }
+
+    Workspace "1" --> "0..*" Membership : has members
+    Membership "0..*" --> "1" WorkspaceRole : role
+    Workspace "1" --> "0..*" Campaign : owns
+    Campaign "1" --> "0..*" Proposal : receives
+    Workspace "1" --> "0..*" Proposal : creator side
+    Proposal "1" *-- "1..*" OfferVersion : versions (immutable)
+    OfferVersion "1" *-- "0..*" OfferDeliverable : specs
+    Proposal "1" --> "0..1" Collaboration : accepted → same Id
+    Proposal "1" --> "0..*" WorkspaceMessage : conversation
+    Collaboration "1" *-- "1" Agreement : exact version
+    Agreement "0..1" --> "1" OfferVersion : accepted
+    Collaboration "1" *-- "0..*" Deliverable
+    Deliverable "1" *-- "0..*" Submission
+    Submission "1" --> "0..1" ContentReview
+    Collaboration "1" *-- "0..2" PaymentObligation : deposit / balance
+    PaymentObligation "1" --> "0..*" PaymentReport
+    Workspace "1" --> "0..*" Mandate : as agency
+    Workspace "1" --> "0..*" Mandate : as client (at most 1 active)
+    Mandate "1" *-- "1..*" MandateVersion

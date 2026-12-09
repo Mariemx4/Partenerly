@@ -1,0 +1,135 @@
+%% Module: collaboration, delivery and payments
+%% (src/Partnerly.Domain/Collaboration.cs, Content.cs, Payments.cs, Completion.cs).
+%% Static *Rules classes hold the workflow checks; the services persist what they return.
+classDiagram
+    direction TB
+
+    class Collaboration {
+        +Guid Id  «= Proposal.Id»
+        +Guid OwnerId
+        +Guid CreatorId
+        +CollaborationStatus Status
+        +int Revision
+        +Complete(now)
+        +Cancel(now)
+        +IsParty(workspace) bool
+    }
+    class Agreement {
+        <<immutable>>
+        +Guid Id
+        +long OfferVersionId
+        +int RevisionNo
+        +DateTime AcceptedUtc
+    }
+    class AgreementFactory {
+        <<static>>
+        +Split(total, depositPct)$ (deposit, balance)
+        +Accept(proposal, version, by, userId, now)$ Created
+    }
+    class Deliverable {
+        +Guid Id
+        +string Type
+        +string Platform
+        +int Quantity
+        +DateOnly DueOn
+        +DeliverableStatus Status
+        +int Revision
+        +IsLate(today) bool
+    }
+    class Submission {
+        <<immutable>>
+        +int VersionNo
+        +string? Link
+        +string? Note
+    }
+    class ContentReview {
+        <<immutable>>
+        +ReviewDecision Decision
+        +string Feedback
+    }
+    class Publication {
+        <<immutable>>
+        +string Url
+        +DateOnly PublishedOn
+    }
+    class PerformanceReport {
+        <<immutable>>
+        +int VersionNo
+        +long? Views
+        +long? Reach
+        +long? Likes
+    }
+    class ContentRules {
+        <<static>>
+        +Submit(...)$ Submission
+        +Review(...)$ ContentReview
+        +Publish(...)$ Publication
+        +Report(...)$ PerformanceReport
+    }
+    class PaymentObligation {
+        +ObligationKind Kind
+        +Guid PayerId
+        +Guid PayeeId
+        +decimal Amount
+        +DateOnly DueOn
+        +ObligationStatus Status
+        +int Revision
+    }
+    class PaymentReport {
+        <<immutable>>
+        +PaymentMethod Method
+        +string Reference
+        +DateOnly TransferredOn
+        +Guid? ProofFileId
+    }
+    class PaymentReportDecision {
+        <<immutable>>
+        +PaymentDecision Decision
+        +string? Reason
+    }
+    class PaymentDispute {
+        <<immutable>>
+        +string Reason
+    }
+    class PaymentRules {
+        <<static>>
+        +Report(...)$ PaymentReport
+        +Decide(...)$ PaymentReportDecision
+        +OpenDispute(...)$ PaymentDispute
+        +Resolve(...)$ PaymentDisputeResolution
+    }
+    class CompletionDecision {
+        <<immutable>>
+        +Guid PartyWorkspaceId
+        +DateTime ConfirmedUtc
+    }
+    class CancellationRequest {
+        <<immutable>>
+        +string Reason
+    }
+    class PartnershipReview {
+        +int Stars
+        +string Comment
+    }
+
+    AgreementFactory ..> Collaboration : creates
+    AgreementFactory ..> Agreement : creates
+    AgreementFactory ..> Deliverable : copies specs
+    AgreementFactory ..> PaymentObligation : deposit + balance
+    Collaboration "1" *-- "1" Agreement
+    Collaboration "1" *-- "0..*" Deliverable
+    Deliverable "1" *-- "0..*" Submission : 1 + RevisionLimit max
+    Submission "1" --> "0..1" ContentReview
+    Deliverable "1" --> "0..*" Publication
+    Deliverable "1" --> "0..*" PerformanceReport
+    ContentRules ..> Submission
+    ContentRules ..> ContentReview
+    Collaboration "1" *-- "0..2" PaymentObligation
+    PaymentObligation "1" --> "0..*" PaymentReport
+    PaymentReport "1" --> "0..1" PaymentReportDecision
+    PaymentObligation "1" --> "0..*" PaymentDispute
+    PaymentRules ..> PaymentReport
+    PaymentRules ..> PaymentReportDecision
+    Collaboration "1" --> "0..2" CompletionDecision : one per party
+    Collaboration "1" --> "0..*" CancellationRequest
+    Collaboration "1" --> "0..2" PartnershipReview : one per side

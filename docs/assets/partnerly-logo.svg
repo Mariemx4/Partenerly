@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" width="220" height="48" role="img" aria-label="partnerly.">
+  <!-- Mark copied from src/Partnerly.Web/Views/Shared/_Logo.cshtml -->
+  <g transform="translate(4 6) scale(1.5)" fill="none" stroke="#24382c" stroke-width="1.7">
+    <rect x="2" y="7" width="13" height="8" rx="4" transform="rotate(-35 8.5 11)" />
+    <rect x="10" y="7" width="13" height="8" rx="4" transform="rotate(-35 16.5 11)" />
+  </g>
+  <text x="48" y="33" font-family="Georgia, 'Times New Roman', serif" font-size="28" font-weight="700" fill="#24382c" letter-spacing="-0.5">partnerly.</text>
+</svg>

@@ -8,10 +8,11 @@ This directory contains the **V3.1 planned domain/database model**, including co
 
 1. [Implemented architecture](../architecture.md): the .NET 10 MVC monolith, layers, workspaces, ActorContext, services and implemented V0–V4b workflows.
 2. [Security](../security.md): current controls, production configuration and open pre-launch requirements.
-3. [Conceptual UML](01-uml/README.md): eight domain diagrams and editable Mermaid sources, including planned entities.
-4. [Planned relational model](02-database/README.md): ten ERD modules, draft constraints and the data dictionary.
-5. [Workflow rules](03-workflows): identity, agencies, negotiation, delivery, communication, finance, moderation and subscription intent.
-6. [Design validation notes](04-validation): historical draft checks, coverage and open decisions; these are not a current production certification.
+3. [Implementation-aligned UML and ERD](../diagrams/README.md): diagrams of the actual classes and tables.
+4. [Conceptual UML](01-uml/README.md): eight domain diagrams and editable Mermaid sources, including planned entities.
+5. [Planned relational model](02-database/README.md): ten ERD modules, draft constraints and the data dictionary.
+6. [Workflow rules](03-workflows): identity, agencies, negotiation, delivery, communication, finance, moderation and subscription intent.
+7. [Design validation notes](04-validation): historical draft checks, coverage and open decisions; these are not a current production certification.
 
 ## Implemented versus planned
 
