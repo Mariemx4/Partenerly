@@ -165,10 +165,14 @@ API requests get 401/403 status codes instead of login redirects and are rate li
 
 ## Request lifecycle of "accept proposal"
 
-POST `/Partnerships/Change/{id}` → antiforgery filter → `ActorContextMiddleware` → `[RequirePermission("proposal.read")]` →
-`PartnershipService.ChangeStageAsync(actor, id, Accepted, url, revision)`. The service loads the proposal only if the actor's
-workspace is one of its two parties (otherwise 404) and requires `proposal.accept`. It compares the revision, and
-`Proposal.Transition` checks which party may decide. The notification, the audit entry and the change commit in one `SaveChanges`.
+POST `/Partnerships/Accept/{id}` (form fields `version`, `revision`) → antiforgery filter → `ActorContextMiddleware` →
+`[RequirePermission("proposal.accept")]` → `PartnershipService.AcceptAsync(actor, id, version, revision)`. The service loads the
+proposal only if the actor's workspace is one of its two parties (otherwise 404), requires `proposal.accept` again, compares the
+revision (409 if stale) and checks both parties' plans under workspace locks. `Proposal.Accept` refuses the author of the latest
+version and any version number other than the latest; `AgreementFactory.Accept` builds the collaboration, agreement, deliverables
+and payment obligations. These, the notification and the audit entries commit in one `SaveChanges`. Decline and withdraw use
+`POST /Partnerships/Change/{id}` and `PartnershipService.ChangeStageAsync`. A step-by-step version of this trace is in the
+[technical guide](TECHNICAL-GUIDE.md#11-one-complete-request-end-to-end-accepting-an-offer).
 
 ## Security rules applied everywhere
 

@@ -1,0 +1,54 @@
+%% Global use case diagram (implemented features only), drawn as a Mermaid flowchart:
+%% Mermaid has no native UML use case notation; actors are on the sides, use cases are rounded nodes.
+flowchart LR
+    brand(["👤 Brand member"])
+    creator(["👤 Creator"])
+    agency(["👤 Agency member"])
+    staff(["👤 Platform admin / moderator"])
+    visitor(["👤 Visitor"])
+
+    subgraph system["Partnerly"]
+        direction TB
+        uc1(["Register, confirm email, sign in"])
+        uc2(["Manage workspace profile and team"])
+        uc3(["Discover partners in the directory"])
+        uc4(["Create, publish and close a campaign"])
+        uc5(["Apply to a campaign / send a proposal"])
+        uc6(["Counter, accept or decline an offer version"])
+        uc7(["Exchange messages and schedule meetings"])
+        uc8(["Submit deliverables"])
+        uc9(["Review content: approve or request changes"])
+        uc10(["Report an off-platform payment"])
+        uc11(["Confirm or reject a payment report"])
+        uc12(["Confirm completion and leave a review"])
+        uc13(["Propose a mandate and act for a client"])
+        uc14(["Authorize or revoke an agency mandate"])
+        uc15(["Report a problem / open a dispute"])
+        uc16(["Moderate cases, verify, suspend, read audit log"])
+    end
+
+    visitor --- uc1
+    visitor --- uc3
+    brand --- uc2
+    brand --- uc3
+    brand --- uc4
+    brand --- uc6
+    brand --- uc7
+    brand --- uc9
+    brand --- uc10
+    brand --- uc12
+    brand --- uc14
+    brand --- uc15
+    creator --- uc2
+    creator --- uc5
+    creator --- uc6
+    creator --- uc7
+    creator --- uc8
+    creator --- uc11
+    creator --- uc12
+    creator --- uc14
+    creator --- uc15
+    agency --- uc13
+    agency --- uc4
+    agency --- uc6
+    staff --- uc16

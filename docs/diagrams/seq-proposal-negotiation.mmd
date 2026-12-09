@@ -1,0 +1,40 @@
+%% Sequence: a creator applies, the brand counters, the creator accepts.
+%% Source: CampaignsController.Apply, PartnershipsController.Counter / Accept,
+%% PartnershipService.ApplyAsync / CounterAsync / AcceptAsync, Proposal, AgreementFactory.
+sequenceDiagram
+    autonumber
+    actor Cr as Creator (Lina Studio)
+    actor Br as Brand (Atelier Sable)
+    participant W as Controllers
+    participant S as PartnershipService
+    participant Dm as Domain<br/>(Proposal, AgreementFactory)
+    participant DB as PostgreSQL (EF Core)
+
+    Cr->>W: POST /Campaigns/Apply/{campaignId} (OfferTerms)
+    W->>S: ApplyAsync(actor, campaignId, terms)
+    S->>S: permission application.send, campaign visible and open (else 404)
+    S->>Dm: Proposal.ApplicationFromCreator(...)
+    Dm-->>S: Proposal (Stage = Proposed) + OfferVersion v1
+    S->>DB: INSERT Proposals, OfferVersions, OfferDeliverables, Notifications, AuditEntries
+    W-->>Cr: 302 → /Partnerships/Details/{id}
+
+    Br->>W: POST /Partnerships/Counter/{id} (version = 1, revision, OfferTerms)
+    W->>S: CounterAsync(actor, id, 1, revision, terms)
+    S->>S: party check (else 404), permission proposal.send, revision check (else 409)
+    S->>Dm: proposal.Counter(actor, terms, expectedVersion = 1)
+    Dm-->>S: OfferVersion v2 (immutable), Stage stays Proposed
+    S->>DB: INSERT OfferVersions v2 + specs, Notifications, AuditEntries,<br/>UPDATE Proposals (Revision++)
+    W-->>Br: 302 → /Partnerships/Details/{id}
+
+    Cr->>W: POST /Partnerships/Accept/{id} (version = 2, revision)
+    W->>S: AcceptAsync(actor, id, 2, revision)
+    S->>S: 404 if not a party · 403 without proposal.accept · 409 if revision is stale
+    S->>DB: BEGIN, lock both workspaces, plan check (ActiveCollaborations)
+    S->>Dm: proposal.Accept(actor, expectedVersion = 2, now)
+    Note over Dm: The author of v2 (the brand) could not accept it,<br/>a stale version number throws StaleVersionException → 409
+    S->>Dm: AgreementFactory.Accept(proposal, v2, ...)
+    Dm-->>S: Collaboration (Id = proposal Id), Agreement → v2,<br/>Deliverables copied from specs, deposit + balance obligations
+    S->>DB: one SaveChanges: Proposals, Collaborations, Agreements,<br/>Deliverables, PaymentObligations, Notifications, AuditEntries
+    S->>DB: COMMIT
+    S-->>W: Result.Ok("Agreement accepted …")
+    W-->>Cr: 302 → /Collaborations/Details/{id}

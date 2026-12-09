@@ -1,0 +1,38 @@
+%% Sequence: a brand member creates and publishes a campaign.
+%% Source: CampaignsController.Create (POST), CampaignService.CreateAsync, Entitlements.CheckAsync.
+sequenceDiagram
+    autonumber
+    actor B as Brand member
+    participant MW as Pipeline<br/>(antiforgery, auth,<br/>ActorContextMiddleware)
+    participant C as CampaignsController
+    participant S as CampaignService
+    participant P as Entitlements (plans)
+    participant D as IPartnerlyData<br/>(PartnerlyDbContext)
+    participant DB as PostgreSQL
+
+    B->>MW: POST /Campaigns/Create<br/>(Title, Brief, Budget, Deadline, Publish, token)
+    MW->>MW: validate antiforgery token, auth cookie
+    MW->>D: ActorResolver re-reads membership, role, permissions
+    D->>DB: SELECT Memberships / RolePermissions …
+    MW->>C: [RequirePermission("campaign.create")] passes
+    C->>C: ModelState.IsValid? (data annotations)
+    alt form invalid
+        C-->>B: 200 View(form) with errors
+    end
+    C->>S: CreateAsync(Actor, CreateCampaignRequest)
+    S->>S: PrepareAsync: own workspace or client under mandate?
+    S->>S: Validate(title, brief, budget, deadline)
+    S->>D: BeginTransactionAsync()
+    opt Publish = true
+        S->>D: LockWorkspaceAsync(ownerId)
+        S->>P: CheckAsync(ownerId, ActiveCampaigns)
+        P-->>S: null (plan allows it)
+    end
+    S->>D: Campaigns.Add(new Campaign { IsDraft = !Publish })
+    S->>D: SaveChangesAsync()
+    D->>DB: INSERT INTO "Campaigns" …
+    S->>D: CommitAsync()
+    S-->>C: Result<Guid>.Ok(id, "Your campaign is published.")
+    C-->>B: 302 redirect → /Campaigns/Details/{id} (+ flash message)
+    B->>C: GET /Campaigns/Details/{id}
+    C-->>B: 200 HTML (Razor view Campaigns/Details.cshtml)

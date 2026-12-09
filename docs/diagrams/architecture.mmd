@@ -1,0 +1,26 @@
+%%{init: {"flowchart": {"wrappingWidth": 700}}}%%
+%% Software architecture of the running application (implementation-aligned).
+%% Arrows point from a layer to what it calls / depends on.
+flowchart TB
+    browser["<b>Browser</b><br/>server-rendered HTML pages (no SPA)"]
+
+    web["<b>Partnerly.Web</b> — ASP.NET Core MVC, .NET 10<br/>Program.cs pipeline · ActorContextMiddleware · [RequirePermission]<br/>25 MVC controllers + 1 API controller · Razor views · wwwroot"]
+
+    app["<b>Partnerly.Application</b> — use cases<br/>CampaignService, PartnershipService, ContentService, PaymentService, AgencyService, …<br/>ActorContext / ActorResolver · Result&lt;T&gt; · DTO records · IPartnerlyData (internal)"]
+
+    domain["<b>Partnerly.Domain</b> — entities and rules, no dependencies<br/>Workspace, Membership, Campaign, Proposal, OfferVersion, Collaboration, Deliverable, PaymentObligation, Mandate<br/>AgreementFactory, ContentRules, PaymentRules, CompletionRules, MandateRules, Permissions, RoleCatalog"]
+
+    infra["<b>Partnerly.Infrastructure</b><br/>PartnerlyDbContext (EF Core + ASP.NET Core Identity) implements IPartnerlyData<br/>25 migrations + model snapshot = schema authority · SampleCatalog (Development seed)<br/>LocalFileStore · ClamAvScanner"]
+
+    db[("PostgreSQL 16<br/>(Npgsql provider)")]
+    ext["Private file storage · ClamAV · SMTP (Mailpit locally)"]
+
+    browser -- "HTTP GET / POST + antiforgery token" --> web
+    web -- "HTML" --> browser
+    web -- "one service call per action: service.XAsync(Actor, request)" --> app
+    app --> domain
+    infra -- "implements IPartnerlyData,<br/>maps the entities" --> app
+    infra --> domain
+    web -. "composition root: DI, Identity stores,<br/>startup migration and seed" .-> infra
+    infra -- "SQL" --> db
+    infra --> ext

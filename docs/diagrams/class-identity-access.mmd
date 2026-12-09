@@ -1,0 +1,86 @@
+%% Module: identity, workspaces and permissions (src/Partnerly.Domain/Workspace.cs, Access.cs; Application/ActorContext.cs).
+%% IdentityUser<Guid> is ASP.NET Core Identity's user class (table AspNetUsers); Partnerly does not subclass it.
+classDiagram
+    direction LR
+
+    class IdentityUser~Guid~ {
+        <<ASP.NET Core Identity>>
+        +Guid Id
+        +string Email
+        +bool EmailConfirmed
+        +bool TwoFactorEnabled
+    }
+    class Workspace {
+        +Guid Id
+        +WorkspaceType Type
+        +string Name
+        +string City
+        +string Specialty
+        +string Bio
+        +bool Listed
+        +bool HiddenByModerator
+        +WorkspaceStatus Status
+        +VerificationStatus Verification
+        +IsPublic() bool
+    }
+    class WorkspaceType {
+        <<enumeration>>
+        Creator
+        Brand
+        Agency
+    }
+    class Membership {
+        +Guid Id
+        +MembershipStatus Status
+        +DateTime JoinedUtc
+        +DateTime? RevokedUtc
+        +Revoke(nowUtc)
+    }
+    class WorkspaceRole {
+        +Guid Id
+        +WorkspaceType WorkspaceType
+        +string Code
+        +string Name
+        +IsOwner() bool
+    }
+    class Permission {
+        +string Code
+        +string Description
+    }
+    class RolePermission {
+        +Guid RoleId
+        +string PermissionCode
+    }
+    class Invitation {
+        +string Email
+        +string TokenHash
+        +InvitationStatus Status
+        +DateTime ExpiresUtc
+        +Accept(userId, email, nowUtc)
+    }
+    class PlatformAdmin {
+        +Guid UserId
+        +PlatformRole Role
+        +bool Active
+    }
+    class ActorContext {
+        <<record, Application layer>>
+        +Guid UserId
+        +Guid? WorkspaceId
+        +WorkspaceType? WorkspaceType
+        +string? RoleCode
+        +IReadOnlySet~string~ Permissions
+        +PlatformRole? PlatformRole
+        +Has(permission) bool
+    }
+
+    Workspace ..> WorkspaceType
+    IdentityUser~Guid~ "1" --> "0..*" Membership
+    Workspace "1" --> "0..*" Membership
+    Membership "0..*" --> "1" WorkspaceRole
+    WorkspaceRole "1" --> "0..*" RolePermission
+    RolePermission "0..*" --> "1" Permission
+    Workspace "1" --> "0..*" Invitation
+    Invitation "0..*" --> "1" WorkspaceRole
+    IdentityUser~Guid~ "1" --> "0..1" PlatformAdmin
+    ActorContext ..> Membership : rebuilt on every request\nby ActorResolver

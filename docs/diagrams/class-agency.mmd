@@ -1,0 +1,72 @@
+%% Module: agencies acting for clients (src/Partnerly.Domain/Mandates.cs, AgencyFees.cs).
+%% An agency never owns client data: it acts AS the client through a mandate, with
+%% effective permissions = member role ∩ mandate permissions (MandateRules.Effective).
+classDiagram
+    direction LR
+
+    class Workspace {
+        +Guid Id
+        +WorkspaceType Type
+    }
+    class Mandate {
+        +Guid Id
+        +Guid AgencyId
+        +Guid ClientId
+        +WorkspaceType ClientType
+        +MandateStatus Status
+        +Guid? ActiveVersionId
+        +int Revision
+        +IsUsable(active, nowUtc) bool
+    }
+    class MandateVersion {
+        <<immutable>>
+        +Guid Id
+        +int VersionNo
+        +bool RequiresApproval
+        +decimal? CommissionPct
+        +decimal? ServiceFee
+        +DateTime StartsUtc
+        +DateTime? EndsUtc
+    }
+    class MandatePermission {
+        +Guid VersionId
+        +string PermissionCode
+    }
+    class MandateDecision {
+        <<immutable>>
+        +Guid VersionId
+        +MandateAnswer Answer
+        +DateTime DecidedUtc
+    }
+    class ClientAssignment {
+        +Guid MembershipId
+        +Guid MandateId
+        +bool Active
+    }
+    class Membership
+    class AgencyFee {
+        +Guid Id
+        +string Title
+        +decimal Amount
+        +DateOnly DueOn
+        +string Status
+    }
+    class MandateRules {
+        <<static>>
+        +Invite(agency, client, userId, now)$ Mandate
+        +Version(...)$ MandateVersion
+        +Answer(...)$ MandateDecision
+        +Revoke(...)$
+        +Effective(role, mandate)$ IReadOnlySet~string~
+    }
+
+    Workspace "1" --> "0..*" Mandate : agency
+    Workspace "1" --> "0..*" Mandate : client (≤1 active)
+    Mandate "1" *-- "1..*" MandateVersion
+    MandateVersion "1" *-- "0..*" MandatePermission
+    MandateVersion "1" --> "0..1" MandateDecision : client's answer
+    Mandate "1" --> "0..*" ClientAssignment
+    ClientAssignment "0..*" --> "1" Membership : agency employee
+    Mandate "1" --> "0..*" AgencyFee
+    MandateRules ..> Mandate
+    MandateRules ..> MandateDecision

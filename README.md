@@ -1,29 +1,151 @@
-# Partnerly
+<p align="center">
+  <img src="docs/assets/partnerly-logo.svg" alt="partnerly." width="260" />
+</p>
 
-Partnerly is a partnership-management application for **brands, independent creators and agencies**. Discover partners, publish campaigns, negotiate versioned offers, manage delivery and track off-platform payments in one shared workspace.
+<p align="center"><b>A partnership-management web application for brands, independent creators and agencies.</b><br/>
+ASP.NET Core MVC · .NET 10 · Entity Framework Core · PostgreSQL 16</p>
 
-Built with **ASP.NET Core MVC / Razor on .NET 10**, **ASP.NET Core Identity**, **EF Core** and **PostgreSQL 16**. The application is a modular monolith with Domain, Application, Infrastructure and Web layers.
+<p align="center"><b><a href="docs/README.md">📚 Documentation index for evaluation</a></b> · <a href="docs/DEMO-GUIDE.md">Demo guide</a> · <a href="docs/diagrams/README.md">UML</a> · <a href="database/ERD.md">ERD</a></p>
 
-**Current milestone: V4b — accounts and launch hardening.** The code is suitable for local evaluation and repository publication. Public production launch still requires the open items in the [security checklist](docs/security.md#pre-launch-checklist-not-finished-in-v0). Production configuration is included; it does not close those launch requirements by itself.
+![Partnerly landing page](docs/screenshots/01-landing.png)
 
-## Features
+## Introduction
 
-| Area | Available in V4b |
+Partnerly is a server-rendered ASP.NET Core MVC application that follows a brand–creator partnership from the first contact to the final payment. A brand publishes a campaign, a creator applies with concrete terms, both sides negotiate through numbered offer versions, and the accepted version becomes a shared collaboration with deliverables, content review, payment tracking and an audit trail. Agencies can act on behalf of their clients within limits that the client grants.
+
+### Problem statement
+
+Influencer and content partnerships are often arranged through direct messages, email threads and spreadsheets. In that setting it is hard to know which terms were finally agreed, who approved a piece of content, whether a deposit was paid, or what an agency was allowed to decide for its client. Partnerly keeps these steps in one place, records every agreed version and every decision, and checks on the server who may do what.
+
+### Objectives
+
+- Let brands publish campaigns and let creators discover and answer them.
+- Make negotiation explicit: every offer and counteroffer is an immutable, numbered version, and only the latest version can be accepted, by the party that did not write it.
+- Turn an accepted offer into a collaboration with tracked deliverables, content review and payment obligations.
+- Support teams (roles and permissions per workspace) and agencies acting for clients under a mandate.
+- Apply security by default: per-request permission checks, antiforgery, audit log, append-only history and tests for allowed and denied cases.
+
+### Target users
+
+| User | Uses Partnerly to… |
 | --- | --- |
-| Accounts and teams | Confirmed email, password recovery, versioned terms, own-data export, account deletion, multiple workspaces, predefined roles, email-bound team invitations and per-request access checks |
-| Discovery | Public profiles, categories, social accounts, portfolio, optional rates, saved profiles and reviewed verification badges |
-| Partnerships | Campaigns, proposals and counteroffers, immutable agreement versions, messages, deliverables, private uploads, review and publication records, completion and cancellation |
-| Finance | Manual transfer reports, payee confirmation/rejection, proof files, payment and agency-fee disputes, staff escalation and reasoned resolutions; TND amounts with three decimal places |
-| Agencies | Versioned client mandates, client approval, scoped permissions, employee assignments, separate agency fees, finances and reports |
-| Governance | TOTP MFA and single-use recovery codes, password re-authentication, private reports/evidence, moderation queue, verification, independent user/workspace suspension and an audited staff log reader |
-| Notifications | In-app partnership, mandate, fee, assignment and governance events, filtered against each reader's current permissions; email delivery with retries and category preferences |
-| Plans | Plan versions, subscriptions and entitlement checks; Launch is unlimited and enforcement is disabled by default |
+| **Brands** | publish campaigns, find creators, negotiate, review content, record payments |
+| **Creators** | find opportunities, apply, negotiate, submit deliverables, confirm received payments |
+| **Agencies** | manage client workspaces under a mandate, prepare offers for client approval, track agency fees |
+| **Platform staff** | moderate reports and disputes, verify workspaces, suspend accounts, read the audit log |
 
-Partnerly does **not** move money or provide payment processing, paid checkout, e-signatures or live social analytics. Plan prices in the design documents are proposals. Email works locally through Mailpit. Private uploads are scanned by ClamAV and remain unavailable until clean; infected files are quarantined.
+## Screenshots
 
-## Quick start with Docker
+Real screenshots of the application running locally with fictional Development data. More views, including mobile, are in the [screenshot gallery](docs/screenshots/README.md).
 
-Install Git and Docker Desktop with Linux containers, or Docker Engine with the Compose plugin. The container build includes the .NET SDK; a host SDK is only needed for local development and tests.
+| Brand dashboard | Creator dashboard |
+| --- | --- |
+| ![Brand dashboard](docs/screenshots/03-brand-dashboard.png) | ![Creator dashboard](docs/screenshots/04-creator-dashboard.png) |
+| **Negotiation with version history** | **Deliverable tracking** |
+| ![Proposal negotiation](docs/screenshots/07-proposal-negotiation.png) | ![Deliverables](docs/screenshots/10-deliverable-tracking.png) |
+| **Agency workspace** | **Administration** |
+| ![Agency dashboard](docs/screenshots/12-agency-dashboard.png) | ![Moderation](docs/screenshots/14-admin-moderation.png) |
+
+## Implemented features
+
+| Area | What is implemented |
+| --- | --- |
+| Accounts and teams | Registration with email confirmation, password recovery, versioned terms, data export, account deletion, several workspaces per user, predefined roles, email-bound team invitations |
+| Discovery | Public profiles with categories, social accounts, portfolio and optional rates; directory search; saved profiles; reviewed verification badges |
+| Campaigns | Drafts, publication, editing with concurrency control, closing |
+| Negotiation | Applications and proposals, counteroffers as immutable versions, expiry, accept / decline / withdraw, messages |
+| Collaboration | Agreement bound to the exact accepted version, deliverables, submissions with limited revision rounds, approve / request changes, publication links, self-reported results, private files scanned by ClamAV, meetings and calendar |
+| Payments | Deposit and balance obligations, off-platform transfer reports, payee confirmation or rejection, disputes and staff resolution; amounts in TND with three decimals |
+| Agencies | Versioned client mandates with client approval, delegated permissions, employee assignments, agency fees, cross-client reports and CSV export |
+| Governance | TOTP two-factor sign-in for staff, moderation queue, verification, user and workspace suspension, append-only audit log browser |
+| Notifications | In-app notifications filtered by the reader's current permissions; email delivery through an outbox |
+
+Partnerly does **not** move money, process card payments, sign contracts electronically or read statistics from social networks. These are listed under [limitations](#limitations-and-future-improvements).
+
+## Main business lifecycle
+
+```mermaid
+flowchart LR
+    A[Brand publishes<br/>a campaign] --> B[Creator applies<br/>offer v1]
+    B --> C{Other party}
+    C -- counteroffer --> D[offer v2, v3 …<br/>immutable versions]
+    D --> C
+    C -- accepts latest version --> E[Collaboration<br/>+ agreement]
+    C -- declines / withdraws --> X[Closed]
+    E --> F[Deliverables:<br/>submit → review]
+    E --> G[Payments:<br/>report → confirm]
+    F --> H[Both parties confirm<br/>completion · reviews]
+    G --> H
+```
+
+One accept creates, in a single database transaction, the collaboration (it keeps the proposal's id), the agreement pointing at the exact accepted version, the deliverables copied from the version's specifications, and the deposit and balance obligations.
+
+## Technology stack
+
+| Technology | Why it is used |
+| --- | --- |
+| **ASP.NET Core MVC, Razor (.NET 10)** | Server-rendered pages; one application, no separate SPA, so less client-side attack surface and global antiforgery protection |
+| **ASP.NET Core Identity** | Password hashing, email confirmation, lockout and TOTP two-factor authentication without custom cryptography |
+| **Entity Framework Core + Npgsql** | C# entities mapped to PostgreSQL; migrations version the schema and are the schema authority |
+| **PostgreSQL 16** | Transactions, foreign keys, partial unique indexes, CHECK constraints and triggers protect the data even outside the application |
+| **xUnit** | Domain, service (real PostgreSQL) and HTTP tests |
+| **Docker Compose** | Reproducible local environment: database, Mailpit for email, ClamAV for uploads, the web app |
+
+## Architecture
+
+The solution is a **layered modular monolith**. MVC is the pattern of the web layer; business rules live below it.
+
+![Software architecture](docs/diagrams/rendered/architecture.png)
+
+- **Domain** — entities and pure rules (`Proposal.Accept`, `AgreementFactory`, `PaymentRules`); no dependency.
+- **Application** — one service per area; every method receives an `ActorContext` (who acts, for which workspace, with which permissions), re-checks permissions and returns a typed `Result<T>`.
+- **Infrastructure** — `PartnerlyDbContext` (EF Core + Identity), migrations, Development seed, file storage, virus scanner.
+- **Web** — controllers, Razor views, security middleware; each action calls one service method.
+
+A complete request trace (browser → routing → controller → service → domain → EF Core → PostgreSQL → browser) is in the [technical guide](docs/TECHNICAL-GUIDE.md#11-one-complete-request-end-to-end-accepting-an-offer).
+
+## Project structure
+
+```
+Partenerly/
+├── src/
+│   ├── Partnerly.Domain/          entities and business rules
+│   ├── Partnerly.Application/     use-case services, ActorContext, Result<T>
+│   ├── Partnerly.Infrastructure/  PartnerlyDbContext, Migrations/, seed loader, file storage
+│   └── Partnerly.Web/             Program.cs, Controllers/, Views/, Security/, wwwroot/
+├── tests/                         Domain, Application (PostgreSQL) and Web (HTTP) test projects
+├── database/                      seed data, generated schema.sql, ERD explanation
+├── docs/                          guides, diagrams, screenshots, security, planned model
+├── compose.yaml                   local stack (db, mail, clamav, migrate, web)
+└── compose.prod.yaml              production-shaped stack
+```
+
+## Documentation
+
+Start with the **[documentation index](docs/README.md)**, which groups every document by evaluation topic and gives a suggested reading order.
+
+| Document | Content |
+| --- | --- |
+| [docs/TECHNICAL-GUIDE.md](docs/TECHNICAL-GUIDE.md) | How the code works, layer by layer, with one request traced end to end |
+| [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md) | Launch, demo accounts, live demonstration sequence, verified SQL queries |
+| [docs/diagrams/README.md](docs/diagrams/README.md) | **Implementation-aligned UML**: use cases, class diagrams, architecture, sequence diagrams |
+| [database/ERD.md](database/ERD.md) | **ERD** generated from the EF Core model, keys, constraints, C# → PostgreSQL mapping |
+| [docs/screenshots/README.md](docs/screenshots/README.md) | Screenshot gallery |
+| [docs/architecture.md](docs/architecture.md) | Detailed implemented architecture, milestone by milestone |
+| [docs/security.md](docs/security.md) | Threat model, security controls, pre-launch checklist |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Local development, staff access, build and publish, production deployment, troubleshooting |
+| [database/README.md](database/README.md) | Migrations workflow and Development fixtures |
+| [docs/architecture/README.md](docs/architecture/README.md) | **Conceptual** (planning) UML and relational model — broader than the implementation |
+
+## Installation
+
+### Prerequisites
+
+- Git
+- Docker Desktop with Linux containers (or Docker Engine with the Compose plugin)
+- For development and tests only: .NET 10 SDK (see [global.json](global.json))
+
+### Quick start
 
 ```sh
 git clone https://github.com/Mariemx4/Partenerly.git
@@ -31,129 +153,73 @@ cd Partenerly
 docker compose up --build -d
 ```
 
-| Service | Local address |
+| Service | Address |
 | --- | --- |
-| Application | [http://localhost:5080](http://localhost:5080) |
-| Mailpit inbox | [http://localhost:8025](http://localhost:8025) |
-| PostgreSQL | `127.0.0.1:5434`, database/user `partnerly`, password `local-partnerly` |
-| Development SMTP | `127.0.0.1:1025` |
+| Application | <http://localhost:5080> |
+| Mailpit (local email inbox) | <http://localhost:8025> |
+| PostgreSQL | `127.0.0.1:5434`, database and user `partnerly`, password `local-partnerly` (local only) |
 
-The one-off `migrate` service applies migrations as the database owner and grants restricted access to `partnerly_app`. The web service runs as that runtime role and loads fictional Development fixtures. Use `docker compose ps` and `docker compose logs -f web` to check startup. After editing source, run `docker compose up --build -d` again.
+The first start migrates the database and loads fictional fixtures. Check progress with `docker compose ps` and `docker compose logs -f web`; stop with `docker compose down` (data stays in Docker volumes). To run the app with `dotnet run` on a separate, clean database, see [DEMO-GUIDE.md](docs/DEMO-GUIDE.md#1-launch); for other setups see [OPERATIONS.md](docs/OPERATIONS.md).
 
-Stop services with `docker compose down`. Database, uploaded files and data-protection keys persist in named volumes. Do not remove those volumes if you need to keep your data. The included credentials and demo accounts are for local Development only.
+## Development demonstration accounts
 
-## Local development
+Local Development only. Password for every account: **`PartnerlyLocal!26`**. The sign-in page also offers one-click **Brand**, **Creator**, **Agency** and **Admin** demo buttons.
 
-Install a stable **.NET 10 SDK** compatible with [global.json](global.json). Visual Studio 2026 with the ASP.NET and web development workload is optional; the CLI works without Visual Studio.
-
-```sh
-docker compose up -d db mail
-docker compose stop web
-dotnet restore Partnerly.sln
-dotnet run --project src/Partnerly.Web --launch-profile Partnerly
-```
-
-Host Development uses its local scanner configuration. For real ClamAV scanning, use Docker or set `Files:Scanner:Mode=clamav` and `Files:Scanner:Host=127.0.0.1` with the daemon running.
-
-The `Partnerly` profile opens port 5080 and uses the same database as the local Docker web app. In Visual Studio, select `Partnerly.Web` as the startup project and use that profile with F5.
-
-### Isolated V4a preview
-
-Use a separate database for UI review so the Docker app's business data stays independent. Create the preview database once:
-
-```sh
-docker compose up -d db mail
-docker compose exec -T db createdb -U partnerly partnerly_v4a_preview
-dotnet run --project src/Partnerly.Web --launch-profile V4aPreview
-```
-
-Open [http://127.0.0.1:5085](http://127.0.0.1:5085). This profile uses `partnerly_v4a_preview` and separate private file storage. If the database already exists, skip `createdb`. Only one preview process can listen on port 5085 at a time.
-
-## Demo and staff access
-
-Use separate browser profiles to try both parties of a partnership. All seeded accounts use the local password **`PartnerlyLocal!26`**.
-
-| Account | Email | Suggested workflow |
+| Account | Email | Role in the demo |
 | --- | --- | --- |
-| Maison Bloom | `maison@partnerly.example` | Campaigns, offers, content approvals and payer transfer reports |
-| Lina Studio | `lina@partnerly.example` | Creator submissions, payment confirmation and profile reports |
-| Atelier Sable | `kiln@partnerly.example` | Brand campaign and proposal workflows |
-| Ons Visuals | `ons@partnerly.example` | Creator applications and deliverables |
-| Grain Collective | `grain@partnerly.example` | Client mandates, assignments, client scope and agency fees |
-| Platform administrator | `admin@partnerly.example` | Moderation, account review, verification, suspension and audit log |
+| Maison Bloom (brand) | `maison@partnerly.example` | Campaign owner with a collaboration in progress |
+| Atelier Sable (brand) | `kiln@partnerly.example` | Campaign owner for the negotiation demo |
+| Lina Studio (creator) | `lina@partnerly.example` | Applies, negotiates, submits deliverables |
+| Ons Visuals (creator) | `ons@partnerly.example` | Creator represented by an agency |
+| Grain Collective (agency) | `grain@partnerly.example` | Agency with client mandates |
+| Platform administrator | `admin@partnerly.example` | Moderation, governance, audit log |
 
-The Development sign-in page has demo buttons. The **Admin demo button** bypasses MFA only while both Development and `Demo:Enabled` are active. Ordinary staff password sign-in does not grant staff access until MFA is enrolled and that sign-in completes its second factor.
+## Recommended demonstration
 
-For real staff access:
+1. Landing page, then sign in as **Brand** and show the dashboard.
+2. As **Lina Studio**, apply to *From wheel to table*; as **Atelier Sable**, send a counteroffer.
+3. As Lina Studio, accept version 2: the collaboration, deliverables and payment obligations appear.
+4. Submit a deliverable, review it as the brand, report and confirm the deposit.
+5. Show the **Agency** workspace and the **Admin** audit log; open the proposal as an unrelated account to show the 404.
 
-1. Register an individual account and confirm its email. Registration never grants platform powers.
-2. From the deployed application directory, an authorized operator can grant the existing moderator role:
+Step-by-step instructions, the database tables involved and SQL queries to show the data: [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md).
 
-   ```sh
-   dotnet Partnerly.Web.dll grant-moderator moderator@example.com
-   ```
-
-3. Open `/Security`, confirm the password, enrol a TOTP authenticator and store the recovery codes securely. Codes are shown once.
-4. Sign out, then sign in with the password and authenticator or a recovery code. Sensitive staff actions also require password confirmation within five minutes.
-
-New accounts confirm email through Mailpit locally. Workspace owners can invite brand/agency teammates, switch between memberships, and request verification under Settings → Workspace. Verification comes from staff review of private documents, never a plan or payment.
-
-## Build, test and publish artifacts
+## Build and tests
 
 ```sh
 docker compose up -d db mail clamav
-dotnet restore Partnerly.sln
-dotnet build Partnerly.sln -c Release --no-restore
+dotnet build Partnerly.sln -c Release
 dotnet test Partnerly.sln -c Release --no-build -m:1
-dotnet publish src/Partnerly.Web/Partnerly.Web.csproj -c Release -o artifacts/publish
 ```
 
-Tests use throwaway PostgreSQL databases and require a test role allowed to create/drop databases. The default is the local Compose server; set `PARTNERLY_TEST_POSTGRES` to a dedicated test server connection string to override it. Never point tests at production credentials or a production server. Mail tests require local Mailpit. Set `PARTNERLY_REQUIRE_CLAMAV=1` (PowerShell: `$env:PARTNERLY_REQUIRE_CLAMAV='1'`) to require real scanner integration tests, and wait for ClamAV to be ready.
+The database tests create and drop their own temporary PostgreSQL databases on the Compose server (`-m:1` runs the test projects one after another).
 
-- Domain tests cover workflow, role and invitation rules.
-- Application tests cover allowed/denied service access, privacy, concurrency, append-only history and EF migration upgrades/downgrades.
-- HTTP tests run the real application against disposable databases and cover authentication, MFA, CSRF, headers, permissions, payment/reporting flows and suspension.
+**Verified on 9 December 2026** (Windows 11, .NET SDK 10.0.401, PostgreSQL 16 and ClamAV 1.4.7 in Docker, `PARTNERLY_REQUIRE_CLAMAV=1`): build succeeded with **0 warnings and 0 errors**; **440 tests passed, 0 failed** (Domain 24, Application 257, Web 159).
 
-V4b verification (2026-12-01): **440 tests passed, zero build warnings**, with real ClamAV integration required. A separate INSTREAM test passed 49 MiB and rejected 110 MiB against ClamAV 1.4.7. Production startup rejects upload caps above `Files:Scanner:MaxStreamBytes` (100 MiB by default); raise that setting only together with the daemon limits. V4a browser checks covered 375, 600, 1050 and 1440 px, including the governance pages, settings and verification request screen, with no observed horizontal overflow or CSP errors. These are recorded milestone results, not an automated CI status badge.
-
-The publish command creates an application artifact; it does not configure hosting, TLS, secrets, SMTP or backups.
-
-## Production deployment status
-
-[compose.prod.yaml](compose.prod.yaml) provides the production-shaped stack: non-root web container, unexposed PostgreSQL, persistent files/keys, Docker secrets and a loopback-only web port for a TLS reverse proxy. Required secrets and configuration are documented in [Security → Production deployment](docs/security.md#production-deployment-composeprodyaml).
-
-Before exposing the application publicly, complete the open [pre-launch checklist](docs/security.md#pre-launch-checklist-not-finished-in-v0), particularly:
-
-- Choose the production SMTP provider, configure credentials/TLS and verify delivery.
-- Schedule consistent database and file backups, encrypted off-host copies and restore drills. Pause all writers during capture.
-- Finalize privacy, terms, data and audit retention policies.
-- Configure deployment monitoring and alerts.
-- Hosting decisions for encryption at rest, centralized alerts and distributed rate limits, plus an external penetration test.
-
-Production startup refuses Development demo/seed settings, the local database password, missing required secrets and unsafe host/origin settings. These checks complement the checklist. Do not publish Development ports, credentials, demo accounts, uploaded documents or key material on a public server.
-
-EF migrations are the schema authority. They preserve pre-existing business data during tested upgrades. Downgrades that would delete newly written V4 governance/dispute history are refused; use a verified backup/restore procedure instead. See the [database guide](database/README.md).
-
-## Project map
-
-| Location | Purpose |
+| Test project | Covers |
 | --- | --- |
-| [src/Partnerly.Domain](src/Partnerly.Domain) | Entities, permissions and pure workflow rules |
-| [src/Partnerly.Application](src/Partnerly.Application) | Use cases, authorization checks, audit and read models |
-| [src/Partnerly.Infrastructure](src/Partnerly.Infrastructure) | Identity, EF mappings/migrations and private file storage |
-| [src/Partnerly.Web](src/Partnerly.Web) | MVC controllers, Razor views, security middleware and configuration |
-| [tests](tests) | Domain, application/database and HTTP regression suites |
-| [database/README.md](database/README.md) | Local fixtures, generated SQL reference and migration workflow |
-| [docs/architecture.md](docs/architecture.md) | Implemented architecture through V4b |
-| [docs/security.md](docs/security.md) | Security controls and launch checklist |
-| [docs/architecture/README.md](docs/architecture/README.md) | Planned UML/ERD/workflow model; deliberately broader than the implementation |
-| [docs/design/Partnerly-Responsive.html](docs/design/Partnerly-Responsive.html) | Approved interactive visual prototype |
+| `tests/Partnerly.Domain.Tests` | Proposal stage machine, invitation and role rules |
+| `tests/Partnerly.Application.Tests` | Every service with allowed and denied cases, concurrency, append-only triggers, migration upgrades and downgrades |
+| `tests/Partnerly.Web.Tests` | The real application over HTTP: authentication, MFA, CSRF, security headers, permissions, complete partnership, payment and agency flows |
 
-## Troubleshooting
+## Limitations and future improvements
 
-- **Port already occupied:** stop the other web container/process, or use the isolated preview profile.
-- **Database connection failed:** inspect `docker compose ps` and `docker compose logs db`; the host development port is 5434.
-- **Email missing locally:** open Mailpit on port 8025 and check `docker compose logs mail`. Use Resend confirmation from sign-in.
-- **Staff page refused:** enrol MFA, then sign out and complete a new two-factor sign-in. Workspace ownership never grants staff powers.
-- **Seed changes do not appear:** fixtures are idempotent and preserve user edits; business fixtures load once. See the database guide.
-- **Windows blocks the EF tool manifest after ZIP download:** review the source, unblock `.config/dotnet-tools.json` in File Properties, then retry `dotnet tool restore`.
+- **Payments are recorded, not processed.** There is no payment provider or checkout; parties report and confirm transfers made outside the platform.
+- **No social network integration.** Follower counts and content results are self-reported.
+- **No electronic signature.** The agreement is the immutable accepted offer version.
+- **Email** is delivered to Mailpit locally; a production SMTP provider is not configured.
+- **Production launch** still needs the open items of the [pre-launch checklist](docs/security.md#pre-launch-checklist-not-finished-in-v0): SMTP, scheduled off-site backups, final legal texts, monitoring and an external penetration test.
+- **Plans and subscriptions** exist as data and entitlement checks, with internal Launch plans and enforcement off by default; there is no billing.
+- Possible next steps: payment-provider integration, social API statistics, a documented public REST API beyond `GET /api/v1/workspaces/me`, and native mobile clients.
+
+## Author and academic information
+
+| | |
+| --- | --- |
+| Author | Mariem Abidi |
+| Institution | Faculté des Sciences de Gabès |
+| Program | Licence Génie Logiciel et Systèmes d'Information — LGLSI 3 |
+| Module | ASP.NET |
+| Academic year | 2026–2027 |
+
+Seed images are Unsplash photographs, see [database/README.md](database/README.md#illustrative-photographs). All people, companies and data in the demonstration are fictional.
