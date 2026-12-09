@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Partnerly.Application;
@@ -9,7 +10,7 @@ public static class DependencyInjection
     public static IServiceCollection AddPartnerlyApplication(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.AddScoped<IAuditLog>(sp => new AuditLog(sp.GetRequiredService<IPartnerlyData>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddScoped<IAuditLog>(sp => new AuditLog(sp.GetRequiredService<IPartnerlyData>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<AuditLog>>()));
         services.AddScoped(sp => new ActorResolver(Data(sp), Audit(sp), Clock(sp)));
         services.AddScoped(sp => new OnboardingService(Data(sp), Clock(sp), Audit(sp)));
         services.TryAddSingleton(new PlanSettings());

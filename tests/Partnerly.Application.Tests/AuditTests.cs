@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Partnerly.Domain;
 
 namespace Partnerly.Application.Tests;
@@ -82,5 +83,28 @@ public sealed class AuditTests(World w) : IClassFixture<World>
     {
         var methods = typeof(IAuditLog).GetMethods().Select(m => m.Name).ToList();
         Assert.All(methods, name => Assert.True(name.StartsWith("Record", StringComparison.Ordinal), name));
+    }
+
+    [Fact]
+    public async Task Security_events_are_also_logged_as_warnings_for_alerting()
+    {
+        await using var scope = w.Db.Scope();
+        var logger = new CapturingLogger();
+        var audit = new AuditLog(w.Service<IPartnerlyData>(scope), TimeProvider.System, logger);
+        audit.Record(w.Brand.UserId, w.Brand.WorkspaceId, "203.0.113.9", AuditActions.WorkspaceSwitchDenied, nameof(Workspace), w.Outsider.WorkspaceId);
+        audit.Record(w.Brand, AuditActions.ProfileUpdated, nameof(Workspace), w.Brand.WorkspaceId);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains(AuditActions.WorkspaceSwitchDenied, entry.Message);
+        Assert.DoesNotContain("203.0.113.9", entry.Message); // IPs stay in the audit table
+    }
+
+    private sealed class CapturingLogger : ILogger<AuditLog>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
     }
 }

@@ -340,6 +340,14 @@ scripts/restore.sh <db-dump> <new-database> [files.tgz] [compose]  # real restor
   files archive restored into a fresh volume byte-for-byte (SHA-256 of every file compared).
 - Scheduling, off-host copies, encryption of the copies and retention are hosting decisions and stay open below.
 
+### Logs for alerting
+
+Warnings carry what alerts need, with ids only (no email addresses, IPs or tokens): `Sign-in failed for user
+{UserId}; locked out: {LockedOut}` (user id null for an unknown email), the same for two-factor codes, and
+`Security event {AuditAction} ...` for the audit actions in `AuditActions.Alerting` (`workspace.switch_denied`,
+`workspace.scope_denied`, `account.reauthentication_failed`, `file.quarantined`). 429 responses are not logged by the
+app; take them from the reverse proxy's access log.
+
 ### CI (V4b E4)
 
 `.github/workflows/ci.yml` (validated with actionlint 1.7.10): restore, build with warnings as errors, every test against
@@ -361,8 +369,8 @@ any finding), then `docker build` and a Trivy 0.35 image scan that fails on fixa
 - [ ] Backup scheduling, off-host copies, retention, and the final privacy policy text — hosting/legal decisions (the
   privacy page is a draft pending legal review).
 - [ ] Encryption at rest for the database and files volumes — depends on the hosting provider (disk/volume encryption).
-- [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries. — Open:
-  needs the hosting/logging platform choice.
+- [ ] Centralized log shipping and alerting on auth failures, 429s and `workspace.switch_denied` audit entries. — The app
+  side logs warnings for them (see "Logs for alerting"); shipping and alert rules need the logging platform.
 - [ ] A distributed rate-limit store if more than one web instance runs (limits are in-memory per instance today). —
   Open: only needed once the hosting runs several instances (the outbox and scan workers are already multi-instance safe).
 - [x] Audit-log reader — V4a D4: MFA staff can filter by actor, workspace, action and UTC dates; viewing is audited; raw details and IPs are omitted.
